@@ -26,6 +26,7 @@ export const LOADERS: Record<string, string> = {
   LoraLoaderModelOnly: 'lora_name', // an art style's LoRA, and the Wan 14B Lightning add-ons
   UnetLoaderGGUF: 'unet_name', // slimmed-down GGUF models (the Wan 14B video halves)
   'RIFE VFI': 'ckpt_name', // Smooth: RIFE frame interpolation (the names it offers, downloaded or not)
+  LoadBackgroundRemovalModel: 'bg_removal_name', // Prism's Remove background button
 };
 
 // Load boxes that come from an add-on (custom node) rather than ComfyUI itself. A machine

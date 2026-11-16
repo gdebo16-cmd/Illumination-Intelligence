@@ -1,0 +1,74 @@
+{
+  "1": {
+    "class_type": "LoadBackgroundRemovalModel",
+    "inputs": {
+      "bg_removal_name": "birefnet.safetensors"
+    },
+    "_meta": {
+      "title": "Load the background removal model (BiRefNet)"
+    }
+  },
+  "2": {
+    "class_type": "RemoveBackground",
+    "inputs": {
+      "bg_removal_model": [
+        "1",
+        0
+      ],
+      "image": [
+        "14",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "Find the subject (gives a black-and-white mask of it)"
+    }
+  },
+  "3": {
+    "class_type": "InvertMask",
+    "inputs": {
+      "mask": [
+        "2",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "Flip the mask: the next box wants the part to make see-through"
+    }
+  },
+  "4": {
+    "class_type": "JoinImageWithAlpha",
+    "inputs": {
+      "image": [
+        "14",
+        0
+      ],
+      "alpha": [
+        "3",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "Make the background see-through"
+    }
+  },
+  "13": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "images": [
+        "4",
+        0
+      ],
+      "filename_prefix": "Prism/prism-cutout"
+    }
+  },
+  "14": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "example.png"
+    },
+    "_meta": {
+      "title": "Your picture"
+    }
+  }
+}

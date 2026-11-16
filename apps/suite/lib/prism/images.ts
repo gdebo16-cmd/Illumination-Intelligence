@@ -28,10 +28,11 @@ export interface PrismImage {
   expandedPrompt: string | null;
   /**
    * 'create' = made from words; 'edit' = an edited picture (prompt is the instruction);
-   * 'upscale' = a bigger copy of another picture (it keeps that picture's prompt and settings).
+   * 'upscale' = a bigger copy of another picture (it keeps that picture's prompt and settings);
+   * 'cutout' = a copy with the background removed, so only the subject is left on see-through.
    */
-  mode: 'create' | 'edit' | 'upscale';
-  /** For an edit or an upscale of one of your Prism pictures: which one. */
+  mode: 'create' | 'edit' | 'upscale' | 'cutout';
+  /** For an edit, an upscale or a cut-out of one of your Prism pictures: which one. */
   sourceId: string | null;
   createdAt: string;
   /** Where the browser loads the picture from. */
@@ -43,14 +44,14 @@ const withUrl = (row: Row): PrismImage => ({ ...row, url: `/api/prism/images/${r
 
 /**
  * Save a finished picture and its details. Pass `from` when it was made from another picture:
- * by editing it (the usual case) or, with mode 'upscale', by making it bigger.
+ * by editing it (the usual case), making it bigger ('upscale'), or removing its background ('cutout').
  */
 export function saveImage(
   userId: string,
   prompt: string,
   style: string,
   result: Omit<ImageResult, 'machine'>,
-  from?: { sourceId: string | null; mode?: 'edit' | 'upscale' },
+  from?: { sourceId: string | null; mode?: 'edit' | 'upscale' | 'cutout' },
 ): PrismImage {
   const mode = from ? (from.mode ?? 'edit') : 'create';
   const sourceId = from?.sourceId ?? null;

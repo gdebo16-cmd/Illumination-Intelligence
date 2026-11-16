@@ -90,13 +90,14 @@ const Prism = () => {
 
   // What's happening
   // `sending`: a request is on its way to the server. `jobs`: pictures the server is making.
-  const [sending, setSending] = useState<'make' | 'upscale' | null>(null);
+  const [sending, setSending] = useState<'make' | 'upscale' | 'cutout' | null>(null);
   const [upscaleLabel, setUpscaleLabel] = useState('Upscaling');
   const [jobs, setJobs] = useState<TrackedJob[]>([]);
   const jobsRef = useRef<TrackedJob[]>([]); // the same list, for code that runs outside a render
   const pictureJob = jobs.find((j) => j.status === 'working');
   const busy = sending !== null || pictureJob !== undefined;
   const upscaling = sending === 'upscale' || pictureJob?.mode === 'upscale'; // busy because of an Enlarge button
+  const cuttingOut = sending === 'cutout' || pictureJob?.mode === 'cutout'; // ...or the Remove background button
   // Set when the app goes into the background, so a request cut off by that isn't called a failure.
   const wentAway = useRef(false);
   const [elapsed, setElapsed] = useState(0);
@@ -399,6 +400,35 @@ const Prism = () => {
     }
   };
 
+  // "Remove background" on the big picture: the server makes a copy with only the subject left,
+  // on a see-through background. The original is kept.
+  const cutOut = async (image: PrismImage) => {
+    if (busy) return;
+    setSending('cutout');
+    setElapsed(0);
+    setError('');
+    wentAway.current = false;
+    const sentAt = Date.now();
+    try {
+      const res = await fetch('/api/prism/cutout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ imageId: image.id }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || `Something went wrong (${res.status}).`);
+      setTracked([track(data as ImageJob), ...jobsRef.current]);
+    } catch (err) {
+      if (err instanceof TypeError && (wentAway.current || document.visibilityState !== 'visible')) {
+        await findCutOffJob(sentAt);
+      } else {
+        setError((err as Error).message || 'Something went wrong.');
+      }
+    } finally {
+      setSending(null);
+    }
+  };
+
   // Put a past picture's prompt, model, style and shape back into the form.
   const reuse = (image: PrismImage) => {
     setPrompt(image.prompt);
@@ -465,6 +495,8 @@ const Prism = () => {
   const upscaleWord = sending === 'upscale' ? upscaleLabel : 'Upscaling';
   const buttonText = upscaling
     ? `${upscaleWord}… ${elapsed.toFixed(1)}s`
+    : cuttingOut
+    ? `Removing background… ${elapsed.toFixed(1)}s`
     : busy
     ? animating && !pictureJob
       ? 'Starting…'
@@ -623,6 +655,7 @@ const Prism = () => {
             reuse={reuse}
             reuseVideo={reuseVideo}
             enlarge={enlarge}
+            cutOut={cutOut}
             smooth={smooth}
             show={show}
           />

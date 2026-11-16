@@ -64,7 +64,7 @@ const KEEP_FINISHED_MINUTES = 60;
 
 export interface PrismImageJob {
   id: string;
-  mode: 'create' | 'edit' | 'upscale';
+  mode: 'create' | 'edit' | 'upscale' | 'cutout';
   prompt: string;
   model: string;
   /** The Prism picture it starts from (edits and upscales of your own pictures). */
@@ -107,7 +107,7 @@ export function friendlyImageError(err: unknown, modelName?: string): string {
 
 /** What a job needs to know to make and save its picture. */
 export interface ImageJobOptions<T extends { machine: string }> {
-  mode: 'create' | 'edit' | 'upscale';
+  mode: 'create' | 'edit' | 'upscale' | 'cutout';
   /** Shown while it's being made (an upscale passes the original's prompt). */
   prompt: string;
   model: string;

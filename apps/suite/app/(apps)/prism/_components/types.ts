@@ -23,7 +23,7 @@ export interface PrismImage {
   seconds: number | null;
   model?: string;
   expandedPrompt?: string | null;
-  mode?: 'create' | 'edit' | 'upscale';
+  mode?: 'create' | 'edit' | 'upscale' | 'cutout';
   sourceId?: string | null;
   createdAt: string;
   url: string;
@@ -34,7 +34,7 @@ export interface PrismImage {
 // right away with one of these, and the page checks on it until it's 'done' or 'failed'.
 export interface ImageJob {
   id: string;
-  mode: 'create' | 'edit' | 'upscale';
+  mode: 'create' | 'edit' | 'upscale' | 'cutout';
   prompt: string;
   sourceId: string | null;
   status: 'working' | 'done' | 'failed';

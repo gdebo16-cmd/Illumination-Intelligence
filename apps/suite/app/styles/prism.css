@@ -326,9 +326,18 @@
   box-shadow: 0 10px 40px rgb(0 0 0 / 0.6);
   transition: opacity 0.2s ease, filter 0.2s ease;
 }
-.prism-result img.is-busy { 
-  opacity: 0.45; 
-  filter: blur(2px); 
+.prism-result img.is-busy {
+  opacity: 0.45;
+  filter: blur(2px);
+}
+/* A cut-out (Remove background): what shows through the see-through parts of the picture.
+   Photo editors use a checkerboard here, so you can tell "removed" from "painted black". */
+.prism-result img.is-cutout {
+  /* Two quiet purple-greys, light enough that a logo's dark edges still stand out.
+     background-size is the width of TWO squares, so 24px gives 12-pixel squares. */
+  background-color: #3b394a;
+  background-image: repeating-conic-gradient(#4f4c62 0% 25%, transparent 0% 50%);
+  background-size: 24px 24px;
 }
 .prism-result figcaption {
   display: flex;

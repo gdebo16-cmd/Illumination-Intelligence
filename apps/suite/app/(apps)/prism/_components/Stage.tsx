@@ -20,6 +20,7 @@ export default function Stage({
   reuse,
   reuseVideo,
   enlarge,
+  cutOut,
   smooth,
   show,
 }: {
@@ -36,6 +37,7 @@ export default function Stage({
   reuse: (image: PrismImage) => void;
   reuseVideo: (video: PrismVideo) => void;
   enlarge: (choice: EnlargeChoice, image?: PrismImage) => Promise<void>;
+  cutOut: (image: PrismImage) => Promise<void>;
   smooth: (video: PrismVideo) => Promise<void>;
   show: (next: Shown) => void;
 }) {
@@ -114,11 +116,18 @@ export default function Stage({
       ) : shownImage ? (
         <figure className="prism-result">
           {/* eslint-disable-next-line @next/next/no-img-element -- generated pictures, served by our own API */}
-          <img src={shownImage.url} alt={shownImage.prompt} width={shownImage.width} height={shownImage.height} className={busy && !animating ? 'is-busy' : ''} />
+          <img
+            src={shownImage.url}
+            alt={shownImage.prompt}
+            width={shownImage.width}
+            height={shownImage.height}
+            // is-cutout: this picture has see-through parts (styled in app/styles/prism.css)
+            className={[busy && !animating ? 'is-busy' : '', shownImage.mode === 'cutout' ? 'is-cutout' : ''].join(' ').trim()}
+          />
           <figcaption>
             <span className="prism-caption-text">{shownImage.prompt}</span>
             <span className="prism-caption-meta">
-              {shownImage.mode === 'edit' ? 'Edit · ' : shownImage.mode === 'upscale' ? 'Upscaled · ' : ''}{findPrismModel(shownImage.model).name} · {styleName(shownImage.style)} · {shownImage.width}×{shownImage.height}
+              {shownImage.mode === 'edit' ? 'Edit · ' : shownImage.mode === 'upscale' ? 'Upscaled · ' : shownImage.mode === 'cutout' ? 'Cut-out · ' : ''}{findPrismModel(shownImage.model).name} · {styleName(shownImage.style)} · {shownImage.width}×{shownImage.height}
               {shownImage.seconds ? ` · ${shownImage.seconds.toFixed(1)}s` : ''}
             </span>
             {/* With the prompt expander on: what it wrote, and so what the model really painted from */}
@@ -133,12 +142,27 @@ export default function Stage({
               <button type="button" onClick={() => startFrom(shownImage, 'video')}>Make video</button>
               <button type="button" onClick={() => reuse(shownImage)}>Reuse settings</button>
               <SaveButton key={shownImage.url} url={shownImage.url} name={`prism-${shownImage.id.slice(0, 8)}.png`} type="image/png" />
-              <EnlargeButtons
-                width={shownImage.width}
-                height={shownImage.height}
-                disabled={busy}
-                onEnlarge={(choice) => void enlarge(choice, shownImage)}
-              />
+              {/* A cut-out has no background left to remove, and enlarging one would bring its
+                  old background back (ComfyUI ignores see-through parts when it loads a picture).
+                  So: enlarge first, then remove the background. */}
+              {shownImage.mode !== 'cutout' && (
+                <>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    title="Make a copy with only the subject left, on a see-through background"
+                    onClick={() => void cutOut(shownImage)}
+                  >
+                    Remove background
+                  </button>
+                  <EnlargeButtons
+                    width={shownImage.width}
+                    height={shownImage.height}
+                    disabled={busy}
+                    onEnlarge={(choice) => void enlarge(choice, shownImage)}
+                  />
+                </>
+              )}
             </span>
           </figcaption>
         </figure>
