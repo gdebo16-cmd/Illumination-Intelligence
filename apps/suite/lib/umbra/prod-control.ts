@@ -23,7 +23,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import db from '@/lib/db';
-import type { ApprovalStatus, ApprovalView, ToolDef, ToolResult } from './types';
+import type { ApprovalKind, ApprovalStatus, ApprovalView, ToolContext, ToolDef, ToolResult } from './types';
 
 const APP_DIR = process.cwd();
 const RESULT_FILE = path.join(/* turbopackIgnore: true */ APP_DIR, 'data', 'prod-restart.json');
@@ -76,6 +76,9 @@ function ready(): void {
     createdAt TEXT NOT NULL,
     decidedAt TEXT
   )`);
+  // Requests other than the restart (Cursor agents) keep their card text and progress here, as JSON.
+  const columns = db.prepare('PRAGMA table_info(UmbraApproval)').all() as { name: string }[];
+  if (!columns.some((col) => col.name === 'info')) db.exec('ALTER TABLE UmbraApproval ADD COLUMN info TEXT');
   tableReady = true;
 }
 
@@ -83,9 +86,27 @@ interface ApprovalRow {
   id: string;
   user_id: string;
   bot_id: string;
+  kind: string;
   status: ApprovalStatus;
   note: string | null;
+  info: string | null;
   createdAt: string;
+}
+
+/** What a request other than the restart shows on its card, and how it went after approval. */
+interface ApprovalInfo {
+  title: string;
+  detail: string[];
+  outcome?: ApprovalView['outcome'];
+  progress?: string;
+}
+
+function infoOf(row: ApprovalRow): ApprovalInfo {
+  try {
+    const info = JSON.parse(row.info ?? '') as ApprovalInfo;
+    if (info && typeof info.title === 'string' && Array.isArray(info.detail)) return info;
+  } catch {}
+  return { title: 'Approve this?', detail: [] };
 }
 
 const isExpired = (row: ApprovalRow) => row.status === 'pending' && Date.now() - Date.parse(row.createdAt) > APPROVAL_MS;
@@ -133,6 +154,16 @@ function progressText(r: RestartResult): string {
 
 function toView(row: ApprovalRow): ApprovalView {
   const status: ApprovalStatus = isExpired(row) ? 'expired' : row.status;
+  if (row.kind !== 'restart_prod') {
+    const info = infoOf(row);
+    const other: ApprovalView = { id: row.id, kind: row.kind as ApprovalKind, title: info.title, detail: info.detail, status };
+    if (row.note) other.note = row.note;
+    if (status === 'approved') {
+      if (info.progress) other.progress = info.progress;
+      if (info.outcome) other.outcome = info.outcome;
+    }
+    return other;
+  }
   const view: ApprovalView = { id: row.id, kind: 'restart_prod', title: 'Restart prod?', detail: DETAIL, status };
   if (row.note) view.note = row.note;
   if (status === 'approved') {
@@ -148,8 +179,8 @@ function toView(row: ApprovalRow): ApprovalView {
 function getRow(id: string, userId?: string): ApprovalRow | undefined {
   ready();
   return (userId
-    ? db.prepare('SELECT id, user_id, bot_id, status, note, createdAt FROM UmbraApproval WHERE id = ? AND user_id = ?').get(id, userId)
-    : db.prepare('SELECT id, user_id, bot_id, status, note, createdAt FROM UmbraApproval WHERE id = ?').get(id)) as ApprovalRow | undefined;
+    ? db.prepare('SELECT id, user_id, bot_id, kind, status, note, info, createdAt FROM UmbraApproval WHERE id = ? AND user_id = ?').get(id, userId)
+    : db.prepare('SELECT id, user_id, bot_id, kind, status, note, info, createdAt FROM UmbraApproval WHERE id = ?').get(id)) as ApprovalRow | undefined;
 }
 
 function setStatus(id: string, status: ApprovalStatus, note: string | null): void {
@@ -162,7 +193,7 @@ export function approvalStatuses(ids: string[]): Map<string, ApprovalView> {
   if (ids.length === 0) return map;
   ready();
   const rows = db
-    .prepare(`SELECT id, user_id, bot_id, status, note, createdAt FROM UmbraApproval WHERE id IN (${ids.map(() => '?').join(',')})`)
+    .prepare(`SELECT id, user_id, bot_id, kind, status, note, info, createdAt FROM UmbraApproval WHERE id IN (${ids.map(() => '?').join(',')})`)
     .all(...ids) as unknown as ApprovalRow[];
   for (const row of rows) map.set(row.id, toView(row));
   return map;
@@ -215,6 +246,9 @@ export function decideApproval(userId: string, id: string, approve: boolean): Ap
       setStatus(row.id, 'expired', null);
     } else if (!approve) {
       setStatus(row.id, 'denied', null);
+    } else if (row.kind !== 'restart_prod') {
+      // Cursor agents: the Flicker's tool is waiting for this and does the work itself.
+      setStatus(row.id, 'approved', null);
     } else if (restartRunning()) {
       setStatus(row.id, 'failed', 'Another restart is already running.');
     } else {
@@ -227,6 +261,40 @@ export function decideApproval(userId: string, id: string, approve: boolean): Ap
     }
   }
   return toView(getRow(id, userId)!);
+}
+
+// ------------------------------------------------------------------ requests for other tools
+// Cursor agents (lib/umbra/cursor-agents.ts) use the same table, card and Approve / Deny route.
+// Approving one only marks it approved: the tool that asked is waiting for that and does the work.
+
+/** Make a request the chat shows as a card with Approve and Deny. An older unanswered one of the same kind from this Flicker is withdrawn. */
+export function requestApproval(ctx: ToolContext, kind: Exclude<ApprovalKind, 'restart_prod'>, title: string, detail: string[]): ApprovalView {
+  ready();
+  const now = new Date().toISOString();
+  db.prepare("UPDATE UmbraApproval SET status = 'expired', decidedAt = ? WHERE bot_id = ? AND kind = ? AND status = 'pending'").run(now, ctx.botId, kind);
+  const id = crypto.randomUUID();
+  const info: ApprovalInfo = { title, detail };
+  db.prepare("INSERT INTO UmbraApproval (id, user_id, bot_id, run_id, kind, status, info, createdAt) VALUES (?, ?, ?, ?, ?, 'pending', ?, ?)").run(
+    id, ctx.userId, ctx.botId, ctx.runId ?? null, kind, JSON.stringify(info), now,
+  );
+  return toView(getRow(id)!);
+}
+
+/** The request as it stands now (an unanswered one past its time is marked expired). */
+export function currentApproval(id: string): ApprovalView | null {
+  const row = getRow(id);
+  if (!row) return null;
+  if (isExpired(row)) setStatus(id, 'expired', null);
+  return toView(getRow(id)!);
+}
+
+/** After approval: record how the work is going, so a reloaded chat shows it too. */
+export function setApprovalOutcome(id: string, outcome: NonNullable<ApprovalView['outcome']>, progress: string): ApprovalView | null {
+  const row = getRow(id);
+  if (!row || row.kind === 'restart_prod') return null;
+  const info: ApprovalInfo = { ...infoOf(row), outcome, progress };
+  db.prepare('UPDATE UmbraApproval SET info = ? WHERE id = ?').run(JSON.stringify(info), id);
+  return toView(getRow(id)!);
 }
 
 // ------------------------------------------------------------------ the tools
@@ -273,7 +341,7 @@ const restartProd: ToolDef = {
     if (process.platform !== 'win32') throw new Error('Prod control only works on the Windows PC that runs the live app.');
     if (restartRunning()) throw new Error('A prod restart is already in progress. Check on it with prod_status.');
     // One open request per Flicker: an older unanswered one is withdrawn.
-    db.prepare("UPDATE UmbraApproval SET status = 'expired', decidedAt = ? WHERE bot_id = ? AND status = 'pending'").run(new Date().toISOString(), ctx.botId);
+    db.prepare("UPDATE UmbraApproval SET status = 'expired', decidedAt = ? WHERE bot_id = ? AND kind = 'restart_prod' AND status = 'pending'").run(new Date().toISOString(), ctx.botId);
     const id = crypto.randomUUID();
     db.prepare("INSERT INTO UmbraApproval (id, user_id, bot_id, run_id, kind, status, createdAt) VALUES (?, ?, ?, ?, 'restart_prod', 'pending', ?)").run(
       id, ctx.userId, ctx.botId, ctx.runId ?? null, new Date().toISOString(),

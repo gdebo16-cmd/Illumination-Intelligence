@@ -21,8 +21,12 @@ import { PRISM_STYLES } from '@/config/prism-styles';
 import type { ToolId } from '@/config/umbra';
 import { calculate } from './calculator';
 import { CODE_TOOLS } from './code';
+import { CHECK_PAGE_TOOL } from './page-check';
 import { REFRACT_TOOLS } from './refract-tools';
+import { HOST_TOOLS } from './host-tools';
 import { PROD_TOOLS } from './prod-control';
+import { CURSOR_TOOLS } from './cursor-agents';
+import { TUTOR_TOOLS } from './tutor';
 import type { ToolDef } from './types';
 
 const SEARXNG_URL = process.env.SEARXNG_URL ?? 'http://127.0.0.1:8888';
@@ -308,9 +312,16 @@ const TOOLS_BY_ID: Record<ToolId, ToolDef[]> = {
   read_webpage: [readWebpage],
   make_image: [makeImage],
   notes: [saveNote],
-  code: CODE_TOOLS,
-  refract: REFRACT_TOOLS,
+  // Both kinds of coder can open the page they're working on in a hidden browser (page-check.ts).
+  code: [...CODE_TOOLS, CHECK_PAGE_TOOL],
+  refract: [...REFRACT_TOOLS, CHECK_PAGE_TOOL],
+  // The Coder side's tools for the real Raider: commands, files, git (host-tools.ts). Risky ones wait for your OK.
+  host: [...HOST_TOOLS, CHECK_PAGE_TOOL],
   host_ops: PROD_TOOLS,
+  // Hand coding jobs to Cursor's cloud agents; starting one waits for your OK (cursor-agents.ts).
+  cursor: CURSOR_TOOLS,
+  // The Code tutor's: look at the code and its history, change nothing (tutor.ts).
+  tutor: TUTOR_TOOLS,
 };
 
 /** The tools a bot with these settings may use, keyed by the function name the model calls. */

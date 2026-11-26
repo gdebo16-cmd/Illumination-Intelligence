@@ -6,7 +6,7 @@
 // the sandbox; workspace snapshots undo project-level mistakes without resetting the whole VM.
 
 import "server-only";
-import type { ToolContext, ToolDef, ToolResult } from "./types";
+import { COPY_HINT, type ToolContext, type ToolDef, type ToolResult } from "./types";
 import {
   listWorkspaces,
   cloneRepo,
@@ -155,7 +155,7 @@ const read: ToolDef = {
     type: "function",
     function: {
       name: "refract_read",
-      description: "Read a text file in a Refract workspace, with line numbers. For long files, read a part with start_line and end_line.",
+      description: "Read a text file in a Refract workspace, with line numbers. For long files, read a part with start_line and end_line. Library files work too (e.g. \"node_modules/lottie-web/README.md\" or its .d.ts types), though searches skip node_modules.",
       parameters: params(
         {
           workspace: { type: "string", description: "The workspace name. Defaults to the repo the user picked." },
@@ -174,7 +174,7 @@ const read: ToolDef = {
     const file = await readWorkFile(workspace, a.path, a.start_line, a.end_line);
     const more = file.last < file.total ? `\nâ€¦(file continues to line ${file.total}; read more with start_line ${file.last + 1})` : "";
     return {
-      output: `${workspace}/${file.path} (lines ${file.start}-${file.last} of ${file.total}):\n${file.text}${more}`,
+      output: `${workspace}/${file.path} (lines ${file.start}-${file.last} of ${file.total}):\n${file.text}${more}${COPY_HINT}`,
       summary: `Read ${file.last - file.start + 1} of ${file.total} lines`,
     };
   },

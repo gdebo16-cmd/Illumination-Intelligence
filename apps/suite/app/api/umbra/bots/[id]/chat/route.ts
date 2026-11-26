@@ -10,17 +10,17 @@
 //
 // The work itself is a background run (lib/umbra/runs.ts): it keeps going and is saved even if the
 // page goes away mid-reply. GET /api/umbra/bots/<id>/run shows its steps to a page that comes back.
-// While a run is going, another message to the same Flicker gets 409 instead of a second, colliding loop.
+// While a run is going, another message to the same Flicker is queued (202 { queued }) and starts
+// when the current reply is done, instead of a second, colliding loop. { queue: true } always queues.
 
 import { NextResponse } from 'next/server';
 import { getCurrentUserId, noProfile } from '@/lib/user';
 import { USERS } from '@/lib/profiles';
-import { addMessage, getBot, systemPrompt } from '@/lib/umbra/bots';
-import { botHistoryBudget, type ChatMessage } from '@/lib/umbra/agent';
-import { chatContext, fitHistory, recall, umbraChat, foldSummary, getGasGauge } from '@/lib/chat-memory';
-import { activeRun, RunBusyError, startRun, workshopPrompt } from '@/lib/umbra/runs';
+import { getBot } from '@/lib/umbra/bots';
+import { chatBusy, drainQueue, enqueueChat, startChatTurn } from '@/lib/umbra/runs';
+import { clearWorkError } from '@/lib/umbra/busy';
 import { canSeeImages } from '@/config/models';
-import { chatKey, PhotoError, preparePhotos, savePhotos, uploadedPhotos, withPhotos } from '@/lib/chat-images';
+import { chatKey, PhotoError, preparePhotos, savePhotos, uploadedPhotos } from '@/lib/chat-images';
 
 const MAX_MESSAGE = 4000;
 
@@ -72,12 +72,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (!bot) return NextResponse.json({ error: 'Flicker not found.' }, { status: 404 });
 
   // 2. What did they say? JSON, or a form when photos are attached.
-  let body: { message?: unknown; repo?: unknown } = {};
+  let body: { message?: unknown; repo?: unknown; queue?: unknown } = {};
   let uploads: File[] = [];
   try {
     if ((req.headers.get('content-type') ?? '').includes('multipart/form-data')) {
       const form = await req.formData();
-      body = { message: form.get('message'), repo: form.get('repo') };
+      body = { message: form.get('message'), repo: form.get('repo'), queue: form.get('queue') };
       uploads = uploadedPhotos(form);
     } else {
       body = await req.json();
@@ -102,77 +102,36 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     throw err;
   }
 
-  // One reply at a time: if this Flicker is still working (on your last message, or on a job another
-  // Flicker handed it), say so instead of starting a second loop in the same chat.
-  const busyRun = activeRun(bot.id);
-  if (busyRun) {
-    return NextResponse.json(
-      { error: `${bot.name} is still working on ${busyRun.source === 'delegate' ? 'a job another Flicker handed over' : 'your last message'}. Its reply will show up here when it’s done.` },
-      { status: 409 },
-    );
-  }
-
-  // 3. What the model reads: the bot's character sheet, what it remembers (a summary of this chat's
-  // older part, past exchanges that match, and with Memory on what it knows about you;
-  // lib/chat-memory.ts), the newest messages word for word, and the new message.
-  const chat = umbraChat(userId, bot.id);
-  let { summary, history } = chatContext(chat);
-
-  // Calculate the budget for the recent messages.
-  const budget = botHistoryBudget(
-    bot.numCtx,
-    systemPrompt.length,
-    bot.tools.length > 0 ? 0.8 : 1
-  );
-
-  // This is the "Gas Gauge" check.
-  const gauge = getGasGauge(history, budget);
-  if (gauge > 90) {
-    foldSummary(chat, history);
-    const { history: freshHistory } = chatContext(chat);
-    history = freshHistory;
-  }
-
-  const sent = addMessage(bot.id, 'user', message, undefined, savePhotos(userId, chatKey.umbra(bot.id), photos));
-  // withPhotos swaps photo ids for the pictures themselves, when this bot's model can see them.
   const repo = bot.tools.includes('refract') ? readSelectedRepo(body.repo) : null;
-  const sheet = systemPrompt(bot, USERS[userId]) + workshopPrompt(repo ?? undefined);
+  const wantsQueue = body.queue === true || body.queue === 'true' || body.queue === '1';
 
-  const remembered = await recall(chat, {
-    summary, recent, message,
-    facts: bot.tools.includes('notes') ? { botId: bot.id, userName: USERS[userId] } : false,
-  });
-  const prompt = remembered ? `${sheet}\n\n${remembered}` : sheet;
-  const messages: ChatMessage[] = [
-    { role: 'system', content: prompt },
-    ...withPhotos<ChatMessage>(
-      [...recent.map((m) => ({ role: m.role, content: m.content, images: m.images })), { role: 'user', content: message, images: sent.images }],
-      canSee,
-    ),
-  ];
+  // One reply at a time: if this Flicker is still working (on your last message, or on a job another
+  // Flicker handed it), the message waits its turn and starts when that's done.
+  if (wantsQueue || chatBusy(bot.id)) {
+    const queued = enqueueChat({ userId, bot, message, repo: repo ?? undefined, images: savePhotos(userId, chatKey.umbra(bot.id), photos) });
+    drainQueue(bot.id); // starts it now if the Flicker is free after all
+    return NextResponse.json({ queued }, { status: 202 });
+  }
 
+  // 3. What the model reads (lib/umbra/runs.ts startChatTurn): the bot's character sheet, what it
+  // remembers (lib/chat-memory.ts), the newest messages word for word, and the new message.
   // 4. Start the work in the background, then stream each event to the page as it happens.
   // If you leave the app, the phone drops this stream. The run doesn't depend on it: it keeps going
   // and is saved, and the chat page picks it up (with its steps so far) when you come back.
   const encoder = new TextEncoder();
   let gone = false;
   let push: (event: object) => void = () => {};
-  let started: ReturnType<typeof startRun>;
-  try {
-    started = startRun({
-      userId,
-      bot,
-      messages,
-      workshop: repo ?? undefined,
-      source: 'chat',
-      depth: 0,
-      request: message,
-      onStep: (step) => push({ type: 'step', step }),
-    });
-  } catch (err) {
-    if (err instanceof RunBusyError) return NextResponse.json({ error: err.message }, { status: 409 });
-    throw err;
-  }
+  const turn = await startChatTurn({
+    userId,
+    bot,
+    message,
+    images: savePhotos(userId, chatKey.umbra(bot.id), photos),
+    repo: repo ?? undefined,
+    onStep: (step) => push({ type: 'step', step }),
+  });
+  if ('queued' in turn) return NextResponse.json({ queued: turn.queued, sent: turn.sent }, { status: 202 });
+  const started = turn;
+  const sent = turn.sent;
 
   const stream = new ReadableStream({
     async start(controller) {
@@ -187,7 +146,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       push({ type: 'sent', message: sent, runId: started.runId });
       const outcome = await started.done;
       if (outcome.status === 'done') push({ type: 'reply', message: outcome.message });
-      else push({ type: 'error', error: outcome.error ?? 'Something went wrong.' });
+      else {
+        push({ type: 'error', error: outcome.error ?? 'Something went wrong.' });
+        // Shown live, so it isn't shown again on the next visit.
+        if (!gone) clearWorkError(`bot:${bot.id}`);
+      }
       if (!gone) {
         try {
           controller.close();

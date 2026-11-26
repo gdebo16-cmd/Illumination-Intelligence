@@ -17,7 +17,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import db from '@/lib/db';
-import type { CodeEditView, ToolDef, ToolResult } from './types';
+import { locate } from '@/lib/text-match';
+import { COPY_HINT, type CodeEditView, type ToolDef, type ToolResult } from './types';
 
 const READ_CHAR_LIMIT = 16_000; // characters of one file handed to the model at a time
 const FILE_BYTE_LIMIT = 2_000_000; // bigger files are skipped
@@ -67,7 +68,7 @@ interface CodeBot {
   codeAutoWrite: boolean;
 }
 
-function botSettings(botId: string): CodeBot {
+export function botSettings(botId: string): CodeBot {
   const row = db.prepare('SELECT code_folder, code_auto FROM UmbraBot WHERE id = ?').get(botId) as
     | { code_folder: string; code_auto: number }
     | undefined;
@@ -77,7 +78,7 @@ function botSettings(botId: string): CodeBot {
 }
 
 /** Turn a path the model gave into a real path inside the project folder, or refuse. */
-function resolveInside(root: string, given: unknown): string {
+export function resolveInside(root: string, given: unknown): string {
   const rel = typeof given === 'string' ? given.trim().replace(/^[/\\]+/, '') : '';
   const target = path.resolve(root, rel || '.');
   if (!isInside(root, target)) throw new Error('That path is outside the project folder.');
@@ -91,9 +92,9 @@ function resolveInside(root: string, given: unknown): string {
   return target;
 }
 
-const shown = (root: string, full: string) => path.relative(root, full).split(path.sep).join('/') || '.';
+export const shown = (root: string, full: string) => path.relative(root, full).split(path.sep).join('/') || '.';
 
-function readText(file: string): string {
+export function readText(file: string): string {
   const stat = fs.statSync(/* turbopackIgnore: true */ file);
   if (!stat.isFile()) throw new Error('That is a folder, not a file.');
   if (stat.size > FILE_BYTE_LIMIT) throw new Error('That file is too big to read.');
@@ -138,7 +139,7 @@ const readFile: ToolDef = {
     type: 'function',
     function: {
       name: 'read_file',
-      description: 'Read a text file in the project, with line numbers. For long files, read a part with start_line and end_line.',
+      description: 'Read a text file in the project, with line numbers. For long files, read a part with start_line and end_line. Library files work too (e.g. "node_modules/lottie-web/README.md" or its .d.ts types), though searches skip node_modules.',
       parameters: params(
         {
           path: { type: 'string', description: 'File path relative to the project, e.g. "src/app.ts".' },
@@ -166,7 +167,7 @@ const readFile: ToolDef = {
     }
     const more = last < lines.length ? `\n…(file continues to line ${lines.length}; read more with start_line ${last + 1})` : '';
     return {
-      output: `${shown(root, file)} (lines ${start}-${last} of ${lines.length}):\n${out}${more}`,
+      output: `${shown(root, file)} (lines ${start}-${last} of ${lines.length}):\n${out}${more}${COPY_HINT}`,
       summary: `Read ${last - start + 1} of ${lines.length} lines`,
     };
   },
@@ -307,7 +308,7 @@ const proposeEdit: ToolDef = {
     const { codeFolder: root, codeAutoWrite } = botSettings(ctx.botId);
     const file = resolveInside(root, a.path);
     const rel = shown(root, file);
-    const find = typeof a.find === 'string' ? a.find.replace(/\r\n/g, '\n') : '';
+    let find = typeof a.find === 'string' ? a.find.replace(/\r\n/g, '\n') : '';
     const replace = typeof a.replace === 'string' ? a.replace.replace(/\r\n/g, '\n') : '';
     if (SKIP_DIRS.has(rel.split('/')[0])) throw new Error(`Files in ${rel.split('/')[0]} can’t be changed.`);
 
@@ -317,8 +318,11 @@ const proposeEdit: ToolDef = {
       diff = makeDiff(rel, '', '', replace);
     } else {
       const before = readText(file).replace(/\r\n/g, '\n');
-      const count = before.split(find).length - 1;
+      // Close isn't a miss: spacing slips and copied line numbers still find their place (lib/text-match.ts).
+      const found = locate(before, find);
+      const count = found.count;
       if (count === 0) throw new Error('The find text isn’t in the file. Read the file again and copy the text exactly.');
+      find = found.match;
       if (count > 1) throw new Error(`The find text appears ${count} times. Include more surrounding lines so it appears once.`);
       if (find === replace) throw new Error('The new text is the same as the old text.');
       diff = makeDiff(rel, before, find, replace);
@@ -356,6 +360,8 @@ const proposeEdit: ToolDef = {
 };
 
 export const CODE_TOOLS: ToolDef[] = [listFolder, readFile, searchCode, proposeEdit];
+/** Just the looking tools, with no way to change files (the Code tutor's, lib/umbra/tutor.ts). */
+export const CODE_READ_TOOLS: ToolDef[] = [listFolder, readFile, searchCode];
 
 // ------------------------------------------------------------------ approving changes (from the chat)
 

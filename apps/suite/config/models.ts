@@ -1,3 +1,4 @@
+import { isCoderModel } from './umbra';
 
 
 export const PAGE_MODELS = {
@@ -20,23 +21,43 @@ export const PAGE_MODELS = {
 export const AUTO_MODEL = 'auto';
 
 // "Cloud Fish": big models that run on Ollama's servers, not on this machine (lib/cloud-model.ts).
-// Only used when picked by hand: the chat leaves the house and each message costs a little.
-// The app chooses between the two for each message: `strong` for code and involved questions,
-// `everyday` (about a third of the price) for the rest.
+// The chat leaves the house and is paid from the Ollama subscription's monthly allowance.
+// The app chooses between two for each message: `strong` (GLM-5.3) for code, involved questions
+// and working Flickers; `everyday` (GLM-5.3 Flash, about a tenth of the price) for the rest, and
+// for anything with photos, because GLM-5.3 can't see them. Auto may choose these too.
 export const CLOUD_MODEL = 'cloud';
-export const CLOUD_MODELS = { strong: 'kimi-k3.1-pro', everyday: 'mistral-large-4' } as const;
-const CLOUD_NAMES: Record<string, string> = { 'kimi-k3.1-pro': 'Kimi K3.1 Pro', 'mistral-large-4': 'Mistral Large 4' };
+export const CLOUD_MODELS = { strong: 'glm-5.3', everyday: 'glm-5.3-flash' } as const;
+// Kimi K3.1 Pro: the biggest and priciest (several times GLM-5.3). Its own entry in the pickers,
+// used only when someone picks it by name: Auto and Cloud Fish never choose it.
+export const KIMI_MODEL = 'kimi-k3.1-pro';
+export const KIMI_LABEL = 'Kimi Fish: the biggest brain, online (pricier, only when picked)';
+// Every cloud model the app knows, with its short name. Mistral Large 4 was the old everyday one:
+// kept so older replies still say who answered.
+const CLOUD_NAMES: Record<string, string> = {
+  'glm-5.3': 'GLM-5.3',
+  'glm-5.3-flash': 'GLM-5.3 Flash',
+  'kimi-k3.1-pro': 'Kimi K3.1 Pro',
+  'mistral-large-4': 'Mistral Large 4',
+};
+// How much of a chat a cloud model reads word for word, in characters (about 60,000 tokens). Far
+// more than a local model's window, but the whole of it is sent, and paid for, with every message:
+// about 1¢ a message on GLM-5.3 Flash, 8¢ on GLM-5.3, 12¢ on Kimi. Older parts are still covered by
+// the chat's summary and recall (lib/chat-memory.ts), as for local models.
+export const CLOUD_HISTORY_CHARS = 240_000;
+// Cloud models that can't look at pictures (Ollama's cloud list doesn't tag them "vision").
+const BLIND_CLOUD_MODELS: readonly string[] = ['glm-5.3'];
 export const CLOUD_LABEL = 'Cloud Fish: huge models, online (costs a little)';
 export const isCloudModel = (modelId: string) => modelId === CLOUD_MODEL || modelId in CLOUD_NAMES;
 // The local model for the work around a cloud chat (memory, summaries), which never goes online.
 export const BACKGROUND_MODEL = 'qwen3.5:9b';
-export const localOnly = (modelId: string) => (isCloudModel(modelId) ? BACKGROUND_MODEL : modelId);
+export const localOnly = (modelId: string) => (isCloudModel(modelId) || isCoderModel(modelId) ? BACKGROUND_MODEL : modelId);
 export type LocalModelId = (typeof PAGE_MODELS.chat)[number]['id'];
 /** What Lumen's picker lists: Auto first (the default), then each local model to pick by hand. */
 export const LUMEN_MODELS: readonly { id: string; name: string }[] = [
   { id: AUTO_MODEL, name: 'Auto: picks a fish for you' },
   ...PAGE_MODELS.chat,
   { id: CLOUD_MODEL, name: CLOUD_LABEL },
+  { id: KIMI_MODEL, name: KIMI_LABEL },
 ];
 /** A model's short name, e.g. "Pond Fish", for the note under a reply that says who answered. */
 export const shortModelName = (modelId: string) =>
@@ -49,8 +70,10 @@ export const shortModelName = (modelId: string) =>
 // shows while one of these is the model in use. Add a model's id here when you install one that
 // can see images (Ollama lists "vision" for it in `ollama show <model>`).
 const VISION_MODELS: readonly string[] = ['gemma4:12b', 'qwen3.5:9b', 'devstral-small-2:24b'];
-// Auto can always take a photo: it switches to a model that can see when one is attached.
-export const canSeeImages = (modelId: string) => modelId === AUTO_MODEL || isCloudModel(modelId) || VISION_MODELS.includes(modelId);
+// Auto and Cloud Fish can always take a photo: they switch to a model that can see when one is
+// attached. Cloud models can see, except the few in BLIND_CLOUD_MODELS.
+export const canSeeImages = (modelId: string) =>
+  modelId === AUTO_MODEL || (isCloudModel(modelId) && !BLIND_CLOUD_MODELS.includes(modelId)) || VISION_MODELS.includes(modelId);
 
 // Models that can think a problem through before answering (Ollama lists "thinking" for them in
 // `ollama show <model>`). A Flicker's "Think before answering" switch only works with these.

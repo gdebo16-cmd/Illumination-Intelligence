@@ -158,16 +158,46 @@ export const BOT_TOOLS = [
   { id: 'notes', name: 'Memory', description: 'Remembers things about you between chats on its own, and shares what it learns about you with Lumen and your other Flickers.' },
   { id: 'code', name: 'Code helper', description: 'Reads and searches one project folder, and suggests changes for you to approve.' },
   { id: 'refract', name: 'Refract workshop', description: 'Copies repos into the virtual machine, edits and runs commands there, and can snapshot or roll back that work. The host PC stays untouched.' },
+  // The Coder side's computer access (lib/umbra/host-tools.ts): the REAL Raider, with risky commands waiting for your OK.
+  { id: 'host', name: 'Raider computer', description: 'Runs PowerShell commands, reads, lists, writes and edits files, and runs git on the real Raider PC. Risky things (deleting, installs, git push, killing programs, system changes) wait for your approval first.' },
   { id: 'host_ops', name: 'Prod control', description: 'Merges are separate; this pulls main, builds, and restarts the live app after you approve.' },
+  // Hands coding jobs to Cursor's cloud agents (lib/umbra/cursor-agents.ts). Off until you switch it on for a Flicker.
+  { id: 'cursor', name: 'Cursor agents', description: 'Hands a coding job on a GitHub repo to a Cursor cloud agent after you approve, then checks on it and reads back its summary, branch and pull request. Needs CURSOR_API_KEY in apps/suite/.env.' },
+  // Only the Code tutor has this one (lib/umbra/tutor.ts): read files, see what changed, read the project's notes. It changes nothing.
+  { id: 'tutor', name: 'Code reading', description: 'Reads and searches the project, shows what recent changes did, and reads the project’s notes. Never changes anything.' },
 ] as const;
 
 export type ToolId = (typeof BOT_TOOLS)[number]['id'];
-const ALL_TOOL_IDS: ToolId[] = BOT_TOOLS.map((t) => t.id);
 export const isToolId = (id: unknown): id is ToolId => BOT_TOOLS.some((t) => t.id === id);
-// New Flickers start with these. The Code helper stays off until you pick a folder for it.
-// The Refract workshop is on: it works in the virtual machine and does not need a folder.
-// Prod control stays off: it restarts the live app on the PC (after you approve), so you turn it on per Flicker.
-export const DEFAULT_TOOL_IDS: ToolId[] = ALL_TOOL_IDS.filter((id) => id !== 'code' && id !== 'host_ops');
+
+// Coding moved out of everyday Flickers and into the Code tutor (/umbra/tutor). These tools are
+// switched off and left out of the Flicker form; their code stays so they can come back later.
+export const PARKED_TOOL_IDS: ToolId[] = ['code', 'refract', 'host_ops', 'host'];
+// The tools the Code tutor has, and nothing else.
+export const TUTOR_TOOL_IDS: ToolId[] = ['tutor'];
+/** The tools an everyday Flicker can be given: what the Flicker form shows as switches. */
+export const EVERYDAY_TOOLS = BOT_TOOLS.filter((t) => !PARKED_TOOL_IDS.includes(t.id) && !TUTOR_TOOL_IDS.includes(t.id));
+// Shown as switches, but off until you turn them on for a Flicker (they reach outside the PC).
+export const OFF_BY_DEFAULT_TOOL_IDS: ToolId[] = ['cursor'];
+// New Flickers start with the everyday tools on, except the off-by-default ones.
+export const DEFAULT_TOOL_IDS: ToolId[] = EVERYDAY_TOOLS.map((t) => t.id).filter((id) => !OFF_BY_DEFAULT_TOOL_IDS.includes(id));
+// The Code tutor's look: a sprout, for growing what you know.
+export const TUTOR_FLAME = 'sprout#5fe0a8';
 
 // Limits for the bot form.
 export const BOT_LIMITS = { name: 40, personality: 2000, purpose: 1000 };
+
+// ------------------------------------------------------------------ Helper / Coder
+// Umbra has two sides (the switch at the top of its side panel). Helper is everything above. Coder
+// is only for coding Flickers: they look like a Halo Lottie, think with the two local coding
+// models (lib/umbra/coder-model.ts), and have just the Raider computer tools (lib/umbra/host-tools.ts) and Memory.
+// The Refract workshop tools still exist for Helper Flickers; the Coder side no longer uses the VM.
+export type BotMode = 'helper' | 'coder';
+export const isBotMode = (m: unknown): m is BotMode => m === 'helper' || m === 'coder';
+export const CODER_MODELS = [
+  { id: 'primary-80b', name: 'Primary 80B: deep work' },
+  { id: 'assist-30b', name: 'Assist 30B: quick fixes' },
+] as const;
+export const isCoderModel = (id: unknown): boolean => CODER_MODELS.some((m) => m.id === id);
+export const CODER_TOOL_IDS: ToolId[] = ['host', 'notes'];
+export const CODER_TOOLS = BOT_TOOLS.filter((t) => CODER_TOOL_IDS.includes(t.id));

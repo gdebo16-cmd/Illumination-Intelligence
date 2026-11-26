@@ -5,10 +5,11 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { BOT_LIMITS, BOT_MODELS, BOT_TOOLS, DEFAULT_FLAME_COLOR, DEFAULT_TOOL_IDS, SHAPES, flameColor, flameShape, haloLook, isFlame, makeFlame } from '@/config/umbra';
+import { BOT_LIMITS, BOT_MODELS, CODER_MODELS, CODER_TOOL_IDS, EVERYDAY_TOOLS, DEFAULT_FLAME_COLOR, DEFAULT_TOOL_IDS, SHAPES, flameColor, flameShape, haloLook, isFlame, makeFlame, makeHaloLook, type BotMode } from '@/config/umbra';
 import { canThink } from '@/config/models';
 import Flame from './Flame';
 import type { Bot, BotNote } from './types';
+import { useUmbraMode } from './UmbraShell';
 
 // New bots start with every tool switched on, except the Code helper (it needs a folder first).
 const EMPTY = {
@@ -21,6 +22,7 @@ const EMPTY = {
   codeFolder: '',
   codeAutoWrite: false,
   think: false,
+  mode: 'helper' as BotMode,
 };
 type TextField = 'name' | 'flame' | 'personality' | 'purpose' | 'model' | 'codeFolder';
 
@@ -36,11 +38,28 @@ export default function BotForm({ botId }: { botId?: string }) {
   // A look made in Halo, kept so you can switch to a drawn shape and back without losing it.
   const [fromHalo, setFromHalo] = useState('');
   const isHalo = Boolean(haloLook(form.flame));
+  // The Coder side: a Halo look, one of the two coding models, and only the Raider computer tools and Memory.
+  const isCoder = form.mode === 'coder';
+  const [looks, setLooks] = useState<string[]>([]);
+  const models: readonly { id: string; name: string }[] = isCoder ? CODER_MODELS : BOT_MODELS;
+  const [, setSide] = useUmbraMode();
+  useEffect(() => {
+    if (loaded) setSide(form.mode);
+  }, [loaded, form.mode, setSide]);
+  useEffect(() => {
+    if (!isCoder) return;
+    fetch('/api/umbra/looks')
+      .then((res) => (res.ok ? res.json() : { looks: [] }))
+      .then((found: { looks?: string[] }) => setLooks(found.looks ?? []))
+      .catch(() => {});
+  }, [isCoder]);
 
   // "Add to Umbra" in Halo opens /umbra/new?look=halo:<id>#color: start with that look.
   useEffect(() => {
     if (botId) return;
-    const look = new URLSearchParams(window.location.search).get('look');
+    const params = new URLSearchParams(window.location.search);
+    const look = params.get('look');
+    if (params.get('mode') === 'coder') setForm((cur) => ({ ...cur, mode: 'coder', model: CODER_MODELS[0].id, tools: [...CODER_TOOL_IDS] }));
     if (look && haloLook(look) && isFlame(look)) {
       setFromHalo(look);
       setForm((cur) => ({ ...cur, flame: look }));
@@ -56,7 +75,7 @@ export default function BotForm({ botId }: { botId?: string }) {
         const bot: Bot = await res.json();
         setForm({
           name: bot.name, flame: bot.flame, personality: bot.personality, purpose: bot.purpose, model: bot.model, tools: bot.tools,
-          codeFolder: bot.codeFolder ?? '', codeAutoWrite: Boolean(bot.codeAutoWrite), think: Boolean(bot.think),
+          codeFolder: bot.codeFolder ?? '', codeAutoWrite: Boolean(bot.codeAutoWrite), think: Boolean(bot.think), mode: bot.mode ?? 'helper',
         });
         if (haloLook(bot.flame)) setFromHalo(bot.flame);
         setLoaded(true);
@@ -115,12 +134,33 @@ export default function BotForm({ botId }: { botId?: string }) {
     <main className="umbra">
       <form className="umbra-page umbra-form" onSubmit={save} style={{ '--bot-color': flameColor(form.flame) } as React.CSSProperties}>
         <Link href={editing ? `/umbra/${botId}` : '/umbra'} className="umbra-back">← {editing ? 'Back to chat' : 'Your Flickers'}</Link>
-        <h1>{editing ? `Edit ${form.name || 'Flicker'}` : 'Create a Flicker'}</h1>
+        <h1>{editing ? `Edit ${form.name || 'Flicker'}` : isCoder ? 'Create a coder Flicker' : 'Create a Flicker'}</h1>
 
         {!loaded && !error && <p className="umbra-muted">Loading…</p>}
 
         {loaded && (
           <>
+            {isCoder ? (
+            <fieldset className="umbra-field">
+              <legend className="umbra-label">Pick its look</legend>
+              <div className="umbra-flames" role="radiogroup">
+                {[...(fromHalo ? [fromHalo] : []), ...looks.filter((id) => id !== haloLook(fromHalo)).map((id) => makeHaloLook(id, DEFAULT_FLAME_COLOR))].map((look) => (
+                  <button
+                    key={look}
+                    type="button"
+                    role="radio"
+                    aria-checked={form.flame === look}
+                    aria-label="Look"
+                    className="umbra-flame-option"
+                    onClick={() => setForm((cur) => ({ ...cur, flame: look }))}
+                  >
+                    <Flame flame={look} size={64} />
+                  </button>
+                ))}
+              </div>
+              <Link href="/umbra/looks/new" className="umbra-muted umbra-hint">Make a new look with the Flicker template &rarr;</Link>
+            </fieldset>
+            ) : (
             <fieldset className="umbra-field">
               <legend className="umbra-label">Pick a shape</legend>
               {/* Art's six pearl shapes (a clean palette), each with its idle loop. Picking one keeps the color you chose below. */}
@@ -178,6 +218,7 @@ export default function BotForm({ botId }: { botId?: string }) {
               </label>
               )}
             </fieldset>
+            )}
 
             <label className="umbra-field">
               <span className="umbra-label">Name</span>
@@ -209,12 +250,13 @@ export default function BotForm({ botId }: { botId?: string }) {
             <label className="umbra-field">
               <span className="umbra-label">Brain (model)</span>
               <select value={form.model} onChange={set('model')}>
-                {BOT_MODELS.map((m) => (
+                {models.map((m) => (
                   <option key={m.id} value={m.id}>{m.name}</option>
                 ))}
               </select>
             </label>
 
+            {!isCoder && (<>
             {/* Only some brains can think; for the others the switch is greyed out. */}
             <label className={`umbra-tool ${canThink(form.model) ? '' : 'is-unavailable'}`}>
               <input
@@ -237,7 +279,8 @@ export default function BotForm({ botId }: { botId?: string }) {
             <fieldset className="umbra-field">
               <legend className="umbra-label">Tools it can use</legend>
               <div className="umbra-tools">
-                {BOT_TOOLS.map((tool) => (
+                {/* Only the everyday tools: coding lives in the Code tutor now (config/umbra.ts PARKED_TOOL_IDS). */}
+                {EVERYDAY_TOOLS.map((tool) => (
                   <label key={tool.id} className="umbra-tool">
                     <input type="checkbox" role="switch" checked={form.tools.includes(tool.id)} onChange={() => toggleTool(tool.id)} />
                     <span>
@@ -248,6 +291,11 @@ export default function BotForm({ botId }: { botId?: string }) {
                 ))}
               </div>
             </fieldset>
+            </>)}
+
+            {isCoder && (
+              <p className="umbra-muted umbra-hint">Coder Flickers work on the real Raider PC (commands, files and git) and remember what you tell them. Anything risky asks for your OK first.</p>
+            )}
 
             {form.tools.includes('code') && (
               <fieldset className="umbra-field umbra-code-settings">
@@ -323,7 +371,7 @@ export default function BotForm({ botId }: { botId?: string }) {
             {error && <p className="umbra-error" role="alert">{error}</p>}
 
             <div className="umbra-form-actions">
-              <button type="submit" className="umbra-primary" disabled={saving || !form.name.trim()}>
+              <button type="submit" className="umbra-primary" disabled={saving || !form.name.trim() || (isCoder && !isHalo)}>
                 {saving ? 'Saving…' : editing ? 'Save changes' : 'Bring it to life'}
               </button>
               {editing && (

@@ -15,9 +15,11 @@
 // A page that asks for nothing (or null, e.g. while it's still loading) gets no panel and no ☰ button.
 
 import Link from 'next/link';
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import AppShell from '@/components/AppShell';
 import useSidebar from '@/hooks/use-sidebar';
+import type { BotMode } from '@/config/umbra';
 
 export interface UmbraSideItem {
   label: string;
@@ -38,13 +40,59 @@ export interface UmbraSidebar {
 
 const SetSidebar = createContext<(sidebar: UmbraSidebar | null) => void>(() => {});
 
+// Which side of Umbra you are on: Helper (everyday Flickers) or Coder (coding Flickers). Chosen with
+// the switch at the top of the side panel, and remembered in this browser.
+const MODE_KEY = 'umbra-mode';
+const ModeContext = createContext<{ mode: BotMode; setMode: (mode: BotMode) => void }>({ mode: 'helper', setMode: () => {} });
+/** The side of Umbra you are on, and a way to change it. */
+export const useUmbraMode = () => {
+  const { mode, setMode } = useContext(ModeContext);
+  return [mode, setMode] as const;
+};
+const DEFAULT_ITEMS: UmbraSideItem[] = [{ label: 'Your Flickers', href: '/umbra' }];
+
 export default function UmbraShell({ children }: { children: ReactNode }) {
   const panel = useSidebar();
   const [sidebar, setSidebar] = useState<UmbraSidebar | null>(null);
+  const [mode, setModeState] = useState<BotMode>('helper');
+  const router = useRouter();
+  const pathname = usePathname();
+  useEffect(() => {
+    try {
+      if (window.localStorage.getItem(MODE_KEY) === 'coder') setModeState('coder');
+    } catch {}
+  }, []);
+  const setMode = useCallback((next: BotMode) => {
+    setModeState(next);
+    try {
+      window.localStorage.setItem(MODE_KEY, next);
+    } catch {}
+  }, []);
+  const pickMode = (next: BotMode) => {
+    setMode(next);
+    panel.closeOnPhone();
+    // The gallery follows the switch, so go back to it from any other page.
+    if (pathname !== '/umbra') router.push('/umbra');
+  };
 
-  const content = sidebar && (
-    <nav className="umbra-side-nav" aria-label={sidebar.title}>
-      {sidebar.items.map((item) =>
+  const title = sidebar?.title ?? 'Umbra';
+  const content = (
+    <>
+    <div className="umbra-mode" role="group" aria-label="Umbra side">
+      {(['helper', 'coder'] as const).map((side) => (
+        <button
+          key={side}
+          type="button"
+          aria-pressed={mode === side}
+          className={`umbra-mode-option ${mode === side ? 'is-current' : ''}`}
+          onClick={() => pickMode(side)}
+        >
+          {side === 'helper' ? 'Helper' : 'Coder'}
+        </button>
+      ))}
+    </div>
+    <nav className="umbra-side-nav" aria-label={title}>
+      {(sidebar?.items ?? DEFAULT_ITEMS).map((item) =>
         item.href && !item.disabled ? (
           <Link key={item.label} href={item.href} className="umbra-side-link" onClick={panel.closeOnPhone}>
             <span>{item.label}</span>
@@ -67,16 +115,16 @@ export default function UmbraShell({ children }: { children: ReactNode }) {
         ),
       )}
     </nav>
+    </>
   );
 
   return (
     <SetSidebar.Provider value={setSidebar}>
-      <AppShell
-        appId="umbra"
-        sidebar={sidebar ? { panel, title: sidebar.title, label: 'Umbra menu', className: 'umbra-sidebar', content } : undefined}
-      >
-        {children}
-      </AppShell>
+      <ModeContext.Provider value={{ mode, setMode }}>
+        <AppShell appId="umbra" sidebar={{ panel, title, label: 'Umbra menu', className: 'umbra-sidebar', content }}>
+          {children}
+        </AppShell>
+      </ModeContext.Provider>
     </SetSidebar.Provider>
   );
 }

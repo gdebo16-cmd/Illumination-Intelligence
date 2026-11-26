@@ -15,6 +15,7 @@ import {
   SSH_MESSAGES,
 } from "./ssh";
 import { runGitRemote, authFailureMessage } from "./github-auth";
+import { locate } from "@/lib/text-match";
 
 const WORK_ROOT = "/home/refract/work";
 const SNAP_DIR = "/home/refract/work/.snapshots";
@@ -339,9 +340,11 @@ export async function writeWorkFile(
     }
     if (!existed) throw new Error("That file doesn't exist yet. Leave find empty to create it.");
     const normalized = before.replace(/\r\n/g, "\n");
-    const needle = find.replace(/\r\n/g, "\n");
+    // Close isn't a miss: spacing slips and copied line numbers still find their place (lib/text-match.ts).
+    const found = locate(normalized, find.replace(/\r\n/g, "\n"));
+    const needle = found.match;
     const crlf = before.includes("\r\n");
-    const count = normalized.split(needle).length - 1;
+    const count = found.count;
     if (count === 0) throw new Error("The find text isn't in the file. Read the file again and copy the text exactly.");
     if (count > 1) throw new Error(`The find text appears ${count} times. Include more surrounding lines so it appears once.`);
     if (needle === replace.replace(/\r\n/g, "\n")) throw new Error("The new text is the same as the old text.");

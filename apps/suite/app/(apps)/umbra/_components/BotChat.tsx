@@ -12,7 +12,7 @@ import { useBarHeight } from '@/hooks/use-bar-height';
 import { canSeeImages } from '@/config/models';
 import { MessagePhotos, PhotoButton, PhotoTray, releasePhotos, usePhotos } from '@/components/PhotoAttach';
 import Flame from './Flame';
-import { useUmbraSidebar } from './UmbraShell';
+import { useUmbraMode, useUmbraSidebar } from './UmbraShell';
 import { Steps } from './Steps';
 import type { AgentStep, Bot, BotMessage } from './types';
 
@@ -168,6 +168,7 @@ export default function BotChat({ botId }: { botId: string }) {
 
   const pickRepo = (value: string) => {
     setRepoUrl(value);
+    setError(''); // an error from work on the last repo doesn't belong to this one
     if (value) localStorage.setItem(repoStorageKey(botId), value);
     else localStorage.removeItem(repoStorageKey(botId));
   };
@@ -177,11 +178,54 @@ export default function BotChat({ botId }: { botId: string }) {
     ? { name: selectedRepo.workspace || selectedRepo.name, url: selectedRepo.url }
     : undefined;
 
+  // Sent while the Flicker is working: it waits its turn on the server and starts when the current
+  // reply is done (lib/umbra/runs.ts). Shown as "Queued" until then.
+  const queueMessage = async (text: string, sending: ReturnType<typeof takePhotos>) => {
+    const draft: BotMessage = { id: `draft-${Date.now()}`, role: 'user', content: text, createdAt: new Date().toISOString(), queued: true };
+    if (sending.length) draft.images = sending.map((p) => p.preview);
+    setMessages((m) => [...m, draft]);
+    try {
+      let res: Response;
+      if (sending.length) {
+        const form = new FormData();
+        form.append('message', text);
+        form.append('queue', '1');
+        if (repoPayload) form.append('repo', JSON.stringify(repoPayload));
+        for (const photo of sending) form.append('image', photo.file);
+        res = await fetch(`/api/umbra/bots/${botId}/chat`, { method: 'POST', body: form });
+      } else {
+        res = await fetch(`/api/umbra/bots/${botId}/chat`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message: text, repo: repoPayload, queue: true }),
+        });
+      }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.queued) {
+        setMessages((m) => m.filter((x) => x.id !== draft.id));
+        setInput(text);
+        throw new Error(data?.error ?? 'The message could not be sent.');
+      }
+      setError('');
+      setMessages((m) => m.map((x) => (x.id === draft.id ? { ...draft, id: `queued-${data.queued.id}` } : x)));
+      // Keep checking: the queued message's reply comes from a run this page isn't streaming.
+      setWaiting(true);
+    } catch (err) {
+      setError((err as Error).message || 'The message could not be sent.');
+    }
+  };
+
   const send = async (e: React.FormEvent) => {
     e.preventDefault();
     const text = input.trim();
     // A photo can go on its own; otherwise there has to be something written.
-    if ((!text && photos.length === 0) || thinking) return;
+    if (!text && photos.length === 0) return;
+    if (thinking) {
+      const queuedPhotos = takePhotos();
+      setInput('');
+      void queueMessage(text, queuedPhotos);
+      return;
+    }
     const sending = takePhotos();
     setInput('');
     setError('');
@@ -210,12 +254,18 @@ export default function BotChat({ botId }: { botId: string }) {
           body: JSON.stringify({ message: text, repo: repoPayload }),
         });
       }
+      if (res.status === 202) {
+        // It turned out to be busy (another device, or a job handed over): the message waits its turn.
+        const data = await res.json().catch(() => ({}));
+        setMessages((m) => m.map((x) => (x.id === draft.id ? { ...draft, id: `queued-${data?.queued?.id ?? draft.id}`, queued: true } : x)));
+        dropped = true; // keep checking until its reply is in
+        return;
+      }
       if (!res.ok || !res.body) {
         const problem = (await res.json().catch(() => ({}))).error ?? 'The Flicker could not reply.';
-        // Not sent (e.g. it's still working on something else): take the draft back out, keep the text.
+        // Not sent: take the draft back out, keep the text.
         setMessages((m) => m.filter((x) => x.id !== draft.id));
         setInput(text);
-        if (res.status === 409) dropped = true; // it's busy: keep checking until it's done
         throw new Error(problem);
       }
 
@@ -234,6 +284,7 @@ export default function BotChat({ botId }: { botId: string }) {
           if (!line) continue;
           const event = JSON.parse(line);
           if (event.type === 'sent') {
+            setError('');
             setMessages((m) => m.map((x) => (x.id === draft.id ? event.message : x)));
             releasePhotos(sending); // the saved copies are shown now
           }
@@ -250,20 +301,40 @@ export default function BotChat({ botId }: { botId: string }) {
     } finally {
       streaming.current = false;
       setLiveSteps([]);
-      if (dropped) void syncChat();
-      else setThinking(false);
+      if (!dropped) setThinking(false);
+      // Also picks up a message queued meanwhile, which starts as soon as this reply is done.
+      void syncChat();
     }
   };
 
   const clearChat = async () => {
     if (!bot || !window.confirm(`Clear your whole chat with ${bot.name}? The Flicker itself stays.`)) return;
     const res = await fetch(`/api/umbra/bots/${botId}/messages`, { method: 'DELETE' });
-    if (res.ok) setMessages([]);
-    else setError((await res.json().catch(() => ({}))).error ?? 'Could not clear the chat.');
+    if (res.ok) {
+      setMessages([]);
+      setError('');
+    } else setError((await res.json().catch(() => ({}))).error ?? 'Could not clear the chat.');
   };
 
+  // A Code tutor project goes back to its projects; it has no tasks or Flicker settings.
+  const tutor = bot?.kind === 'tutor';
+  const home = tutor ? '/umbra/tutor' : '/umbra';
+
   // Tasks, Edit, Artifacts and Clear live in the side panel.
-  useUmbraSidebar(bot && {
+  // Opening a Flicker puts the Helper/Coder switch on its side.
+  const [, setSide] = useUmbraMode();
+  const botSide = bot?.mode;
+  useEffect(() => {
+    if (botSide) setSide(botSide);
+  }, [botSide, setSide]);
+
+  useUmbraSidebar(bot && (tutor ? {
+    title: `${bot.name} · Code tutor`,
+    items: [
+      { label: 'Projects', href: '/umbra/tutor' },
+      { label: 'Clear', onClick: clearChat, disabled: messages.length === 0 },
+    ],
+  } : {
     title: bot.name,
     items: [
       { label: 'Tasks', href: `/umbra/${bot.id}/tasks` },
@@ -271,7 +342,7 @@ export default function BotChat({ botId }: { botId: string }) {
       { label: 'Artifacts', href: `/umbra/artifacts?source=${bot.id}` },
       { label: 'Clear', onClick: clearChat, disabled: messages.length === 0 },
     ],
-  });
+  }));
 
   if (!bot) {
     return (
@@ -289,11 +360,13 @@ export default function BotChat({ botId }: { botId: string }) {
       <QueueNotice active={thinking} />
       {/* Who you're talking to */}
       <div className="umbra-chat-bar">
-        <Link href="/umbra" className="umbra-back" aria-label="Your Flickers">←</Link>
+        <Link href={home} className="umbra-back" aria-label={tutor ? 'Your projects' : 'Your Flickers'}>←</Link>
         <Flame flame={bot.flame} size={40} mood={thinking ? 'working' : 'idle'} />
         <div className="umbra-chat-who">
           <span className="umbra-chat-name">{bot.name}</span>
-          {bot.purpose && <span className="umbra-chat-purpose">{bot.purpose}</span>}
+          {tutor
+            ? <span className="umbra-chat-purpose">Code tutor · reads only, changes nothing</span>
+            : bot.purpose && <span className="umbra-chat-purpose">{bot.purpose}</span>}
         </div>
       </div>
       {usesWorkshop && (
@@ -325,12 +398,17 @@ export default function BotChat({ botId }: { botId: string }) {
         {messages.length === 0 && !thinking && (
           <div className="umbra-hello">
             <Flame flame={bot.flame} size={120} />
-            <p>Say hi to {bot.name}.</p>
+            <p>
+              {tutor
+                ? 'Ask about one piece at a time, like “What does lib/umbra/tutor.ts do?” or “Explain what the last change did.”'
+                : `Say hi to ${bot.name}.`}
+            </p>
           </div>
         )}
         {messages.map((m) => (
-          <div key={m.id} className={`umbra-message ${m.role}`}>
+          <div key={m.id} className={`umbra-message ${m.role}${m.queued ? ' queued' : ''}`}>
             {m.role === 'assistant'}
+            {m.queued && <span className="umbra-queued-label">Queued: starts when {bot.name} is free</span>}
             <div className="umbra-bubble">
               {m.role === 'assistant' ? (
                 <>
@@ -377,8 +455,8 @@ export default function BotChat({ botId }: { botId: string }) {
             maxLength={4000}
           />
           {/* Only for bots whose model can see images */}
-          {canSee && <PhotoButton onPick={addPhotos} disabled={thinking} />}
-          <button type="submit" className="umbra-send" aria-label="Send" disabled={thinking || (!input.trim() && photos.length === 0)}>
+          {canSee && <PhotoButton onPick={addPhotos} />}
+          <button type="submit" className="umbra-send" aria-label="Send" disabled={!input.trim() && photos.length === 0}>
             <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M12 19V5M5 12l7-7 7 7" /></svg>
           </button>
         </span>

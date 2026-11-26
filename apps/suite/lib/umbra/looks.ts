@@ -36,3 +36,17 @@ export function readLook(id: string): string | null {
     return null;
   }
 }
+
+/** The ids of every saved look, newest first (the Coder form's picker). */
+export function listLooks(): string[] {
+  try {
+    return fs
+      .readdirSync(LOOKS_DIR)
+      .filter((f) => f.endsWith('.json') && ID.test(f.slice(0, -5)))
+      .map((f) => ({ id: f.slice(0, -5), at: fs.statSync(path.join(LOOKS_DIR, f)).mtimeMs }))
+      .sort((a, b) => b.at - a.at)
+      .map((f) => f.id);
+  } catch {
+    return [];
+  }
+}

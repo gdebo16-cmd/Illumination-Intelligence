@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { flameColor } from '@/config/umbra';
 import Flame from './Flame';
-import { useUmbraSidebar } from './UmbraShell';
+import { useUmbraMode, useUmbraSidebar } from './UmbraShell';
 import type { Bot, Team } from './types';
 
 export default function BotGallery() {
@@ -15,13 +15,26 @@ export default function BotGallery() {
   const [unread, setUnread] = useState(0);
   const [teams, setTeams] = useState<Team[]>([]);
 
+  const [mode] = useUmbraMode();
+  const coder = mode === 'coder';
+
+  // The Flickers on this side of Umbra (Helper or Coder); starts over when the switch changes.
   useEffect(() => {
-    fetch('/api/umbra/bots')
+    let live = true;
+    setBots(null);
+    fetch(`/api/umbra/bots?mode=${mode}`)
       .then(async (res) => {
         if (!res.ok) throw new Error((await res.json()).error ?? 'Could not load your Flickers.');
-        setBots(await res.json());
+        const found = await res.json();
+        if (live) setBots(found);
       })
-      .catch((err: Error) => setError(err.message));
+      .catch((err: Error) => live && setError(err.message));
+    return () => {
+      live = false;
+    };
+  }, [mode]);
+
+  useEffect(() => {
     fetch('/api/umbra/teams')
       .then((res) => (res.ok ? res.json() : []))
       .then(setTeams)
@@ -32,10 +45,12 @@ export default function BotGallery() {
       .catch(() => {});
   }, []);
 
-  // Inbox, Artifacts and Memory live in the side panel.
+  // Inbox, Artifacts and Memory live in the side panel, and so does the Code tutor (coding lives
+  // there now, away from the everyday Flickers).
   useUmbraSidebar({
     title: 'Umbra',
     items: [
+      ...(coder ? [] : [{ label: 'Code tutor', href: '/umbra/tutor' }]),
       { label: 'Inbox', href: '/umbra/inbox', badge: unread },
       { label: 'Artifacts', href: '/umbra/artifacts' },
       { label: 'Memory', href: '/umbra/memory' },
@@ -47,8 +62,8 @@ export default function BotGallery() {
       <div className="umbra-page">
         <div className="umbra-intro">
           <div>
-            <h1>Your Flickers</h1>
-            <p>Each flame is a Flicker with its own personality and purpose. Tap one to chat.</p>
+            <h1>{coder ? 'Your Coders' : 'Your Flickers'}</h1>
+            <p>{coder ? 'Coding Flickers: they work on the real Raider PC with the local coding models, and ask before anything risky. Tap one to chat.' : 'Each flame is a Flicker with its own personality and purpose. Tap one to chat.'}</p>
           </div>
         </div>
 
@@ -68,17 +83,17 @@ export default function BotGallery() {
             </Link>
           ))}
 
-          <Link href="/umbra/new" className="umbra-card umbra-card-new">
+          <Link href={coder ? '/umbra/new?mode=coder' : '/umbra/new'} className="umbra-card umbra-card-new">
             <span className="umbra-card-plus" aria-hidden>+</span>
-            <span className="umbra-card-name">Create a Flicker</span>
-            <span className="umbra-card-purpose">Pick a flame and bring it to life</span>
+            <span className="umbra-card-name">{coder ? 'Create a coder' : 'Create a Flicker'}</span>
+            <span className="umbra-card-purpose">{coder ? 'Pick a look and a coding model' : 'Pick a flame and bring it to life'}</span>
           </Link>
         </div>
 
         {bots === null && !error && <p className="umbra-muted">Gathering your flames…</p>}
 
         {/* Teams: bots working together under a leader. */}
-        {bots && bots.length >= 2 && (
+        {!coder && bots && bots.length >= 2 && (
           <section className="umbra-teams">
             <h2>Teams</h2>
             <p className="umbra-muted">Flickers working together: a leader hands parts of a job to its teammates.</p>

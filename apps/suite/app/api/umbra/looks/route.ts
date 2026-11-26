@@ -3,7 +3,7 @@
 
 import { NextResponse } from 'next/server';
 import { getCurrentUserId, noProfile } from '@/lib/user';
-import { saveLook } from '@/lib/umbra/looks';
+import { listLooks, saveLook } from '@/lib/umbra/looks';
 
 export async function POST(req: Request) {
   const userId = await getCurrentUserId();
@@ -13,4 +13,11 @@ export async function POST(req: Request) {
   const saved = saveLook(body.animation);
   if ('error' in saved) return NextResponse.json(saved, { status: 400 });
   return NextResponse.json({ id: saved.id, look: `halo:${saved.id}${color}` });
+}
+
+// GET /api/umbra/looks ? the ids of the looks saved so far: { looks: string[] }
+export async function GET() {
+  const userId = await getCurrentUserId();
+  if (!userId) return noProfile();
+  return NextResponse.json({ looks: listLooks() });
 }

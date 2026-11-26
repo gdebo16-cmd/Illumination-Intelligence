@@ -19,24 +19,27 @@ interface Props {
   template: Template;
   values: TemplateValues;
   layers: TemplateLayers;
-  onPick: (t: Template) => void;
+  /** The templates to pick from (all of Halo's by default); the picker is left out when there is only one. */
+  templates?: readonly Template[];
+  onPick?: (t: Template) => void;
   onChange: (id: string, value: string | number | boolean) => void;
   onLayerChange: (partId: string, change: Partial<LayerOptions>) => void;
 }
 
-export default function TemplateControls({ template, values, layers, onPick, onChange, onLayerChange }: Props) {
+export default function TemplateControls({ template, values, layers, templates = TEMPLATES, onPick, onChange, onLayerChange }: Props) {
   return (
     <>
+      {templates.length > 1 && (
       <section className="halo-panel" aria-label="Template">
         <h2>Template</h2>
         <div className="halo-templates">
-          {TEMPLATES.map((t) => (
+          {templates.map((t) => (
             <button
               key={t.id}
               type="button"
               className={`halo-template ${t.id === template.id ? "is-current" : ""}`}
               aria-pressed={t.id === template.id}
-              onClick={() => onPick(t)}
+              onClick={() => onPick?.(t)}
             >
               <strong>{t.name}</strong>
               <span>{t.description}</span>
@@ -44,6 +47,7 @@ export default function TemplateControls({ template, values, layers, onPick, onC
           ))}
         </div>
       </section>
+      )}
 
       <section className="halo-panel" aria-label="Settings">
         <h2>Settings</h2>

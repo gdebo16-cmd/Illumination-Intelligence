@@ -13,11 +13,16 @@ import 'server-only';
 import crypto from 'node:crypto';
 import { gpuQueue, OLLAMA_CHAT_NUM_CTX, OLLAMA_KEEP_ALIVE, OLLAMA_NUM_CTX } from '@/lib/queue';
 import type { ToolId } from '@/config/umbra';
-import { historyBudget } from '@/lib/chat-memory';
+import { RECALL_RESERVE_CHARS } from '@/lib/chat-memory';
+import { PHOTO_CONTEXT_CHARS } from '@/lib/chat-images';
 import { AUTO_MODEL, CLOUD_MODEL, canThink, isCloudModel, thinkSetting } from '@/config/models';
 import { chooseLocalModel } from '@/lib/auto-model';
-import { cloudChat, pickCloudModel } from '@/lib/cloud-model';
+import { autoCloudModel, cloudChat, pickCloudModel } from '@/lib/cloud-model';
+import { isCoderModel } from '@/config/umbra';
+import { coderChat } from './coder-model';
 import { toolsFor } from './tools';
+import { FIND_TOOLS, makeToolMenu } from './tool-finder';
+import { JOB_NOTE_TOOL, makeJobNotes, notesFromSteps } from './job-notes';
 import type { AgentStep, ToolContext, ToolDef } from './types';
 
 /** 'high' for live chat; 'low' for background tasks, so they never make a chat wait. */
@@ -56,33 +61,148 @@ const LAST_ROUND_PROMPT =
 
 // Tools whose results are long (web pages, files, command output) need the large context window.
 // A Flicker without them only talks, so it gets the small one and uses less graphics memory.
-const READING_TOOLS: ToolId[] = ['web_search', 'read_webpage', 'code', 'refract'];
-/** The context window a bot with these tools runs in. */
-export const numCtxFor = (toolIds: ToolId[]) =>
-  toolIds.some((id) => READING_TOOLS.includes(id)) ? OLLAMA_NUM_CTX : OLLAMA_CHAT_NUM_CTX;
+const READING_TOOLS: ToolId[] = ['web_search', 'read_webpage', 'code', 'refract', 'host', 'tutor'];
+/**
+ * A Flicker that works on code gets a bigger window on a model small enough to leave room for it
+ * on the 16 GB card. Before any Ollama job runs here the GPU queue clears ComfyUI's models off the
+ * card (lib/queue.ts), so the card is free; what decides it is the model's own size. Bigger
+ * models (Devstral, gpt-oss, qwen3-coder) already fill the card and stay at OLLAMA_NUM_CTX.
+ * Set OLLAMA_CODE_NUM_CTX in apps/suite/.env to change it (OLLAMA_CODE_NUM_CTX=16384 turns it off).
+ */
+const OLLAMA_CODE_NUM_CTX = Math.max(Number(process.env.OLLAMA_CODE_NUM_CTX) || 32768, OLLAMA_NUM_CTX);
+/** Models up to this size on disk (≈ on the card) get the coder window. gemma4:12b is 8 GB. */
+const CODE_WINDOW_MAX_MODEL_BYTES = 10e9;
 
-// Thinking is written into the same window as the answer, before it. A bot that thinks keeps this
-// much more room free (in tokens), so the thinking doesn't leave too little for the answer itself.
-const THINKING_ROOM_TOKENS = 2048;
+// Each local model's size, from Ollama's list (refreshed every 10 minutes, in the background).
+const gm = globalThis as unknown as { umbraModelSizes?: { at: number; sizes: Map<string, number> } };
+const modelSizes = (gm.umbraModelSizes ??= { at: 0, sizes: new Map() });
+function refreshModelSizes(): void {
+  if (Date.now() - modelSizes.at < 10 * 60_000) return;
+  modelSizes.at = Date.now();
+  fetch(`${OLLAMA_URL}/api/tags`)
+    .then((res) => res.json() as Promise<{ models?: { name: string; size: number }[] }>)
+    .then(({ models = [] }) => {
+      modelSizes.sizes = new Map(models.map((m) => [m.name, m.size]));
+    })
+    .catch(() => {
+      modelSizes.at = 0; // try again next time
+    });
+}
+refreshModelSizes();
+const modelBytes = (model: string): number | undefined => {
+  refreshModelSizes();
+  return modelSizes.sizes.get(model.includes(':') ? model : `${model}:latest`);
+};
+
+/**
+ * The context window a bot with these tools runs in. With `model` (the one it really runs on), a
+ * coder on a small enough local model gets the bigger coder window. Without it, or for "auto"
+ * before a model is picked, the normal window: so room planned ahead of time is never too much.
+ */
+export const numCtxFor = (toolIds: ToolId[], model?: string): number => {
+  if (!toolIds.some((id) => READING_TOOLS.includes(id))) return OLLAMA_CHAT_NUM_CTX;
+  const codes = toolIds.includes('code') || toolIds.includes('refract') || toolIds.includes('host') || toolIds.includes('tutor');
+  if (codes && model && model !== AUTO_MODEL && !isCloudModel(model)) {
+    const bytes = modelBytes(model);
+    if (bytes !== undefined && bytes <= CODE_WINDOW_MAX_MODEL_BYTES) return OLLAMA_CODE_NUM_CTX;
+  }
+  return OLLAMA_NUM_CTX;
+};
+
+// ------------------------------------------------------------------ keeping inside the window
+//
+// Ollama refuses a request that doesn't fit the window ("exceeds the available context size"), and
+// a reply that runs into the end of the window is cut off. So before every request the whole
+// prompt is measured: the system prompt, the chat, tool requests (with their arguments), tool
+// results, thinking, AND the tool descriptions, which on a Flicker with many tools are thousands
+// of tokens on their own. Room for the answer is always kept free.
+
+/** Characters per token until a model has told us its real count (code and JSON run short). */
+const DEFAULT_CHARS_PER_TOKEN = 2.5;
+/** Room always kept free for the answer (thinking goes in the same room). */
+const ANSWER_ROOM_TOKENS = 2048;
+const ANSWER_ROOM_THINKING_TOKENS = 4096;
+/** The most a reply may be, in tokens (never more than the room that's left). */
+const MAX_PREDICT_TOKENS = 4096;
+/** All the tool results of one round together may take at most this share of the window. */
+const ROUND_TOOL_SHARE = 0.25;
+/** Above this share of the window, older rounds are folded into the work log… */
+const FOLD_AT_SHARE = 0.6;
+/** …keeping this many of the newest rounds word for word. */
+const KEEP_ROUNDS = 2;
+/** What an older tool result is cut down to when room is needed. */
+const SHORT_TOOL_CHARS = 400;
+/** A 400 for a prompt that's too long is retried this many times, each time with less in it. */
+const MAX_OVERFLOW_RETRIES = 2;
+/** Temperature for Flickers that work on code (lower = sticks closer to what it read). */
+const CODE_TEMPERATURE = 0.3;
+
+// Each local model's real characters per token, learned from the prompt_eval_count Ollama sends
+// back with every reply (it counts the whole prompt, cached part included). Kept for the process.
+const g = globalThis as unknown as { umbraCharsPerToken?: Map<string, number> };
+const learned: Map<string, number> = (g.umbraCharsPerToken ??= new Map());
+
+/** Characters per token for a model: what it has shown so far, with a margin, or the safe default. */
+export const charsPerToken = (model?: string): number => (model && learned.get(model)) || DEFAULT_CHARS_PER_TOKEN;
+
+/** Learn a model's characters per token from a prompt of `chars` characters that was `tokens` tokens. */
+function learnRatio(model: string, chars: number, tokens: number | undefined): void {
+  if (!tokens || tokens < 50 || chars < 500) return;
+  // 8% margin, and never trust it past 4 (or below 1.5).
+  const ratio = Math.min(4, Math.max(1.5, (chars / tokens) * 0.92));
+  const before = learned.get(model);
+  // A count that says we were too generous is taken at once; a kinder one only halfway.
+  learned.set(model, before === undefined || ratio < before ? ratio : (before + ratio) / 2);
+}
+
+/** Size of the tool descriptions, as sent. */
+const schemaCharsOf = (schemas: unknown[]): number => (schemas.length ? JSON.stringify(schemas).length : 0);
+/** The tool descriptions for these tools (delegation tools added by runs.ts come on top: DELEGATION_SCHEMA_CHARS). */
+export const toolSchemaChars = (toolIds: ToolId[]): number => schemaCharsOf([...toolsFor(toolIds).values()].map((t) => t.schema));
+const DELEGATION_SCHEMA_CHARS = 1800;
+
+/** Every part of a message that ends up in the prompt, in characters. */
+function messageChars(m: ChatMessage): number {
+  return (
+    12 + // the role markers around it
+    m.content.length +
+    (m.thinking?.length ?? 0) +
+    (m.tool_calls?.length ? JSON.stringify(m.tool_calls).length : 0) +
+    (m.images?.length ?? 0) * PHOTO_CONTEXT_CHARS
+  );
+}
+const totalChars = (messages: ChatMessage[]): number => messages.reduce((n, m) => n + messageChars(m), 0);
+
+/** The context window a bot with these tools runs in (exported above as numCtxFor). */
+const answerRoom = (think: boolean) => (think ? ANSWER_ROOM_THINKING_TOKENS : ANSWER_ROOM_TOKENS);
+
+/**
+ * When a Refract repo is picked for a run, the host Code helper is left out: two copies of the same
+ * project (the PC's and the virtual machine's) with a set of tools for each made Flickers read one
+ * and edit the other.
+ */
+export const toolIdsForRun = (toolIds: ToolId[], workshop: boolean): ToolId[] =>
+  workshop && toolIds.includes('refract') ? toolIds.filter((id) => id !== 'code') : toolIds;
 
 /**
  * How many characters of earlier chat a bot with these tools reads, next to a character sheet
- * `promptChars` long. A bot with tools keeps half its room free for what the tools bring back,
- * and a bot that thinks keeps extra room for its thinking.
+ * `promptChars` long. Everything else that shares the window is taken off first: the tool
+ * descriptions, room for the answer (more when it thinks), and what recall adds. A bot with tools
+ * keeps half of what's left for what its tools bring back.
  */
-export const botHistoryBudget = (toolIds: ToolId[], promptChars: number, think = false) => {
-  const numCtx = numCtxFor(toolIds);
-  const thinkingRoom = think ? Math.min(THINKING_ROOM_TOKENS, Math.floor(numCtx / 4)) * 3 : 0;
-  return historyBudget(numCtx, promptChars + thinkingRoom, toolIds.length ? 0.5 : 1);
+export const botHistoryBudget = (
+  toolIds: ToolId[],
+  promptChars: number,
+  think = false,
+  options: { model?: string; workshop?: boolean } = {},
+): number => {
+  const ids = toolIdsForRun(toolIds, Boolean(options.workshop));
+  const numCtx = numCtxFor(ids, options.model);
+  const cpt = charsPerToken(options.model);
+  const fixedChars = promptChars + RECALL_RESERVE_CHARS + (ids.length ? toolSchemaChars(ids) + DELEGATION_SCHEMA_CHARS : 0);
+  const freeTokens = numCtx - answerRoom(think) - Math.ceil(fixedChars / cpt);
+  return Math.max(2000, Math.floor(freeTokens * cpt * (ids.length ? 0.5 : 1)));
 };
-
-// How the conversation is kept inside the window while a bot works (about 3 characters a token).
-/** One tool result may take at most this share of the window. */
-const TOOL_RESULT_SHARE = 0.25;
-/** Before each step, older tool results are shortened until the conversation fits in this share… */
-const WORKING_SHARE = 0.7;
-/** …down to this many characters each. */
-const SHORTENED_TOOL_CHARS = 1200;
 
 /** Cut text to `max` characters, saying that it was cut. */
 function clip(text: string, max: number): string {
@@ -90,31 +210,135 @@ function clip(text: string, max: number): string {
   return `${text.slice(0, max)}\n\n[…cut: ${text.length - max} more characters left out to save room.]`;
 }
 
+/** One line, at most `max` characters. */
+const oneLine = (text: string, max: number) => {
+  const flat = text.replace(/\s+/g, ' ').trim();
+  return flat.length > max ? `${flat.slice(0, max)}…` : flat;
+};
+
+const WORK_LOG_HEAD =
+  '(Work log: earlier steps of this job, shortened to save room. Their full results are no longer here; ' +
+  'run a tool again only if you need the exact text.)';
+
 /**
- * Keep the conversation inside the window: while it is too long, shorten the oldest tool results
- * (never the newest one, which the model is about to read). The system prompt and the chat itself
- * are left alone; their size was already fitted before the run (lib/chat-memory.ts).
+ * Where this run's own work starts: the first tool request, tool result or work log after the
+ * system prompt. Everything before it is the chat (and the message being answered).
  */
-function fitToWindow(messages: ChatMessage[], numCtx: number) {
-  const limit = numCtx * 3 * WORKING_SHARE;
-  const size = () => messages.reduce((n, m) => n + m.content.length + (m.thinking?.length ?? 0), 0);
-  let total = size();
-  if (total <= limit) return;
-  const lastTool = messages.map((m) => m.role).lastIndexOf('tool');
-  for (let i = 0; i < messages.length && total > limit; i++) {
-    const m = messages[i];
-    if (i === lastTool) continue;
-    // Old thinking can go first: the model only needs its conclusions.
-    if (m.thinking) {
-      total -= m.thinking.length;
-      messages[i] = { ...m, thinking: undefined };
+function workStart(messages: ChatMessage[]): number {
+  const i = messages.findIndex((m, k) => k > 0 && (Boolean(m.tool_calls?.length) || m.role === 'tool' || m.workLog));
+  return i < 0 ? messages.length : i;
+}
+
+/** This run's rounds: each tool request with its results (other messages are rounds of their own). */
+function roundsOf(messages: ChatMessage[], from: number): { start: number; end: number }[] {
+  const rounds: { start: number; end: number }[] = [];
+  let i = from;
+  while (i < messages.length) {
+    const start = i;
+    i++;
+    if (messages[start].tool_calls?.length) while (i < messages.length && messages[i].role === 'tool') i++;
+    rounds.push({ start, end: i });
+  }
+  return rounds;
+}
+
+/** One work-log line for a folded round. */
+function foldLine(slice: ChatMessage[]): string {
+  const head = slice[0];
+  if (head.workLog) return head.content.replace(WORK_LOG_HEAD, '').trim();
+  if (head.tool_calls?.length) {
+    const results = slice.slice(1);
+    return head.tool_calls
+      .map((c, k) => {
+        // Job notes are pinned on their own (job-notes.ts); logging them here too would only repeat them.
+        if (c.function.name === JOB_NOTE_TOOL) return '';
+        const args = oneLine(JSON.stringify(c.function.arguments ?? {}), 140);
+        const out = results[k] ? oneLine(results[k].content, 160) : '(no result)';
+        return `- ${c.function.name} ${args} → ${out}`;
+      })
+      .filter(Boolean)
+      .join('\n');
+  }
+  if (head.role === 'assistant' && head.content.trim()) return `- You said: ${oneLine(head.content, 200)}`;
+  return ''; // nudges and the like carry nothing worth keeping
+}
+
+/**
+ * Fold every round of this run's work except the newest `keep` into one work-log message, in
+ * place. Returns true if anything was folded.
+ */
+function foldRounds(messages: ChatMessage[], keep: number): boolean {
+  const from = workStart(messages);
+  const rounds = roundsOf(messages, from);
+  // The work log itself counts as a round; folding it into itself changes nothing.
+  const foldable = rounds.slice(0, Math.max(0, rounds.length - keep));
+  if (foldable.length === 0 || (foldable.length === 1 && messages[foldable[0].start].workLog)) return false;
+  const lines = foldable
+    .map((r) => foldLine(messages.slice(r.start, r.end)))
+    .filter(Boolean)
+    .join('\n');
+  // Keep the log itself from taking over the window: oldest lines go first.
+  const body = lines.length > 2500 ? `…\n${lines.slice(-2500).replace(/^[^\n]*\n/, '')}` : lines;
+  const log: ChatMessage = { role: 'user', content: `${WORK_LOG_HEAD}\n${body}`, workLog: true };
+  const first = foldable[0].start;
+  const last = foldable[foldable.length - 1].end;
+  messages.splice(first, last - first, log);
+  return true;
+}
+
+/**
+ * Make the conversation fit in `budget` tokens (tool descriptions `fixedChars` on top), in place,
+ * taking away the least useful first:
+ *   1. old thinking (only the conclusions matter),
+ *   2. older tool results, cut to a few hundred characters,
+ *   3. older rounds, folded into the work log (newest `keep` rounds stay word for word),
+ *   4. fewer rounds kept, then the newest results shortened,
+ *   5. the oldest chat messages.
+ */
+function fitPrompt(messages: ChatMessage[], budget: number, cpt: number, fixedChars: number, keep = KEEP_ROUNDS): void {
+  const fits = () => Math.ceil((totalChars(messages) + fixedChars) / cpt) <= budget;
+  if (fits()) return;
+
+  const lastAssistant = messages.map((m) => m.role).lastIndexOf('assistant');
+  for (let i = 0; i < messages.length; i++) {
+    if (messages[i].thinking && i !== lastAssistant) messages[i] = { ...messages[i], thinking: undefined };
+  }
+  if (fits()) return;
+  if (messages[lastAssistant]?.thinking) messages[lastAssistant] = { ...messages[lastAssistant], thinking: undefined };
+  if (fits()) return;
+
+  const shortenOlder = (keepRounds: number) => {
+    const rounds = roundsOf(messages, workStart(messages));
+    for (const r of rounds.slice(0, Math.max(0, rounds.length - keepRounds))) {
+      for (let i = r.start; i < r.end; i++) {
+        if (messages[i].role === 'tool' && messages[i].content.length > SHORT_TOOL_CHARS) {
+          messages[i] = { ...messages[i], content: clip(messages[i].content, SHORT_TOOL_CHARS) };
+        }
+      }
     }
-    if (m.role === 'tool' && m.content.length > SHORTENED_TOOL_CHARS) {
-      const short = clip(m.content, SHORTENED_TOOL_CHARS);
-      total -= m.content.length - short.length;
-      messages[i] = { ...messages[i], content: short };
+  };
+  shortenOlder(keep);
+  if (fits()) return;
+  for (let k = keep; k >= 1; k--) {
+    foldRounds(messages, k);
+    if (fits()) return;
+  }
+
+  // Still too big: the newest results themselves get shorter, by as much as needed.
+  const over = totalChars(messages) + fixedChars - budget * cpt;
+  const newest = messages.map((m, i) => (m.role === 'tool' && !m.workLog ? i : -1)).filter((i) => i >= 0);
+  const toolChars = newest.reduce((n, i) => n + messages[i].content.length, 0);
+  if (toolChars > 0 && over > 0) {
+    const keepShare = Math.max(0, 1 - over / toolChars);
+    for (const i of newest) {
+      const max = Math.max(SHORT_TOOL_CHARS, Math.floor(messages[i].content.length * keepShare));
+      if (messages[i].content.length > max) messages[i] = { ...messages[i], content: clip(messages[i].content, max) };
     }
   }
+  if (fits()) return;
+
+  // Last: the oldest chat messages (never the system prompt or the message being answered).
+  while (!fits() && workStart(messages) - 1 > 1) messages.splice(1, 1);
 }
 
 // When the window fills up part-way through a reply, Ollama stops and says why ("length"). The bot
@@ -134,11 +358,15 @@ interface ChatMessage {
   images?: string[];
   /** The model's own reasoning, handed back to it while it is still working on the same message. */
   thinking?: string;
+  /** This run's work log (older rounds folded to save room). Not sent to Ollama. */
+  workLog?: boolean;
 }
 
 interface OllamaReply {
   /** Why the model stopped: "stop" when it finished, "length" when it ran out of room. */
   done_reason?: string;
+  /** How many tokens the prompt was (all of it, cached part included). */
+  prompt_eval_count?: number;
   message?: {
     content?: string;
     thinking?: string;
@@ -159,14 +387,21 @@ async function askModel(
   priority: Priority,
   userId: string,
   onThinking?: (thinking: string) => void,
+  /** The most tokens the reply may be (local models only). */
+  numPredict?: number,
+  /** How adventurous the model is; unset keeps the model's own default. */
+  temperature?: number,
 ): Promise<OllamaReply> {
+  // The Coder side's models run on the Alienware (lib/umbra/coder-model.ts), not through Ollama or this PC's GPU queue.
+  if (isCoderModel(model)) return coderChat(model, messages.map(({ workLog: _workLog, ...m }) => m), tools, numPredict);
   // A cloud model (lib/cloud-model.ts) takes the same request, sent to Ollama's servers. It uses
   // no graphics memory here, so it doesn't wait in the GPU queue.
   const cloud = isCloudModel(model);
   const ask = (think: boolean) => {
     const body = {
       model,
-      messages,
+      // workLog is this app's own marker, not part of Ollama's message format.
+      messages: messages.map(({ workLog: _workLog, ...m }) => m),
       stream: think,
       ...thinkSetting(model, think),
       ...(tools.length ? { tools } : {}),
@@ -177,7 +412,11 @@ async function askModel(
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         ...body,
-        options: { num_ctx: numCtx },
+        options: {
+          num_ctx: numCtx,
+          ...(numPredict ? { num_predict: numPredict } : {}),
+          ...(temperature !== undefined ? { temperature } : {}),
+        },
         keep_alive: OLLAMA_KEEP_ALIVE, // stay loaded a while for the next message (lib/queue.ts)
       }),
     });
@@ -210,11 +449,13 @@ async function readThinkingReply(res: Response, onThinking: (thinking: string) =
   const decoder = new TextDecoder();
   let buffer = '';
   let doneReason: string | undefined;
+  let promptTokens: number | undefined;
   const take = (line: string) => {
     if (!line.trim()) return;
     const piece = JSON.parse(line) as OllamaReply & { error?: string };
     if (piece.error) throw new Error(`Ollama error: ${piece.error}`);
     if (piece.done_reason) doneReason = piece.done_reason;
+    if (piece.prompt_eval_count) promptTokens = piece.prompt_eval_count;
     if (piece.message?.thinking) {
       message.thinking += piece.message.thinking;
       onThinking(message.thinking);
@@ -233,7 +474,7 @@ async function readThinkingReply(res: Response, onThinking: (thinking: string) =
     }
   }
   take(buffer);
-  return { message, done_reason: doneReason };
+  return { message, done_reason: doneReason, prompt_eval_count: promptTokens };
 }
 
 // How much of the thinking is sent to the chat while it is still growing (the page shows only the
@@ -266,25 +507,59 @@ export async function runAgent(options: {
   onCheckpoint?: (checkpoint: { messages: ChatMessage[]; round: number }) => void;
   /** `model` in the result is the one that answered: for a Flicker set to Auto, the fish Auto chose. */
 }): Promise<{ reply: string; steps: AgentStep[]; model: string }> {
-  // A Flicker set to Auto: the rules in lib/auto-model.ts choose a local model for this message.
-  // One set to Cloud Fish: lib/cloud-model.ts chooses between the cloud models the same way.
+  // A Flicker set to Auto: Cloud Fish for hard messages and real work (thinking, code, Refract)
+  // while that's on pace for the month (lib/cloud-model.ts, autoCloudModel); otherwise the rules
+  // in lib/auto-model.ts choose a local model. One set to Cloud Fish: lib/cloud-model.ts chooses
+  // between the cloud models the same way.
   const lastAsked = options.messages.findLast((m) => m.role === 'user')?.content ?? '';
+  const cloudJob = {
+    prompt: lastAsked,
+    working: Boolean(options.think) || options.toolIds.includes('code') || options.toolIds.includes('refract') || options.toolIds.includes('host') || options.toolIds.includes('tutor'),
+    photos: options.messages.some((m) => Boolean(m.images?.length)),
+  };
   const model = options.model === AUTO_MODEL
-    ? await chooseLocalModel(lastAsked, options.messages.some((m) => Boolean(m.images?.length)))
+    ? autoCloudModel(cloudJob) ?? await chooseLocalModel(lastAsked, options.messages.some((m) => Boolean(m.images?.length)))
     : options.model === CLOUD_MODEL
-      ? pickCloudModel({
-          prompt: lastAsked,
-          working: Boolean(options.think) || options.toolIds.includes('code') || options.toolIds.includes('refract'),
-        })
+      ? pickCloudModel(cloudJob)
       : options.model;
-  const tools = toolsFor(options.toolIds);
+  // With a Refract repo picked, the host Code helper is left out (toolIdsForRun).
+  const toolIds = toolIdsForRun(options.toolIds, Boolean(options.context.workshop));
+  const tools = toolsFor(toolIds);
   for (const tool of options.extraTools ?? []) tools.set(tool.schema.function.name, tool);
-  const schemas = [...tools.values()].map((t) => t.schema);
+  // A local model is shown only some tool descriptions up front, plus find_tools to switch on the
+  // rest when it needs them (lib/umbra/tool-finder.ts). Every tool the bot has still runs if called.
+  const menu = makeToolMenu(toolIds, { cloud: isCloudModel(model), workshop: Boolean(options.context.workshop) });
+  if (menu.finder) tools.set(FIND_TOOLS, menu.finder);
+  for (const tool of options.extraTools ?? []) menu.shown.add(tool.schema.function.name);
+  menu.replay(options.messages); // a run picked back up: switch on what it had found before
+  // Flickers that do longer jobs (reading, code) keep notes as they go, pinned for the whole run
+  // (lib/umbra/job-notes.ts). A run picked back up starts from the notes it had.
+  const jobNotes = makeJobNotes(notesFromSteps(options.initialSteps ?? []));
+  if (toolIds.some((id) => READING_TOOLS.includes(id))) {
+    tools.set(JOB_NOTE_TOOL, jobNotes.tool);
+    menu.shown.add(JOB_NOTE_TOOL);
+  }
+  let schemas: ToolDef['schema'][] = [];
+  let schemaChars = 0;
+  // Called at the start of every round, so tools switched on last round are offered from now on.
+  const offerTools = () => {
+    schemas = [...tools.values()].filter((t) => menu.shown.has(t.schema.function.name)).map((t) => t.schema);
+    schemaChars = schemaCharsOf(schemas);
+  };
   const messages = [...options.messages];
   const steps: AgentStep[] = [...(options.initialSteps ?? [])];
-  const maxRounds = options.toolIds.includes('code') || options.toolIds.includes('refract') ? MAX_ROUNDS_CODE : MAX_ROUNDS;
+  // The Code tutor reads code too, so it gets the same room and the same cooler, steadier setting.
+  const codes = toolIds.includes('code') || toolIds.includes('refract') || toolIds.includes('host') || toolIds.includes('tutor');
+  const maxRounds = codes ? MAX_ROUNDS_CODE : MAX_ROUNDS;
+  // A Flicker that works on code runs cooler: gemma's default (1.0) invents file paths and
+  // misquotes text to replace. Cloud models keep their own setting.
+  const temperature = codes && !isCloudModel(model) ? CODE_TEMPERATURE : undefined;
   const thinks = Boolean(options.think) && canThink(model);
-  const numCtx = numCtxFor(options.toolIds);
+  const numCtx = numCtxFor(toolIds, model);
+  const cloud = isCloudModel(model);
+  const priority = options.priority ?? 'high';
+  // The prompt may take this many tokens; the rest is the answer's.
+  const promptBudget = numCtx - answerRoom(thinks);
 
   const checkpoint = (round: number) => {
     try {
@@ -293,12 +568,64 @@ export async function runAgent(options: {
       console.error('[umbra-agent] checkpoint failed', (err as Error)?.message);
     }
   };
+
+  /**
+   * Ask the model, keeping the prompt inside the window: measure everything (tool descriptions
+   * too), compact until it fits, keep room for the answer, and if Ollama still says it's too long,
+   * learn from its count, compact harder and try again.
+   */
+  const ask = async (extra: ChatMessage[], withTools: boolean, onThinking?: (thinking: string) => void): Promise<OllamaReply> => {
+    // The job notes go last, after the conversation: never folded away, and adding one doesn't
+    // change the start of the prompt, which Ollama has already read and keeps.
+    extra = [...jobNotes.pinned(), ...extra];
+    const fixed = (withTools ? schemaChars : 0) + totalChars(extra);
+    for (let attempt = 0; ; attempt++) {
+      let numPredict: number | undefined;
+      if (!cloud) {
+        const cpt = charsPerToken(model);
+        // Past this share, older rounds go into the work log even when there'd still be room.
+        if (Math.ceil((totalChars(messages) + fixed) / cpt) > numCtx * FOLD_AT_SHARE) foldRounds(messages, KEEP_ROUNDS);
+        // After Ollama said no: fold harder than the estimate alone would.
+        if (attempt > 0) foldRounds(messages, Math.max(0, KEEP_ROUNDS - attempt));
+        fitPrompt(messages, promptBudget, cpt, fixed, Math.max(0, KEEP_ROUNDS - attempt));
+        const used = Math.ceil((totalChars(messages) + fixed) / cpt);
+        numPredict = Math.max(256, Math.min(MAX_PREDICT_TOKENS, numCtx - used));
+      }
+      const sent = [...messages, ...extra];
+      const chars = totalChars(sent) + (withTools ? schemaChars : 0);
+      try {
+        const reply = await askModel(
+          model, sent, withTools ? schemas : [], numCtx, priority, options.context.userId, onThinking, numPredict, temperature,
+        );
+        if (!cloud) learnRatio(model, chars, reply.prompt_eval_count);
+        return reply;
+      } catch (err) {
+        const text = (err as Error)?.message ?? '';
+        if (cloud || !/exceeds the available context size/i.test(text) || attempt >= MAX_OVERFLOW_RETRIES) throw err;
+        const told = Number(/request \((\d+) tokens\)/i.exec(text)?.[1]) || Math.ceil((chars / charsPerToken(model)) * 1.3);
+        learnRatio(model, chars, told);
+        console.warn(`[umbra-agent] prompt too long for the window (${told} tokens), compacting and retrying`);
+      }
+    }
+  };
+
   const firstRound = Math.max(0, Math.min(maxRounds, Math.floor(options.startRound ?? 0)));
   let nudges = 0;
+  let fakeCalls = 0;
+  let cutOffs = 0;
   // A reply the bot gave before being told to go on: kept in case it turns out it was finished.
   let heldAnswer = '';
+  // The part of an answer written before it was cut off, to put in front of the rest.
+  let partial = '';
+
+  // Loop guards: what each read-only tool call returned (cleared when something changes), the
+  // changes that failed, and how many edits to each file failed in a row.
+  const seen = new Map<string, { msg: ChatMessage; output: string }>();
+  const failedChanges = new Map<string, string>();
+  const editFailures = new Map<string, number>();
 
   for (let round = firstRound; round <= maxRounds; round++) {
+    offerTools();
     // On the last round, take the tools away so the bot has to answer with what it has.
     const lastRound = round === maxRounds;
 
@@ -319,14 +646,10 @@ export async function runAgent(options: {
       options.onStep({ ...thought, thought: thinking.slice(-LIVE_THOUGHT_CHARS) });
     };
 
-    fitToWindow(messages, numCtx);
     // A bot that ran out of steps mid-job says where it got to instead of just stopping.
-    const asked = lastRound && round > 0 ? [...messages, { role: 'system' as const, content: LAST_ROUND_PROMPT }] : messages;
+    const extra = lastRound && round > 0 ? [{ role: 'system' as const, content: LAST_ROUND_PROMPT }] : [];
     const askedAt = Date.now();
-    const reply = await askModel(
-      model, asked, lastRound ? [] : schemas, numCtx, options.priority ?? 'high', options.context.userId,
-      thinks ? showThinking : undefined,
-    );
+    const reply = await ask(extra, !lastRound && schemas.length > 0, thinks ? showThinking : undefined);
     // Some models write their thinking into the reply itself, between <think> tags. Move it to
     // where thinking goes, so the reply is only the answer.
     if (reply.message) {
@@ -336,13 +659,20 @@ export async function runAgent(options: {
     }
     let calls = reply.message?.tool_calls ?? [];
     let spoken = reply.message?.content ?? '';
-    // Some models write a tool request as JSON or an XML-style tag in the reply
-    // text instead of Ollama's official tool_calls slot. Turn that into a real tool request.
-    if (calls.length === 0) {
-      const fromText = parseTextToolCalls(spoken, (name) => resolveTool(name, tools) !== null);
+    // Some models write a tool request as JSON, an XML-style tag, or Mistral's name{json} in the
+    // reply text instead of Ollama's official tool_calls slot. Turn that into a real tool request.
+    if (calls.length === 0 && !lastRound) {
+      const isTool = (name: string) => resolveTool(name, tools) !== null;
+      const fromText = parseTextToolCalls(spoken, isTool);
       if (fromText.length) {
         calls = fromText;
         spoken = ''; // the text was a tool request, not the answer to show
+      } else {
+        const inline = parseInlineToolCalls(spoken, isTool);
+        if (inline.calls.length) {
+          calls = inline.calls;
+          spoken = inline.before; // what it said before the request still shows as an update
+        }
       }
     }
 
@@ -367,44 +697,79 @@ export async function runAgent(options: {
       options.onStep({ ...done });
     }
 
-    // It said what it would do next but didn't do it: show what it said as a step, and tell it
-    // to go on.
-    if (calls.length === 0 && !lastRound && schemas.length > 0 && nudges < MAX_NUDGES && reply.done_reason !== 'length' && announcesMoreWork(spoken)) {
+    const cutOff = reply.done_reason === 'length';
+    const canGoOn = calls.length === 0 && !lastRound && schemas.length > 0;
+
+    // It wrote a tool request as text that couldn't be read: tell it to use a real one.
+    if (canGoOn && fakeCalls < MAX_FAKE_CALLS && looksLikeToolCall(spoken, [...tools.keys()])) {
+      fakeCalls++;
+      messages.push({ role: 'assistant', content: spoken }, { role: 'user', content: REAL_TOOL_PROMPT });
+      checkpoint(round);
+      continue;
+    }
+
+    // It said what it would do next but didn't do it (even if it was cut off saying so): show what
+    // it said as a step, and tell it to go on.
+    if (canGoOn && nudges < MAX_NUDGES && announcesMoreWork(spoken)) {
       nudges++;
-      heldAnswer = spoken.trim();
+      heldAnswer = joinPieces(partial, spoken.trim()).trim();
+      partial = '';
       const note: AgentStep = { id: crypto.randomUUID(), tool: 'note', label: 'Update', status: 'done', thought: heldAnswer };
       steps.push(note);
       options.onStep({ ...note });
       messages.push({ role: 'assistant', content: spoken }, { role: 'user', content: NUDGE_PROMPT });
+      if (cutOff) foldRounds(messages, KEEP_ROUNDS);
+      checkpoint(round);
+      continue;
+    }
+
+    // Cut off part-way (the window filled up): make room and ask it to go on, tools still in hand.
+    if (canGoOn && cutOff && cutOffs < MAX_CONTINUES) {
+      cutOffs++;
+      if (spoken.trim()) {
+        partial = joinPieces(partial, spoken).trim();
+        messages.push({ role: 'assistant', content: spoken }, { role: 'user', content: CONTINUE_WITH_TOOLS_PROMPT });
+      } else {
+        messages.push({ role: 'user', content: OUT_OF_ROOM_PROMPT });
+      }
+      foldRounds(messages, KEEP_ROUNDS);
       checkpoint(round);
       continue;
     }
 
     if (calls.length === 0 || lastRound) {
-      let answer = reply.message?.content ?? '';
+      let answer = joinPieces(partial, reply.message?.content ?? '').trim();
       // Told to go on, it said it was already done: its earlier reply was the answer after all.
       if (heldAnswer && /^\W*done\W*$/i.test(answer.trim())) {
         steps.splice(steps.findLastIndex((s) => s.tool === 'note'), 1);
         return { reply: heldAnswer, steps, model };
       }
-      let cutOff = reply.done_reason === 'length';
-      // Ran out of room part-way: make room and ask the model to go on from where it stopped.
-      // Without thinking this time, so all the room goes to the answer.
-      for (let tries = 0; cutOff && tries < MAX_CONTINUES; tries++) {
+      let stillCut = cutOff;
+      // On the last round (no tools left): make room and ask the model to go on from where it
+      // stopped, without thinking this time, so all the room goes to the answer.
+      for (let tries = 0; stillCut && tries < MAX_CONTINUES; tries++) {
         const more = [
-          ...messages,
           ...(answer.trim() ? [{ role: 'assistant' as const, content: answer }] : []),
           { role: 'user' as const, content: answer.trim() ? CONTINUE_PROMPT : 'Answer now, briefly, without thinking it through again.' },
         ];
-        fitToWindow(more, numCtx);
-        const next = await askModel(model, more, [], numCtx, options.priority ?? 'high', options.context.userId);
+        const next = await ask(more, false);
         const piece = splitThinking(next.message?.content ?? '').content;
         if (!piece.trim()) break;
         answer = answer.trim() ? joinPieces(answer, piece) : piece;
-        cutOff = next.done_reason === 'length';
+        stillCut = next.done_reason === 'length';
       }
       answer = answer.trim();
-      if (cutOff && answer) answer += CUT_OFF_NOTE;
+      if (stillCut && answer) answer += CUT_OFF_NOTE;
+      // Nothing left to say: it often wrote its answer *with* a last small tool call (saving a
+      // note, logging learning) and then stopped. That last update was the answer: show it as one.
+      if (!answer) {
+        const last = steps.findLastIndex((s) => s.tool === 'note');
+        const lastThought = last === -1 ? '' : steps[last].thought?.trim() ?? '';
+        if (lastThought) {
+          steps.splice(last, 1);
+          return { reply: lastThought, steps, model };
+        }
+      }
       return { reply: answer || '…', steps, model };
     }
 
@@ -413,9 +778,12 @@ export async function runAgent(options: {
       const args = typeof c.function.arguments === 'string' ? safeJson(c.function.arguments) : c.function.arguments ?? {};
       return resolveTool(c.function.name, tools)?.(args) ?? { name: c.function.name, args };
     });
+    // A piece of an answer from before a cut-off, then tools after all: show it as an update.
+    const said = joinPieces(partial, spoken).trim();
+    partial = '';
     // What it said on the way ("First I'll look at the config"), shown with its steps.
-    if (spoken.trim()) {
-      const note: AgentStep = { id: crypto.randomUUID(), tool: 'note', label: 'Update', status: 'done', thought: spoken.trim() };
+    if (said) {
+      const note: AgentStep = { id: crypto.randomUUID(), tool: 'note', label: 'Update', status: 'done', thought: said };
       steps.push(note);
       options.onStep({ ...note });
     }
@@ -427,6 +795,10 @@ export async function runAgent(options: {
     });
     checkpoint(round);
 
+    // All the results of this round share a quarter of the window.
+    const roundChars = Math.floor(numCtx * charsPerToken(model) * ROUND_TOOL_SHARE);
+    const perCall = Math.max(SHORT_TOOL_CHARS * 2, Math.floor(roundChars / parsed.length));
+
     for (const call of parsed) {
       const def = tools.get(call.name);
       const step: AgentStep = {
@@ -437,43 +809,172 @@ export async function runAgent(options: {
       };
       options.onStep({ ...step });
 
+      const key = `${call.name} ${stableJson(call.args)}`;
+      const readOnly = READ_ONLY_TOOLS.has(call.name);
+      const earlier = readOnly ? seen.get(key) : undefined;
       let output: string;
-      try {
-        if (!def) throw new Error(`There is no tool called ${call.name}.`);
-        const result = await def.run(call.args, {
-          ...options.context,
-          priority: options.priority ?? 'high',
-          // A long tool (a teammate at work) can show its progress before it finishes.
-          progress: (update) => {
-            Object.assign(step, update);
-            options.onStep({ ...step });
-          },
-        });
-        Object.assign(step, {
-          status: 'done',
-          summary: result.summary,
-          links: result.links,
-          image: result.image,
-          edit: result.edit,
-          approval: result.approval,
-          bot: result.bot,
-          children: result.children,
-          detail: result.detail,
-        });
-        output = result.output;
-      } catch (err) {
-        const message = (err as Error).message || 'The tool failed.';
-        Object.assign(step, { status: 'error', summary: message });
-        output = `Error: ${message}`;
+      let failed = false;
+      if (earlier && messages.includes(earlier.msg)) {
+        // The same look again, with nothing changed since: point it back at what it already has.
+        Object.assign(step, { status: 'done', summary: 'Already ran this; reused the result' });
+        output =
+          `You already ran this (same tool, same arguments), and nothing has changed since. Result:\n${clip(earlier.output, 600)}\n` +
+          'Its full result is earlier in this conversation. Use it instead of running the same call again; if you need something different, change the arguments.';
+      } else if (failedChanges.has(key)) {
+        Object.assign(step, { status: 'error', summary: 'Same failed change again' });
+        failed = true;
+        output =
+          `Error: You already tried exactly this and it failed: ${failedChanges.get(key)}\n` +
+          'Running it again will fail the same way. Change something first (read the file again and copy the exact text, or try a different approach).';
+      } else {
+        try {
+          if (!def) throw new Error(`There is no tool called ${call.name}.`);
+          const hostPath = call.name.startsWith('refract_') ? hostPathIn(call.args) : '';
+          if (hostPath) {
+            throw new Error(
+              `"${hostPath}" is a path on the host PC, which the refract_ tools can't see. ` +
+                'Use a path relative to the workspace (for example "src/animations"); refract_list with no path shows the top of the repo.',
+            );
+          }
+          const result = await def.run(call.args, {
+            ...options.context,
+            priority,
+            // A long tool (a teammate at work) can show its progress before it finishes.
+            progress: (update) => {
+              Object.assign(step, update);
+              options.onStep({ ...step });
+            },
+          });
+          Object.assign(step, {
+            status: 'done',
+            summary: result.summary,
+            links: result.links,
+            image: result.image,
+            edit: result.edit,
+            approval: result.approval,
+            bot: result.bot,
+            children: result.children,
+            detail: result.detail,
+          });
+          output = result.output;
+        } catch (err) {
+          const message = (err as Error).message || 'The tool failed.';
+          Object.assign(step, { status: 'error', summary: message });
+          output = `Error: ${message}`;
+          failed = true;
+        }
+        // Bookkeeping tools change nothing in the project, so earlier looks still hold.
+        const neutral = NEUTRAL_TOOLS.has(call.name);
+        if (!readOnly && !neutral && !failed) {
+          // Something may have changed: earlier looks and failures no longer hold.
+          seen.clear();
+          failedChanges.clear();
+        }
+        if (!readOnly && !neutral && failed) failedChanges.set(key, oneLine(output.replace(/^Error:\s*/, ''), 300));
+      }
+
+      // Edits that keep failing on one file: show the file as it is now, around the change.
+      const edit = EDIT_TOOLS[call.name];
+      if (edit) {
+        const fileKey = `${call.name} ${String(call.args.workspace ?? '')} ${String(call.args.path ?? '')}`;
+        if (!failed) editFailures.delete(fileKey);
+        else {
+          const count = (editFailures.get(fileKey) ?? 0) + 1;
+          editFailures.set(fileKey, count);
+          if (count >= MAX_EDIT_FAILURES && tools.has(edit)) {
+            output += await currentTextAround(tools.get(edit)!, call.args, options.context, priority);
+          }
+        }
       }
 
       steps.push(step);
       options.onStep({ ...step });
-      messages.push({ role: 'tool', tool_name: call.name, content: clip(output, Math.floor(numCtx * 3 * TOOL_RESULT_SHARE)) });
+      const message: ChatMessage = { role: 'tool', tool_name: call.name, content: clip(output, perCall) };
+      messages.push(message);
+      if (readOnly && !failed && !earlier) seen.set(key, { msg: message, output });
       checkpoint(round);
     }
   }
   return { reply: '…', steps, model }; // not reached: the last round always returns
+}
+
+// ------------------------------------------------------------------ loop guards
+
+/** Tools that only look, so the same call with the same arguments gives the same answer until something changes. */
+const READ_ONLY_TOOLS = new Set([
+  'list_folder', 'read_file', 'search_code',
+  'refract_list', 'refract_read', 'refract_search', 'refract_workspaces', 'host_list', 'host_read',
+  'web_search', 'read_webpage', 'calculate', 'check_page',
+]);
+/** Tools that only keep the run's own books: they neither change the project nor are worth caching. */
+const NEUTRAL_TOOLS = new Set([JOB_NOTE_TOOL, FIND_TOOLS]);
+/** Tools that edit a file, and the tool that reads that file back. */
+const EDIT_TOOLS: Record<string, string> = { propose_edit: 'read_file', refract_write: 'refract_read', host_edit: 'host_read', host_write: 'host_read' };
+/** After this many failed edits in a row on one file, the file's current text is shown. */
+const MAX_EDIT_FAILURES = 3;
+/** Lines shown on each side of where the failed edit was aimed. */
+const AROUND_LINES = 30;
+
+/** JSON with its keys in order, so the same arguments always give the same text. */
+function stableJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stableJson).join(',')}]`;
+  if (value && typeof value === 'object') {
+    const obj = value as Record<string, unknown>;
+    return `{${Object.keys(obj).sort().map((k) => `${JSON.stringify(k)}:${stableJson(obj[k])}`).join(',')}}`;
+  }
+  return JSON.stringify(value ?? null);
+}
+
+/** A Windows path on the host (C:\…) given to a tool that works inside Refract. */
+function hostPathIn(args: Record<string, unknown>): string {
+  for (const key of ['path', 'workspace', 'cwd']) {
+    const value = args[key];
+    if (typeof value === 'string' && /^[a-zA-Z]:[\\/]|^\\\\/.test(value.trim())) return value.trim();
+  }
+  return '';
+}
+
+/** The file as it is now, around the text an edit was trying to replace, for after repeated failures. */
+async function currentTextAround(reader: ToolDef, args: Record<string, unknown>, context: ToolContext, priority: Priority): Promise<string> {
+  try {
+    const readArgs: Record<string, unknown> = { path: args.path };
+    if (args.workspace) readArgs.workspace = args.workspace;
+    const read = await reader.run(readArgs, { ...context, priority });
+    const lines = read.output.split('\n');
+    const find = typeof args.find === 'string' ? args.find : '';
+    const target = find.split('\n').map((l) => l.trim()).find((l) => l.length >= 4) ?? '';
+    let at = target ? lines.findIndex((l) => l.includes(target)) : -1;
+    // Not found as written: try its first 30 characters.
+    if (at < 0 && target.length > 30) at = lines.findIndex((l) => l.includes(target.slice(0, 30)));
+    const from = at < 0 ? 0 : Math.max(0, at - AROUND_LINES);
+    const to = at < 0 ? Math.min(lines.length, AROUND_LINES * 3) : Math.min(lines.length, at + AROUND_LINES + 1);
+    return (
+      `\n\nThis edit has failed ${MAX_EDIT_FAILURES} times in a row. ` +
+      `${at < 0 ? 'The text you are looking for was not found; here is the start of the file' : 'Here is the file as it is now, around that spot'} ` +
+      `(line numbers are only for reference; copy the text without them):\n${lines.slice(from, to).join('\n')}`
+    );
+  } catch (err) {
+    return `\n\n(Couldn't read the file to show it: ${(err as Error).message})`;
+  }
+}
+
+/** Tool requests written as text that couldn't be read are answered with this, a few times at most. */
+const MAX_FAKE_CALLS = 2;
+const REAL_TOOL_PROMPT =
+  'That tool request was written as text, so it did not run. Use a real tool call (the tools you were given), not text that looks like one.';
+const CONTINUE_WITH_TOOLS_PROMPT =
+  'Your reply was cut off because it ran out of room (older steps have been shortened to make room). ' +
+  'Carry on from where you stopped, without repeating anything. Use your tools if there is more to do.';
+const OUT_OF_ROOM_PROMPT =
+  'You ran out of room while thinking (older steps have been shortened to make room). Think less: ' +
+  'take the next step with one tool call now, or give your answer.';
+
+/** Text that looks like a tool request the parsers couldn't read. */
+function looksLikeToolCall(text: string, toolNames: string[]): boolean {
+  if (!text.trim()) return false;
+  if (/\[TOOL_CALLS\]|\[ARGS\]|<tool_call>|<\|tool_call|"(?:name|function)"\s*:\s*"[a-z_]+"\s*,\s*"(?:arguments|parameters|args)"/i.test(text)) return true;
+  const names = toolNames.map((n) => n.replace(/[^a-z0-9_]/gi, '')).filter(Boolean);
+  return names.length > 0 && new RegExp(`\\b(?:${names.join('|')})\\s*[({]`).test(text);
 }
 
 /**
@@ -481,9 +982,18 @@ export async function runAgent(options: {
  * thinking isn't switched on through Ollama) from the answer. Also handles a reply whose opening
  * <think> tag was left out, and one cut off before its closing tag.
  */
-function splitThinking(text: string): { thinking: string; content: string } {
-  if (!/<\/?think>/i.test(text)) return { thinking: '', content: text };
-  const parts: string[] = [];
+function splitThinking(raw: string): { thinking: string; content: string } {
+  // Gemma writes its thinking between <|channel>thought … <channel|>; when that leaks into the
+  // reply, it goes where thinking goes, and stray channel/turn tags are dropped.
+  const channelled: string[] = [];
+  const text = raw
+    .replace(/<\|channel\|?>\s*(?:thought|analysis)?([\s\S]*?)<\|?channel\|>/gi, (_, inner: string) => {
+      channelled.push(inner.trim());
+      return '';
+    })
+    .replace(/<\|\/?(?:channel|message|start|end|return|call|constrain|turn)\|?>|<\/?(?:channel|message|start|end|return|call|constrain|turn)\|>|<\/?(?:start_of_turn|end_of_turn)>/gi, '');
+  if (!/<\/?think>/i.test(text)) return { thinking: channelled.filter(Boolean).join('\n\n'), content: channelled.length ? text.trim() : text };
+  const parts: string[] = [...channelled];
   let content = text.replace(/<think>([\s\S]*?)<\/think>/gi, (_, inner: string) => {
     parts.push(inner.trim());
     return '';
@@ -505,6 +1015,8 @@ function splitThinking(text: string): { thinking: string; content: string } {
 
 /** Put a continued reply back together, keeping the space (or line break) between the two pieces. */
 function joinPieces(first: string, second: string): string {
+  if (!first) return second;
+  if (!second) return first;
   if (/\s$/.test(first) || /^\s/.test(second)) return first + second;
   // The model almost always stops between words (its pieces of text start with the space), so the
   // two parts get a space between them, unless the second goes on with punctuation.
@@ -517,8 +1029,10 @@ function joinPieces(first: string, second: string): string {
  * matching tool, renaming arguments where they differ. Returns null if nothing fits.
  */
 const TOOL_ALIASES: Record<string, { name: string; args?: Record<string, string> }[]> = {
-  list_folder: [{ name: 'refract_list' }],
-  read_file: [{ name: 'refract_read' }],
+  list_folder: [{ name: 'refract_list' }, { name: 'host_list' }],
+  read_file: [{ name: 'refract_read' }, { name: 'host_read' }],
+  host_list: [{ name: 'list_folder' }],
+  host_read: [{ name: 'read_file' }],
   search_code: [{ name: 'refract_search', args: { text: 'query' } }],
   refract_list: [{ name: 'list_folder' }],
   refract_read: [{ name: 'read_file' }],
@@ -610,6 +1124,38 @@ function parseTextToolCalls(
     found.push({ function: { name: m[1], arguments: args } });
   }
   return found;
+}
+
+/**
+ * Mistral-style tool requests written after some text: `Let me look:list_folder{"path": "src"}` or
+ * `[TOOL_CALLS]list_folder[ARGS]{"path": "src"}` (Devstral does this when the special markers come
+ * out as text). Only names of real tools count. `before` is what it said ahead of the first one.
+ */
+function parseInlineToolCalls(
+  content: string,
+  isTool: (name: string) => boolean,
+): { calls: NonNullable<NonNullable<OllamaReply['message']>['tool_calls']>; before: string } {
+  const calls: NonNullable<NonNullable<OllamaReply['message']>['tool_calls']> = [];
+  let before = '';
+  const pattern = /(?:\[TOOL_CALLS\]\s*)?\b([A-Za-z_][A-Za-z0-9_]*)\s*(?:\[ARGS\]\s*)?(?=\{)/g;
+  let m: RegExpExecArray | null;
+  while ((m = pattern.exec(content))) {
+    if (!isTool(m[1])) continue;
+    const open = m.index + m[0].length;
+    const json = jsonSnippets(content.slice(open))[0];
+    if (!json || !content.slice(open).startsWith(json)) continue;
+    let args: unknown;
+    try {
+      args = JSON.parse(json);
+    } catch {
+      continue;
+    }
+    if (!args || typeof args !== 'object' || Array.isArray(args)) continue;
+    if (calls.length === 0) before = content.slice(0, m.index).replace(/\[TOOL_CALLS\]/g, '').replace(/[\s:]+$/, '').trim();
+    calls.push({ function: { name: m[1], arguments: args as Record<string, unknown> } });
+    pattern.lastIndex = open + json.length;
+  }
+  return { calls, before };
 }
 
 /** Top-level JSON objects or arrays sitting inside a larger string. */

@@ -23,15 +23,17 @@ import type { CloudVideoModelId } from '../../config/prism-video-models.ts';
 import { GPU_WORKERS, LOCAL_WORKER, type GpuWorker } from '../../config/gpu-workers.ts';
 import { order, pickUp, upload, waitFor, type ImageRequest, type ImageResult, type Workflow } from './comfy.ts';
 import type { VideoResult } from './video-workflow.ts';
+import { COMFY_CREDITS, COMFY_CREDITS_PER_DOLLAR } from '../../config/cloud-prices.ts';
+import { LIMIT_MESSAGE_START, limitProblem, release, reserve } from '../cloud-budget.ts';
 
 const KEY_NAME = 'COMFY_ORG_API_KEY';
 const cloudKey = () => process.env[KEY_NAME]?.trim() || null;
 
 /** Shown in the dropdowns (as what's "missing") and when someone tries Cloud without a key. */
 export const CLOUD_SETUP = `a Comfy API key (${KEY_NAME} in apps/suite/.env)`;
-/** Why Cloud can't be used right now, or null when it can. Checked before a job is started. */
+/** Why Cloud can't be used right now, or null when it can: no key, or the monthly limit is used up. */
 export const cloudProblem = () =>
-  cloudKey() ? null : `Cloud isn’t set up yet. Add ${KEY_NAME} to apps/suite/.env and restart, or pick a local model.`;
+  cloudKey() ? limitProblem('prism') : `Cloud isn’t set up yet. Add ${KEY_NAME} to apps/suite/.env and restart, or pick a local model.`;
 
 // The Partner Node each cloud model uses (class names as ComfyUI 0.44 lists them).
 const NODE = { painting: 'Flux3ImageNode', 'cloud-kling': 'KlingVideoNode', 'cloud-veo': 'Veo3VideoGenerationNode' } as const;
@@ -70,6 +72,7 @@ function orderCloud(url: string, workflow: Workflow): Promise<string> {
  */
 export function friendlyCloudError(err: unknown): string | null {
   const message = (err as Error)?.message ?? '';
+  if (message.startsWith(LIMIT_MESSAGE_START)) return message; // the monthly limit: already plain English
   if (/unauthori[sz]ed|\b401\b|please log ?in|invalid api key/i.test(message)) {
     return `Comfy turned the key down. Check ${KEY_NAME} in apps/suite/.env.`;
   }
@@ -102,6 +105,17 @@ function pngSize(png: Buffer, fallback: { width: number; height: number }): { wi
  * prompt is then the change to make) and keeps its shape.
  */
 export async function generateCloudImage(request: ImageRequest): Promise<ImageResult> {
+  const spend = reserve('prism', COMFY_CREDITS.painting / COMFY_CREDITS_PER_DOLLAR, request.source ? 'Cloud Painting (edit)' : 'Cloud Painting');
+  let sent = false;
+  try {
+    return await paintInCloud(request, () => (sent = true));
+  } catch (err) {
+    if (!sent) release(spend);
+    throw err;
+  }
+}
+
+async function paintInCloud(request: ImageRequest, onSent: () => void): Promise<ImageResult> {
   const started = Date.now();
   const worker = await cloudWorker(NODE.painting);
   const { url } = worker;
@@ -128,6 +142,7 @@ export async function generateCloudImage(request: ImageRequest): Promise<ImageRe
   };
 
   const ticket = await orderCloud(url, workflow);
+  onSent();
   // A 2K picture is a big file, and may come back over Wi-Fi.
   const image = await pickUp(url, await waitFor(url, ticket, BOX.save, 10 * 60), 60_000);
   return {
@@ -154,6 +169,18 @@ export interface CloudVideoRequest {
 
 /** Cloud Movies: Kling 3 (no sound) or Veo 3.1 (with sound), both at 1080p. */
 export async function generateCloudVideo(request: CloudVideoRequest): Promise<VideoResult> {
+  const name = request.model === 'cloud-kling' ? 'Kling 3' : 'Veo 3.1';
+  const spend = reserve('prism', (COMFY_CREDITS[request.model] * request.seconds) / COMFY_CREDITS_PER_DOLLAR, `${name}, ${request.seconds} s`);
+  let sent = false;
+  try {
+    return await filmInCloud(request, () => (sent = true));
+  } catch (err) {
+    if (!sent) release(spend);
+    throw err;
+  }
+}
+
+async function filmInCloud(request: CloudVideoRequest, onSent: () => void): Promise<VideoResult> {
   const started = Date.now();
   const worker = await cloudWorker(NODE[request.model]);
   const { url } = worker;
@@ -214,6 +241,7 @@ export async function generateCloudVideo(request: CloudVideoRequest): Promise<Vi
   };
 
   const ticket = await orderCloud(url, workflow);
+  onSent();
   const video = await pickUp(url, await waitFor(url, ticket, BOX.saveVideo, 30 * 60), 120_000);
   const poster = uploadedName ? null : await pickUp(url, await waitFor(url, ticket, BOX.poster, 60), 60_000).catch(() => null);
   return { video, poster, seed, seconds: (Date.now() - started) / 1000, machine: `the cloud, through ${worker.name}` };

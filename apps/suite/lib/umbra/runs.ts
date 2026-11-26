@@ -34,8 +34,9 @@ import db from '@/lib/db';
 import { USERS, type UserId } from '@/lib/profiles';
 import type { ToolId } from '@/config/umbra';
 import { botHistoryBudget, numCtxFor, runAgent, type ChatMessage } from './agent';
-import { maintainChat, recall, umbraChat } from '@/lib/chat-memory';
-import { chatKey } from '@/lib/chat-images';
+import { chatContext, fitHistory, maintainChat, recall, umbraChat } from '@/lib/chat-memory';
+import { chatKey, withPhotos } from '@/lib/chat-images';
+import { canSeeImages } from '@/config/models';
 import { rememberFromChat } from './remember';
 import { addMessage, getBot, listBots, systemPrompt, type Bot, type BotMessage } from './bots';
 import { endWork, startWork, workFailed } from './busy';
@@ -145,6 +146,20 @@ function ready(): void {
       finishedAt TEXT
     );
     CREATE INDEX IF NOT EXISTS idx_umbra_chat_run_bot ON UmbraChatRun (bot_id, startedAt);
+    -- Messages waiting for a Flicker that's busy (sent mid-run, or a handed-off job's result), in order.
+    CREATE TABLE IF NOT EXISTS UmbraChatQueue (
+      id TEXT PRIMARY KEY,
+      bot_id TEXT NOT NULL,
+      user_id TEXT NOT NULL,
+      kind TEXT NOT NULL DEFAULT 'message',
+      message TEXT NOT NULL,
+      repo TEXT,
+      images TEXT,
+      extra TEXT,
+      saved INTEGER NOT NULL DEFAULT 0,
+      createdAt TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_umbra_chat_queue_bot ON UmbraChatQueue (bot_id, createdAt);
   `);
   // Added for picking runs back up after a restart. Older rows keep NULL here (they can't be resumed).
   const have = (db.prepare('PRAGMA table_info(UmbraChatRun)').all() as { name: string }[]).map((c) => c.name);
@@ -319,7 +334,8 @@ export function startRun(options: {
   // Flickers working on a chat message can hand jobs to the others; handed-off jobs can't.
   const userName = userNameOf(userId);
   const messages = [...options.messages];
-  if (options.depth < MAX_DEPTH && messages[0]?.role === 'system' && listBots(userId).some((b) => b.id !== bot.id)) {
+  // A Code tutor only teaches, so it doesn't hand work to the everyday Flickers.
+  if (options.depth < MAX_DEPTH && bot.kind !== 'tutor' && messages[0]?.role === 'system' && listBots(userId).some((b) => b.id !== bot.id)) {
     messages[0] = { ...messages[0], content: messages[0].content + delegationBrief(userId, bot, userName) };
   }
 
@@ -430,8 +446,10 @@ function launch(run: {
       // In the background: save this exchange for recall, and fold old messages into the chat's
       // summary once it has grown (lib/chat-memory.ts).
       maintainChat(
-        umbraChat(userId, bot.id), result.model, numCtxFor(run.toolIds),
-        botHistoryBudget(run.toolIds, run.messages[0]?.role === 'system' ? run.messages[0].content.length : 0, run.think),
+        umbraChat(userId, bot.id), result.model, numCtxFor(run.toolIds, result.model),
+        botHistoryBudget(run.toolIds, run.messages[0]?.role === 'system' ? run.messages[0].content.length : 0, run.think, {
+          model: result.model, workshop: Boolean(run.workshop),
+        }),
       );
       // With Memory on, read what you said for things worth remembering, as Lumen does. Only for
       // your own chat: a job another Flicker handed over isn't you talking.
@@ -461,8 +479,10 @@ function launch(run: {
     // A handed-off job picked up after a restart: the Flicker that handed it off lost its wait (or
     // its "post it when done"), so post the result in its chat.
     if (run.resumed && run.source === 'delegate' && run.parentBotId) {
-      postJobResult(userId, run.parentBotId, bot, run.request, outcome);
+      postJobResult(userId, run.parentBotId, bot, run.request, outcome, run.workshop);
     }
+    // Anything that waited for this Flicker to be free (a message sent mid-run, a job's result) goes next.
+    setTimeout(() => drainQueue(bot.id), 250);
     return outcome;
   })();
   promises.set(runId, done);
@@ -645,27 +665,207 @@ export function resumeOrphanedRuns(): number {
       console.error('[umbra-runs] resume check failed', (err as Error)?.message);
     }
   }
+  // Messages that were waiting when the server stopped: start them for Flickers that are free.
+  try {
+    const waiting = db.prepare('SELECT DISTINCT bot_id FROM UmbraChatQueue').all() as { bot_id: string }[];
+    for (const { bot_id } of waiting) setTimeout(() => drainQueue(bot_id), 2_000);
+  } catch (err) {
+    console.error('[umbra-runs] queue check failed', (err as Error)?.message);
+  }
   return resumed;
 }
 
-/** Post a handed-off job's result in the chat of the Flicker that handed it off, once that one is free. */
-function postJobResult(userId: string, parentBotId: string, target: Bot, task: string, outcome: RunOutcome): void {
-  void (async () => {
-    for (let i = 0; i < 360 && activeRun(parentBotId); i++) await new Promise((r) => setTimeout(r, 5_000));
-    if (activeRun(parentBotId) || !getBot(userId, parentBotId)) return;
+/**
+ * A handed-off job is done: post its result in the chat of the Flicker that handed it off, and
+ * start that Flicker working again with the result, so it carries on with the job instead of
+ * stopping at "I've handed it off". Goes through the queue, so it waits its turn behind a reply
+ * that Flicker is in the middle of (and keeps the chat in order).
+ */
+function postJobResult(
+  userId: string,
+  parentBotId: string,
+  target: Bot,
+  task: string,
+  outcome: RunOutcome,
+  workshop?: { name: string; url: string },
+): void {
+  try {
+    if (!getBot(userId, parentBotId)) return;
     const who = { id: target.id, name: target.name, flame: target.flame };
     const text =
       outcome.status === 'done'
         ? `${target.name} finished the job I handed off (“${summarize(task)}”):\n\n${outcome.reply ?? ''}`
         : `${target.name} couldn't finish the job I handed off (“${summarize(task)}”): ${outcome.error ?? 'it stopped.'}`;
+    const steps: AgentStep[] = outcome.steps.length ? [{
+      id: crypto.randomUUID(), tool: 'delegate_to_flicker', label: `${target.name}'s job`,
+      status: outcome.status === 'done' ? 'done' : 'error', summary: summarize(outcome.reply ?? outcome.error ?? ''),
+      bot: who, children: outcome.steps, detail: outcome.reply,
+    }] : [];
+    const userName = userNameOf(userId);
+    const message =
+      outcome.status === 'done'
+        ? `(Automatic message, not from ${userName}) ${target.name} finished the job you handed off; their result is in your message just above. ` +
+          `Carry on with what ${userName} asked: use the result, finish whatever is left, then reply with the outcome. ` +
+          'Only hand work off again if it is truly needed.'
+        : `(Automatic message, not from ${userName}) ${target.name} couldn't finish the job you handed off (see your message just above). ` +
+          `Decide what to do: try another way, do it yourself, or tell ${userName} plainly what went wrong.`;
+    enqueueTurn({ userId, botId: parentBotId, kind: 'job', message, repo: workshop, extra: { text, steps } });
+    drainQueue(parentBotId);
+  } catch (err) {
+    console.error('[umbra-runs] could not post a finished job', (err as Error).message);
+  }
+}
+
+// ------------------------------------------------------------------ chat turns and the queue
+
+type Repo = { name: string; url: string };
+
+const gq = globalThis as unknown as { umbraDraining?: Set<string> };
+/** Flickers whose next queued message is being started right now. */
+const draining: Set<string> = (gq.umbraDraining ??= new Set());
+
+/** Whether a new message to this Flicker has to wait: it's working, starting the next one, or others are waiting. */
+export function chatBusy(botId: string): boolean {
+  ready();
+  if (activeRun(botId) || liveBots.has(botId) || draining.has(botId)) return true;
+  return Boolean(db.prepare('SELECT 1 FROM UmbraChatQueue WHERE bot_id = ? LIMIT 1').get(botId));
+}
+
+/** A message waiting its turn, as the chat shows it. */
+export interface QueuedMessage {
+  id: string;
+  message: string;
+  images: string[];
+  createdAt: string;
+}
+
+/** Your messages waiting for this Flicker, oldest first (handed-off job results aren't shown here). */
+export function queuedFor(botId: string): QueuedMessage[] {
+  ready();
+  const rows = db
+    .prepare("SELECT id, message, images, createdAt FROM UmbraChatQueue WHERE bot_id = ? AND kind = 'message' AND saved = 0 ORDER BY createdAt, rowid")
+    .all(botId) as { id: string; message: string; images: string | null; createdAt: string }[];
+  return rows.map((r) => {
+    let images: string[] = [];
     try {
-      addMessage(parentBotId, 'assistant', text, outcome.steps.length ? [{
-        id: crypto.randomUUID(), tool: 'delegate_to_flicker', label: `${target.name}'s job`,
-        status: outcome.status === 'done' ? 'done' : 'error', summary: summarize(outcome.reply ?? outcome.error ?? ''),
-        bot: who, children: outcome.steps, detail: outcome.reply,
-      }] : undefined);
+      images = r.images ? JSON.parse(r.images) : [];
+    } catch {}
+    return { id: r.id, message: r.message, images, createdAt: r.createdAt };
+  });
+}
+
+function enqueueTurn(item: {
+  userId: string;
+  botId: string;
+  kind: 'message' | 'job';
+  message: string;
+  repo?: Repo;
+  images?: string[];
+  extra?: unknown;
+  /** The message is already in the chat (it was saved before the Flicker turned out to be busy). */
+  saved?: boolean;
+}): QueuedMessage {
+  ready();
+  const queued: QueuedMessage = { id: crypto.randomUUID(), message: item.message, images: item.images ?? [], createdAt: new Date().toISOString() };
+  db.prepare(
+    'INSERT INTO UmbraChatQueue (id, bot_id, user_id, kind, message, repo, images, extra, saved, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+  ).run(
+    queued.id, item.botId, item.userId, item.kind, item.message, item.repo ? JSON.stringify(item.repo) : null,
+    item.images?.length ? JSON.stringify(item.images) : null, item.extra === undefined ? null : JSON.stringify(item.extra),
+    item.saved ? 1 : 0, queued.createdAt,
+  );
+  return queued;
+}
+
+/** Queue a message for a busy Flicker; it starts when the current reply is done. */
+export function enqueueChat(options: { userId: string; bot: Bot; message: string; repo?: Repo; images?: string[] }): QueuedMessage {
+  return enqueueTurn({ userId: options.userId, botId: options.bot.id, kind: 'message', message: options.message, repo: options.repo, images: options.images });
+}
+
+/**
+ * Start a Flicker on a chat message: what the model reads (its character sheet, what it remembers,
+ * the newest messages word for word, the new message), then a background run. `saveUser: false`
+ * when the message is already in the chat, or isn't the user's own (a handed-off job's result).
+ * If the Flicker turns out to be busy after all, the message is queued instead.
+ */
+export async function startChatTurn(options: {
+  userId: string;
+  bot: Bot;
+  message: string;
+  images?: string[];
+  repo?: Repo;
+  saveUser?: boolean;
+  onStep?: (step: AgentStep) => void;
+}): Promise<{ runId: string; done: Promise<RunOutcome>; sent?: BotMessage } | { queued: QueuedMessage; sent?: BotMessage }> {
+  const { userId, bot, message, repo } = options;
+  const userName = userNameOf(userId);
+  const chat = umbraChat(userId, bot.id);
+  const { summary, history } = chatContext(chat);
+  const sent = options.saveUser === false ? undefined : addMessage(bot.id, 'user', message, undefined, options.images);
+  const sheet = systemPrompt(bot, userName, '', { workshop: Boolean(repo) }) + workshopPrompt(repo);
+  const budget = botHistoryBudget(bot.tools, sheet.length, bot.think, { model: bot.model, workshop: Boolean(repo) });
+  const recent = fitHistory(history, Math.max(2000, budget - message.length));
+  const remembered = await recall(chat, {
+    summary, recent, message,
+    facts: bot.tools.includes('notes') ? { botId: bot.id, userName } : false,
+  });
+  const prompt = remembered ? `${sheet}\n\n${remembered}` : sheet;
+  const messages: ChatMessage[] = [
+    { role: 'system', content: prompt },
+    ...withPhotos<ChatMessage>(
+      [...recent.map((m) => ({ role: m.role, content: m.content, images: m.images })), { role: 'user', content: message, images: sent?.images ?? options.images }],
+      canSeeImages(bot.model),
+    ),
+  ];
+  try {
+    const started = startRun({ userId, bot, messages, workshop: repo, source: 'chat', depth: 0, request: message, onStep: options.onStep });
+    return { ...started, sent };
+  } catch (err) {
+    if (!(err instanceof RunBusyError)) throw err;
+    // Busy after all (two messages at once): it waits its turn, already in the chat.
+    return { queued: enqueueTurn({ userId, botId: bot.id, kind: 'message', message, repo, images: options.images, saved: true }), sent };
+  }
+}
+
+/** If this Flicker is free, start the oldest message waiting for it. */
+export function drainQueue(botId: string): void {
+  ready();
+  if (activeRun(botId) || liveBots.has(botId) || draining.has(botId)) return;
+  type QueueRow = { id: string; user_id: string; kind: string; message: string; repo: string | null; images: string | null; extra: string | null; saved: number };
+  const row = db
+    .prepare('SELECT id, user_id, kind, message, repo, images, extra, saved FROM UmbraChatQueue WHERE bot_id = ? ORDER BY createdAt, rowid LIMIT 1')
+    .get(botId) as QueueRow | undefined;
+  if (!row) return;
+  draining.add(botId);
+  db.prepare('DELETE FROM UmbraChatQueue WHERE id = ?').run(row.id);
+  const parse = <T,>(text: string | null): T | undefined => {
+    try {
+      return text ? (JSON.parse(text) as T) : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+  void (async () => {
+    const bot = getBot(row.user_id, botId);
+    try {
+      if (!bot) return;
+      if (row.kind === 'job') {
+        const extra = parse<{ text: string; steps: AgentStep[] }>(row.extra);
+        if (extra?.text) addMessage(botId, 'assistant', extra.text, extra.steps?.length ? extra.steps : undefined);
+      }
+      await startChatTurn({
+        userId: row.user_id,
+        bot,
+        message: row.message,
+        images: parse<string[]>(row.images),
+        repo: parse<Repo>(row.repo),
+        saveUser: row.kind === 'message' && !row.saved,
+      });
     } catch (err) {
-      console.error('[umbra-runs] could not post a finished job', (err as Error).message);
+      console.error('[umbra-runs] could not start a queued message', (err as Error)?.message);
+      if (bot) workFailed(`bot:${botId}`, friendlyRunError(err, bot));
+    } finally {
+      draining.delete(botId);
     }
   })();
 }
@@ -773,7 +973,7 @@ function delegationTools(userId: string, bot: Bot, userName: string): ToolDef[] 
         summary: '', recent: [], message: task, log: false,
         facts: target.tools.includes('notes') ? { botId: target.id, userName } : false,
       });
-      const prompt = systemPrompt(target, userName, memory) + workshopPrompt(workshop) + delegatedBrief(bot, userName);
+      const prompt = systemPrompt(target, userName, memory, { workshop: Boolean(workshop) }) + workshopPrompt(workshop) + delegatedBrief(bot, userName);
       const who = { id: target.id, name: target.name, flame: target.flame };
       const children: AgentStep[] = [];
       let watching = true; // stop updating this step once this tool has handed back its result
@@ -812,11 +1012,11 @@ function delegationTools(userId: string, bot: Bot, userName: string): ToolDef[] 
 
       // Still working: when it's done, post the result in this Flicker's chat (after any reply it's
       // in the middle of, so the chat stays in order).
-      void started.done.then((outcome) => postJobResult(userId, bot.id, target, task, outcome));
+      void started.done.then((outcome) => postJobResult(userId, bot.id, target, task, outcome, ctx.workshop));
       return {
         output:
           `${target.name} is still working on the job (job id ${started.runId}).${repoNote} ` +
-          'Their result will be posted in this chat when they finish; you can also check with check_flicker_job.',
+          'When they finish, their result is posted in this chat and you are started again to carry on with it, so you can end this reply now; you can also check with check_flicker_job.',
         summary: `${target.name} is still working`,
         bot: who,
         children: [...children],

@@ -8,6 +8,7 @@
 import "server-only";
 import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { Client, type SFTPWrapper } from "ssh2";
@@ -231,6 +232,38 @@ export async function withSftp<T>(fn: (sftp: SFTPWrapper) => Promise<T>): Promis
     });
     return await fn(sftp);
   } finally {
+    try {
+      conn.end();
+    } catch {}
+  }
+}
+
+/**
+ * Reach a web server running inside the virtual machine (on its own 127.0.0.1:`port`) from this
+ * PC: for as long as `fn` runs, http://127.0.0.1:<local port> on this PC is that server, carried
+ * over the SSH connection. Used by check_page (lib/umbra/page-check.ts).
+ */
+export async function withVmTunnel<T>(port: number, fn: (localPort: number) => Promise<T>): Promise<T> {
+  const conn = await connect();
+  const server = net.createServer((socket) => {
+    conn.forwardOut("127.0.0.1", 0, "127.0.0.1", port, (err, stream) => {
+      if (err) {
+        socket.destroy();
+        return;
+      }
+      socket.pipe(stream).pipe(socket);
+      socket.on("error", () => stream.destroy());
+      stream.on("error", () => socket.destroy());
+    });
+  });
+  try {
+    const localPort = await new Promise<number>((resolve, reject) => {
+      server.once("error", reject);
+      server.listen(0, "127.0.0.1", () => resolve((server.address() as net.AddressInfo).port));
+    });
+    return await fn(localPort);
+  } finally {
+    server.close();
     try {
       conn.end();
     } catch {}

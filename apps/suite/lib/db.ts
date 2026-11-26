@@ -295,6 +295,27 @@ addColumn('UmbraBot', 'code_folder', "TEXT NOT NULL DEFAULT ''");
 addColumn('UmbraBot', 'code_auto', 'INTEGER NOT NULL DEFAULT 0');
 // "Think before answering": the bot reasons step by step first, and the chat shows its thinking.
 addColumn('UmbraBot', 'think', 'INTEGER NOT NULL DEFAULT 0');
+// Code tutor (/umbra/tutor): each project you study is a bot of kind 'tutor', with its own chat.
+// Its folder is code_folder; notes_file is the project's notes (like AGENTS.md), '' to look for one.
+addColumn('UmbraBot', 'kind', "TEXT NOT NULL DEFAULT 'flicker'");
+addColumn('UmbraBot', 'notes_file', "TEXT NOT NULL DEFAULT ''");
+// Which side of Umbra a Flicker belongs to: 'helper' (everyday) or 'coder' (config/umbra.ts BotMode).
+addColumn('UmbraBot', 'mode', "TEXT NOT NULL DEFAULT 'helper'");
+// The Code tutor's learning log: per project, what you understand ('understood') and what is still
+// fuzzy ('fuzzy'), one row per topic. Kept apart from the shared Memory facts. lib/umbra/tutor.ts
+db.exec(`
+  CREATE TABLE IF NOT EXISTS UmbraLearning (
+    id TEXT PRIMARY KEY,
+    bot_id TEXT NOT NULL,
+    topic TEXT NOT NULL,
+    status TEXT NOT NULL,
+    note TEXT NOT NULL DEFAULT '',
+    createdAt TEXT NOT NULL,
+    updatedAt TEXT NOT NULL,
+    FOREIGN KEY (bot_id) REFERENCES UmbraBot(id) ON DELETE CASCADE
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_umbra_learning_topic ON UmbraLearning (bot_id, topic);
+`);
 // Changes the Code helper suggested, waiting for (or after) your OK. lib/umbra/code.ts
 db.exec(`
   CREATE TABLE IF NOT EXISTS UmbraCodeEdit (
@@ -357,6 +378,9 @@ db.exec(`
 // The photos sent with a message: a JSON list of ChatImage ids (empty for most messages).
 addColumn('Message', 'images', 'TEXT');
 addColumn('UmbraMessage', 'images', 'TEXT');
+// A Flicker's reply: the short log of what it did for it (files read, edits made, commands run),
+// read back with the reply in later turns and saved with it for recall (lib/chat-memory.ts).
+addColumn('UmbraMessage', 'work_log', 'TEXT');
 
 // Astra: the fonts each profile makes. `glyphs` will hold the drawn letters as JSON
 // (empty for now; the drawing pad fills it in later).
@@ -401,4 +425,4 @@ db.exec(`
 addColumn('Artifact', 'format', "TEXT NOT NULL DEFAULT 'markdown'");
 addColumn('Artifact', 'language', "TEXT NOT NULL DEFAULT ''");
 
-export default db;
+export default db;

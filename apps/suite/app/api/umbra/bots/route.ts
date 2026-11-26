@@ -4,12 +4,15 @@
 import { connection, NextResponse } from 'next/server';
 import { getCurrentUserId, noProfile } from '@/lib/user';
 import { createBot, listBots, validateBot } from '@/lib/umbra/bots';
+import { isBotMode } from '@/config/umbra';
 
-export async function GET() {
+export async function GET(req: Request) {
   await connection();
   const userId = await getCurrentUserId();
   if (!userId) return noProfile();
-  return NextResponse.json(listBots(userId));
+  // ?mode=coder lists the Coder side; anything else is the Helper side.
+  const mode = new URL(req.url).searchParams.get('mode');
+  return NextResponse.json(listBots(userId, isBotMode(mode) ? mode : 'helper'));
 }
 
 export async function POST(req: Request) {

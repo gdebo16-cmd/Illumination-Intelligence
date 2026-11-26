@@ -12,6 +12,12 @@ export interface Bot {
   codeAutoWrite: boolean;
   /** Think before answering: reason step by step first, and show the thinking in the chat. */
   think: boolean;
+  /** 'tutor' for a Code tutor project (/umbra/tutor), 'flicker' for an everyday Flicker. */
+  kind: 'flicker' | 'tutor';
+  /** Which side of Umbra it lives on. */
+  mode: 'helper' | 'coder';
+  /** Code tutor: the project's notes file ('' to look for AGENTS.md, README.md…). */
+  notesFile: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -28,7 +34,7 @@ export interface CodeEdit {
 /** Something a Flicker asked to do that needs your OK first. (Mirrors lib/umbra/prod-control.ts.) */
 export interface ApprovalRequest {
   id: string;
-  kind: 'restart_prod';
+  kind: 'restart_prod' | 'cursor_launch' | 'host_command';
   title: string;
   detail: string[];
   status: 'pending' | 'approved' | 'denied' | 'expired' | 'failed';
@@ -69,6 +75,8 @@ export interface BotMessage {
   steps?: AgentStep[];
   /** Photos sent with the message: saved photo ids (or, just after sending, local previews). */
   images?: string[];
+  /** Sent while the Flicker was busy: waiting its turn, starts when the current reply is done. */
+  queued?: boolean;
 }
 
 export interface Task {

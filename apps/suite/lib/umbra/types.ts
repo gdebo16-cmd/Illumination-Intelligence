@@ -41,14 +41,17 @@ export interface CodeEditView {
 
 export type ApprovalStatus = 'pending' | 'approved' | 'denied' | 'expired' | 'failed';
 
-/** A request waiting for (or answered by) the user, as the chat shows it (Prod control). */
+/** What a request is for: Prod control's restart, starting a Cursor cloud agent (lib/umbra/cursor-agents.ts), or a risky Raider command / file change from a Coder Flicker (lib/umbra/host-tools.ts). */
+export type ApprovalKind = 'restart_prod' | 'cursor_launch' | 'host_command';
+
+/** A request waiting for (or answered by) the user, as the chat shows it (Prod control, Cursor agents). */
 export interface ApprovalView {
   id: string;
-  kind: 'restart_prod';
+  kind: ApprovalKind;
   title: string;
   detail: string[];
   status: ApprovalStatus;
-  /** After approval: how the restart is going ('running', then 'done' or 'failed'). */
+  /** After approval: how it is going ('running', then 'done' or 'failed'). */
   outcome?: 'running' | 'done' | 'failed';
   progress?: string;
   note?: string;
@@ -100,3 +103,7 @@ export interface ToolDef {
   label: (args: Record<string, unknown>) => string;
   run: (args: Record<string, unknown>, ctx: ToolContext) => Promise<ToolResult>;
 }
+
+/** Added to every file read: models often copy the "12: " line numbers into an edit, which then never matches. */
+export const COPY_HINT =
+  '\n\n(The "12: " line numbers are only for reference. When you edit, copy the text exactly as it is in the file, without the line numbers.)';

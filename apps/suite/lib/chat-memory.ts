@@ -57,7 +57,13 @@ export interface HistoryMessage {
   content: string;
   /** Ids of photos sent with it (lib/chat-images.ts). */
   images: string[];
+  /** A Flicker's reply: the short log of what it did for it (files read, edits, commands). */
+  workLog?: string;
 }
+
+/** A reply with its work log after it, the way the model reads it back in later turns. */
+export const withWorkLog = (content: string, workLog?: string | null): string =>
+  workLog ? `${content}\n\n[What you did for this reply:\n${workLog}]` : content;
 
 // ------------------------------------------------------------------ sizes
 
@@ -90,8 +96,10 @@ export function getGasGauge<T extends { content: string; images: string[] }>(his
 
 /** Keep the newest messages that fit in the budget, so Ollama never has to cut off the start. */
 export function fitHistory<T extends { content: string; images: string[] }>(history: T[], budget: number): T[] {
+  let used = 0;
   let start = history.length;
-  while (start > 0 && calculateUsedHistory(history.slice(0, start)) <= budget) {
+  while (start > 0 && used + sizeOf(history[start - 1]) <= budget) {
+    used += sizeOf(history[start - 1]);
     start--;
   }
   return history.slice(start);
@@ -121,15 +129,17 @@ function saveState(key: string, change: Partial<State>): void {
   ).run(key, next.summary, next.summaryUpto, next.episodesUpto, new Date().toISOString());
 }
 
-type Row = { rid: number; role: string; content: string; images: string | null; createdAt: string };
+type Row = { rid: number; role: string; content: string; images: string | null; workLog: string | null; createdAt: string };
 
 function messagesAfter(chat: ChatRef, rowid: number, limit = -1): (HistoryMessage & { createdAt: string })[] {
   // Table and column come from the fixed ChatRef makers above, never from a request.
   // Team chats have no photos.
   const images = chat.table === 'UmbraTeamMessage' ? 'NULL AS images' : 'images';
+  // Only a Flicker's own chat keeps work logs (lib/umbra/bots.ts addMessage).
+  const workLog = chat.table === 'UmbraMessage' ? 'work_log AS workLog' : 'NULL AS workLog';
   const rows = db
     .prepare(
-      `SELECT rowid AS rid, role, content, ${images}, createdAt FROM ${chat.table}
+      `SELECT rowid AS rid, role, content, ${images}, ${workLog}, createdAt FROM ${chat.table}
        WHERE ${chat.column} = ? AND rowid > ? ORDER BY rowid LIMIT ?`,
     )
     .all(chat.id, rowid, limit) as Row[];
@@ -138,6 +148,7 @@ function messagesAfter(chat: ChatRef, rowid: number, limit = -1): (HistoryMessag
     role: m.role === 'assistant' ? 'assistant' : 'user',
     content: m.content,
     images: photoIds(m.images),
+    ...(m.workLog ? { workLog: m.workLog } : {}),
     createdAt: m.createdAt,
   }));
 }
@@ -149,32 +160,11 @@ function messagesAfter(chat: ChatRef, rowid: number, limit = -1): (HistoryMessag
  */
 export function chatContext(chat: ChatRef): { summary: string; history: HistoryMessage[] } {
   const state = stateOf(chat.key);
-  return { summary: state.summary, history: messagesAfter(chat, state.summaryUpto) };
+  // A reply's work log goes with it, so the next turn knows what was already read and changed.
+  const history = messagesAfter(chat, state.summaryUpto).map(({ workLog, ...m }) => ({ ...m, content: withWorkLog(m.content, workLog) }));
+  return { summary: state.summary, history };
 }
 
-
-
-export function calculateUsedHistory(history: HistoryMessage[]): number {
-  return history.reduce((acc, m) => acc + sizeOf(m), 0);
-}
-
-export function foldSummary(chat: ChatRef, history: HistoryMessage[]): void {
-  const state = stateOf(chat.key);
-  const { summary, summaryUpto } = state;
-  
-  // Take the first 5 messages that haven't been summarized yet
-  const toFold = history.slice(0, 5);
-  const contentToFold = toFold.map(m => m.content).join('\n');
-  
-  // In a real scenario, we'd call the LLM here to create a new summary
-  // For now, we'll just append the content to the existing summary
-  const newSummary = summary + '\n' + contentToFold;
-  
-  saveState(chat.key, {
-    summary: newSummary,
-    summaryUpto: summaryUpto + toFold.length
-  });
-}
 
 /** Forget a chat's summary and saved exchanges (when the chat is deleted or cleared). */
 export function forgetChat(key: string): void {
@@ -327,16 +317,20 @@ async function embedNewEpisodes(chat: ChatRef): Promise<void> {
     const exchanges: { text: string; lastRid: number; createdAt: string }[] = [];
     let asked: string[] = [];
     let answered: string[] = [];
+    let worked: string[] = [];
     let last = messages[0];
     const close = () => {
-      const text = `User: ${clip(asked.join('\n'), 500)}\nYou: ${clip(answered.join('\n'), 700)}`;
+      const work = worked.length ? `\nWhat you did: ${clip(worked.join('\n'), 400)}` : '';
+      const text = `User: ${clip(asked.join('\n'), 500)}\nYou: ${clip(answered.join('\n'), 700)}${work}`;
       exchanges.push({ text, lastRid: last.rid, createdAt: last.createdAt });
       asked = [];
       answered = [];
+      worked = [];
     };
     for (const m of messages) {
       if (m.role === 'user' && answered.length) close();
       (m.role === 'user' ? asked : answered).push(m.content.trim() || (m.images.length ? '(a photo)' : ''));
+      if (m.workLog) worked.push(m.workLog);
       last = m;
       if (exchanges.length === EPISODES_PER_RUN) break;
     }
@@ -361,14 +355,6 @@ async function embedNewEpisodes(chat: ChatRef): Promise<void> {
     embedding.delete(chat.key);
   }
 }
-
-/** Calculate the total "weight" of a message history. */
-export function calculateUsedHistory(history: HistoryMessage[]): number {
-  return history.reduce((sum, m) => sum + m.content.length + (m.images.length * 100), 0);
-}
-
-/** Returns a 0-100% gauge of the current history relative to the budget. */
-
 
 // Fold when the messages since the summary pass this share of their budget, down to this share.
 const FOLD_ABOVE = 0.9;
@@ -414,9 +400,10 @@ async function foldSummary(chat: ChatRef, model: string, numCtx: number, budget:
 
     const transcript = fold
       .map((m) => {
-        const text = m.content.length > FOLD_MESSAGE_CHARS
-          ? `${m.content.slice(0, FOLD_MESSAGE_CHARS - 400)}\n…\n${m.content.slice(-400)}`
-          : m.content;
+        const full = withWorkLog(m.content, m.workLog);
+        const text = full.length > FOLD_MESSAGE_CHARS
+          ? `${full.slice(0, FOLD_MESSAGE_CHARS - 400)}\n…\n${full.slice(-400)}`
+          : full;
         return `${m.role === 'user' ? 'USER' : 'ASSISTANT'}: ${text}${m.images.length ? ' (sent with a photo)' : ''}`;
       })
       .join('\n\n');

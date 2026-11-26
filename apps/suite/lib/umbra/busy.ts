@@ -11,6 +11,11 @@ const chats: Map<string, Work> = (g.umbraBusy ??= new Map());
 export const startWork = (key: string) => void chats.set(key, { busy: true });
 export const workFailed = (key: string, error: string) => void chats.set(key, { busy: chats.get(key)?.busy ?? false, error });
 export const endWork = (key: string) => void chats.set(key, { busy: false, error: chats.get(key)?.error });
+/** The failure was already shown (the page got it live): don't show it again on the next visit. */
+export const clearWorkError = (key: string) => {
+  const work = chats.get(key);
+  if (work?.error) chats.set(key, { busy: work.busy });
+};
 
 // Headers for the chat history: X-Umbra-Busy says a reply is still coming; X-Umbra-Error carries a
 // failure you missed while away (shown once).

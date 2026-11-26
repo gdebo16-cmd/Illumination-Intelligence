@@ -7,14 +7,18 @@
 import 'server-only';
 import crypto from 'node:crypto';
 import db from '@/lib/db';
-import { BOT_LIMITS, BOT_MODELS, BOT_TOOLS, DEFAULT_TOOL_IDS, flameWords, isBotModel, isFlame, isToolId, type ToolId } from '@/config/umbra';
+import { tutorPrompt } from './tutor';
+import { BOT_LIMITS, BOT_MODELS, BOT_TOOLS, CODER_MODELS, CODER_TOOL_IDS, DEFAULT_TOOL_IDS, PARKED_TOOL_IDS, TUTOR_FLAME, TUTOR_TOOL_IDS, flameWords, haloLook, isBotMode, isBotModel, isCoderModel, isFlame, isToolId, type BotMode, type ToolId } from '@/config/umbra';
+import { coderPrompt } from './coder-model';
 import { checkCodeFolder, editStatuses } from './code';
+import os from 'node:os';
 import { approvalStatuses } from './prod-control';
 import { chatKey, deletePhotos, photoIds } from '@/lib/chat-images';
 import { forgetChat, teamChatKey } from '@/lib/chat-memory';
 import { deleteBotNotes, forgetMemory, listBotNotes, listSharedFacts, memoryFor, type Memory } from '@/lib/memory';
 import { canThink } from '@/config/models';
 import type { AgentStep } from './types';
+import { JOB_NOTE_TOOL, notesFromSteps } from './job-notes';
 import { renameArtifactSource, saveDocumentArtifacts } from '@/lib/artifacts';
 import { DOCUMENT_SYSTEM_PROMPT } from '@/lib/prompts';
 import { mayHoldDocument } from '@/lib/document-blocks';
@@ -33,6 +37,12 @@ export interface Bot {
   codeAutoWrite: boolean;
   /** Think before answering: reason step by step first, and show the thinking in the chat. */
   think: boolean;
+  /** 'flicker' for an everyday Flicker; 'tutor' for a Code tutor project (lib/umbra/tutor.ts). */
+  kind: 'flicker' | 'tutor';
+  /** Which side of Umbra it lives on: everyday 'helper' or the 'coder' side (config/umbra.ts). */
+  mode: BotMode;
+  /** Code tutor: the project's notes file, relative to its folder ('' to look for AGENTS.md, README.md…). */
+  notesFile: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -55,22 +65,35 @@ export interface BotNote {
   createdAt: string;
 }
 
-export type BotInput = Pick<Bot, 'name' | 'flame' | 'personality' | 'purpose' | 'model' | 'tools' | 'codeFolder' | 'codeAutoWrite' | 'think'>;
+export type BotInput = Pick<Bot, 'name' | 'flame' | 'personality' | 'purpose' | 'model' | 'tools' | 'codeFolder' | 'codeAutoWrite' | 'think' | 'mode'>;
+/** A Code tutor project, as its form sends it. */
+export type TutorInput = Pick<Bot, 'name' | 'personality' | 'model' | 'codeFolder' | 'notesFile' | 'think'>;
 
 const BOT_COLUMNS =
-  'id, name, flame, personality, purpose, model, tools, code_folder AS codeFolder, code_auto AS codeAutoWrite, think, createdAt, updatedAt';
+  'id, name, flame, personality, purpose, model, tools, code_folder AS codeFolder, code_auto AS codeAutoWrite, think, kind, mode, notes_file AS notesFile, createdAt, updatedAt';
 
 // The database keeps the tool list as JSON text; turn it back into a list (dropping unknown ids).
-type BotRow = Omit<Bot, 'tools' | 'codeAutoWrite' | 'think'> & { tools: string; codeAutoWrite: number; think: number };
+type BotRow = Omit<Bot, 'tools' | 'codeAutoWrite' | 'think' | 'kind' | 'mode'> & { tools: string; codeAutoWrite: number; think: number; kind: string; mode: string };
 const fromRow = (row: BotRow): Bot => {
   let tools: unknown = [];
   try {
     tools = JSON.parse(row.tools);
   } catch {}
+  const kind = row.kind === 'tutor' ? 'tutor' : 'flicker';
+  const mode: BotMode = kind === 'flicker' && row.mode === 'coder' ? 'coder' : 'helper';
   return {
     ...row,
-    tools: Array.isArray(tools) ? tools.filter(isToolId) : [],
-    codeAutoWrite: row.codeAutoWrite === 1,
+    kind,
+    mode,
+    // A Code tutor always has exactly the tutor tools. An everyday Flicker never has the parked
+    // coding tools (they moved to the Code tutor), even if it was saved with them before.
+    // A coder Flicker has only the coder tools (Raider computer and Memory).
+    tools: kind === 'tutor'
+      ? [...TUTOR_TOOL_IDS]
+      : mode === 'coder'
+        ? [...CODER_TOOL_IDS]
+      : Array.isArray(tools) ? tools.filter(isToolId).filter((id) => !PARKED_TOOL_IDS.includes(id) && !TUTOR_TOOL_IDS.includes(id)) : [],
+    codeAutoWrite: kind === 'tutor' ? false : row.codeAutoWrite === 1,
     think: row.think === 1,
   };
 };
@@ -78,18 +101,29 @@ const fromRow = (row: BotRow): Bot => {
 /** Check and tidy what the form sent. Returns an error message, or the cleaned-up bot. */
 export function validateBot(input: Record<string, unknown>): { error: string } | { bot: BotInput } {
   const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+  const mode: BotMode = isBotMode(input.mode) ? input.mode : 'helper';
   const bot: BotInput = {
+    mode,
     name: text(input.name),
     flame: text(input.flame),
     personality: text(input.personality),
     purpose: text(input.purpose),
-    model: text(input.model) || BOT_MODELS[0].id,
+    model: text(input.model) || (mode === 'coder' ? CODER_MODELS[0].id : BOT_MODELS[0].id),
     // Leaving tools out (older forms) gives the bot the usual tools.
-    tools: Array.isArray(input.tools) ? [...new Set(input.tools.filter(isToolId))] : [...DEFAULT_TOOL_IDS],
+    tools: Array.isArray(input.tools)
+      ? [...new Set(input.tools.filter(isToolId))].filter((id) => !PARKED_TOOL_IDS.includes(id) && !TUTOR_TOOL_IDS.includes(id))
+      : [...DEFAULT_TOOL_IDS],
     codeFolder: text(input.codeFolder),
     codeAutoWrite: input.codeAutoWrite === true,
     think: input.think === true,
   };
+  // The coder side: only the Raider computer tools and Memory, no thinking switch, and the look must be a Halo animation.
+  if (mode === 'coder') {
+    bot.tools = [...CODER_TOOL_IDS];
+    bot.think = false;
+    bot.codeFolder = '';
+    bot.codeAutoWrite = false;
+  }
   // Only some models can think; for the others the switch stays off.
   if (!canThink(bot.model)) bot.think = false;
   if (!bot.name) return { error: 'Give your Flicker a name.' };
@@ -97,7 +131,10 @@ export function validateBot(input: Record<string, unknown>): { error: string } |
   if (!isFlame(bot.flame)) return { error: 'Pick a flame for your Flicker.' };
   if (bot.personality.length > BOT_LIMITS.personality) return { error: 'The personality is too long.' };
   if (bot.purpose.length > BOT_LIMITS.purpose) return { error: 'The purpose is too long.' };
-  if (!isBotModel(bot.model)) return { error: 'Pick one of the listed models.' };
+  if (mode === 'coder') {
+    if (!isCoderModel(bot.model)) return { error: 'Pick one of the coding models.' };
+    if (!haloLook(bot.flame)) return { error: 'A coder Flicker uses an animation made in the Flicker template. Make one first.' };
+  } else if (!isBotModel(bot.model)) return { error: 'Pick one of the listed models.' };
   if (bot.tools.includes('code')) {
     const problem = checkCodeFolder(bot.codeFolder);
     if (problem) return { error: problem };
@@ -105,10 +142,18 @@ export function validateBot(input: Record<string, unknown>): { error: string } |
   return { bot };
 }
 
-export function listBots(userId: string): Bot[] {
+export function listBots(userId: string, mode: BotMode = 'helper'): Bot[] {
   const rows = db
-    .prepare(`SELECT ${BOT_COLUMNS} FROM UmbraBot WHERE user_id = ? ORDER BY updatedAt DESC`)
-    .all(userId) as unknown as BotRow[];
+    .prepare(`SELECT ${BOT_COLUMNS} FROM UmbraBot WHERE user_id = ? AND kind = ? AND mode = ? ORDER BY updatedAt DESC`)
+    .all(userId, 'flicker', mode) as unknown as BotRow[];
+  return rows.map(fromRow);
+}
+
+/** Your Code tutor projects, newest chat first. They aren't in listBots: they're not everyday Flickers. */
+export function listTutors(userId: string): Bot[] {
+  const rows = db
+    .prepare(`SELECT ${BOT_COLUMNS} FROM UmbraBot WHERE user_id = ? AND kind = ? ORDER BY updatedAt DESC`)
+    .all(userId, 'tutor') as unknown as BotRow[];
   return rows.map(fromRow);
 }
 
@@ -124,26 +169,49 @@ export function createBot(userId: string, input: BotInput): Bot {
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
   db.prepare(
-    `INSERT INTO UmbraBot (id, user_id, name, flame, personality, purpose, model, tools, code_folder, code_auto, think, createdAt, updatedAt)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO UmbraBot (id, user_id, name, flame, personality, purpose, model, tools, code_folder, code_auto, think, mode, createdAt, updatedAt)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     id, userId, input.name, input.flame, input.personality, input.purpose, input.model, JSON.stringify(input.tools),
-    input.codeFolder, input.codeAutoWrite ? 1 : 0, input.think ? 1 : 0, now, now,
+    input.codeFolder, input.codeAutoWrite ? 1 : 0, input.think ? 1 : 0, input.mode, now, now,
   );
-  return { id, ...input, createdAt: now, updatedAt: now };
+  return getBot(userId, id)!;
 }
 
 export function updateBot(userId: string, id: string, input: BotInput): Bot | null {
-  if (!getBot(userId, id)) return null;
+  // A Code tutor is edited with updateTutor (its form is different).
+  if (getBot(userId, id)?.kind !== 'flicker') return null;
   const now = new Date().toISOString();
   db.prepare(
     `UPDATE UmbraBot SET name = ?, flame = ?, personality = ?, purpose = ?, model = ?, tools = ?, code_folder = ?, code_auto = ?,
-     think = ?, updatedAt = ? WHERE id = ?`,
+     think = ?, mode = ?, updatedAt = ? WHERE id = ?`,
   ).run(
     input.name, input.flame, input.personality, input.purpose, input.model, JSON.stringify(input.tools),
-    input.codeFolder, input.codeAutoWrite ? 1 : 0, input.think ? 1 : 0, now, id,
+    input.codeFolder, input.codeAutoWrite ? 1 : 0, input.think ? 1 : 0, input.mode, now, id,
   );
   renameArtifactSource(userId, id, input.name);
+  return getBot(userId, id);
+}
+
+/** Start a Code tutor project: a tutor bot with its own chat, reading this folder (checked by validateTutor). */
+export function createTutor(userId: string, input: TutorInput): Bot {
+  const id = crypto.randomUUID();
+  const now = new Date().toISOString();
+  db.prepare(
+    `INSERT INTO UmbraBot (id, user_id, name, flame, personality, purpose, model, tools, code_folder, code_auto, think, kind, notes_file, createdAt, updatedAt)
+     VALUES (?, ?, ?, ?, ?, '', ?, ?, ?, 0, ?, 'tutor', ?, ?, ?)`,
+  ).run(
+    id, userId, input.name, TUTOR_FLAME, input.personality, input.model, JSON.stringify(TUTOR_TOOL_IDS),
+    input.codeFolder, input.think ? 1 : 0, input.notesFile, now, now,
+  );
+  return getBot(userId, id)!;
+}
+
+export function updateTutor(userId: string, id: string, input: TutorInput): Bot | null {
+  if (getBot(userId, id)?.kind !== 'tutor') return null;
+  db.prepare(
+    'UPDATE UmbraBot SET name = ?, personality = ?, model = ?, code_folder = ?, think = ?, notes_file = ?, updatedAt = ? WHERE id = ?',
+  ).run(input.name, input.personality, input.model, input.codeFolder, input.think ? 1 : 0, input.notesFile, new Date().toISOString(), id);
   return getBot(userId, id);
 }
 
@@ -158,6 +226,7 @@ export function deleteBot(userId: string, id: string): boolean {
   db.prepare('DELETE FROM UmbraTask WHERE bot_id = ?').run(id);
   db.prepare('DELETE FROM UmbraRun WHERE bot_id = ?').run(id);
   db.prepare('DELETE FROM UmbraCodeEdit WHERE bot_id = ?').run(id);
+  db.prepare('DELETE FROM UmbraLearning WHERE bot_id = ?').run(id); // a Code tutor project's learning log
   // Background chat runs (lib/umbra/runs.ts); the table only exists once a run has happened.
   try {
     db.prepare('DELETE FROM UmbraChatRun WHERE bot_id = ?').run(id);
@@ -227,9 +296,11 @@ export function addMessage(
   const message: BotMessage = { id: crypto.randomUUID(), role, content, createdAt: new Date().toISOString() };
   if (steps?.length) message.steps = steps;
   if (images?.length) message.images = images;
-  db.prepare('INSERT INTO UmbraMessage (id, bot_id, role, content, createdAt, steps, images) VALUES (?, ?, ?, ?, ?, ?, ?)').run(
+  // A reply keeps a short log of what the Flicker did for it, read back in later turns.
+  const workLog = role === 'assistant' && steps?.length ? workLogFromSteps(steps) : '';
+  db.prepare('INSERT INTO UmbraMessage (id, bot_id, role, content, createdAt, steps, images, work_log) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(
     message.id, botId, role, content, message.createdAt, steps?.length ? JSON.stringify(steps) : null,
-    images?.length ? JSON.stringify(images) : null,
+    images?.length ? JSON.stringify(images) : null, workLog || null,
   );
   db.prepare('UPDATE UmbraBot SET updatedAt = ? WHERE id = ?').run(message.createdAt, botId);
   // A document the Flicker wrote goes to Umbra's artifacts too.
@@ -244,6 +315,74 @@ export function addMessage(
     }
   }
   return message;
+}
+
+// How long a work log may be, and each of its lines.
+const WORK_LOG_CHARS = 1500;
+const WORK_LOG_LINE_CHARS = 180;
+
+/**
+ * The short log of what a Flicker did for one reply: each tool step as one line ("Reading src/a.ts
+ * — Read 120 of 120 lines", "Writing … — failed: …"), repeats counted, thinking and updates left
+ * out. '' when it used no tools.
+ */
+export function workLogFromSteps(steps: AgentStep[]): string {
+  const steplog = stepLines(steps);
+  // The Flicker's own job notes come first and are never trimmed: they're what it learned, which
+  // is what the next message needs most (lib/umbra/job-notes.ts).
+  const notes = notesFromSteps(steps);
+  if (!notes.length) return steplog;
+  const noted = `Your notes:\n${notes.map((n) => `- ${n}`).join('\n')}`;
+  return steplog ? `${noted}\nSteps:\n${steplog}` : noted;
+}
+
+/** The step lines of a work log (job notes left out: workLogFromSteps puts them first). */
+function stepLines(steps: AgentStep[]): string {
+  const lines: string[] = [];
+  const counts = new Map<string, number>();
+  for (const step of steps) {
+    if (step.tool === 'thinking' || step.tool === 'note' || step.tool === 'resume' || step.tool === JOB_NOTE_TOOL) continue;
+    const outcome = step.status === 'error' ? ` — failed: ${step.summary ?? 'error'}` : step.summary ? ` — ${step.summary}` : '';
+    const flat = `${step.label}${outcome}`.replace(/\s+/g, ' ').trim();
+    const line = flat.length > WORK_LOG_LINE_CHARS ? `${flat.slice(0, WORK_LOG_LINE_CHARS)}…` : flat;
+    if (!counts.has(line)) lines.push(line);
+    counts.set(line, (counts.get(line) ?? 0) + 1);
+  }
+  const shown = lines.map((l) => `- ${l}${(counts.get(l) ?? 1) > 1 ? ` (×${counts.get(l)})` : ''}`);
+  let text = shown.join('\n');
+  if (text.length > WORK_LOG_CHARS) {
+    // Keep the start and the end of the job: what was looked at first, and how it finished.
+    const head: string[] = [];
+    const tail: string[] = [];
+    let used = 0;
+    for (let i = 0, j = shown.length - 1; i <= j && used < WORK_LOG_CHARS - 40; ) {
+      if (head.length <= tail.length) { used += shown[i].length + 1; head.push(shown[i++]); }
+      else { used += shown[j].length + 1; tail.unshift(shown[j--]); }
+    }
+    text = [...head, `- …(${shown.length - head.length - tail.length} more steps)`, ...tail].join('\n');
+  }
+  return text;
+}
+
+/**
+ * How a coder Flicker works through a problem. Small models follow a written routine far better
+ * than they invent one, and the step that matters most is checking: a change isn't done until
+ * it has been seen to work (check_page, a build, a test).
+ */
+function debuggingRoutine(userName: string): string {
+  return [
+    'When you fix a bug or change how something works, follow this routine:',
+    '1. See the problem yourself first: open the page with check_page (its console errors and failed requests usually point straight at the cause), or run the command that fails. ' +
+      `Don't trust a guess about what is wrong; ${userName}'s description is where you start, not the answer.`,
+    '2. Read the files involved, and follow the code from where the problem shows to where it comes from. Never guess what a file says.',
+    '3. When a library is involved, check how it really works instead of going from memory: read its README.md, package.json ' +
+      '(for the version) and its type definitions (.d.ts files) under node_modules/<package>/ with your read tool, or look up its documentation with web_search and read_webpage. ' +
+      'Settings and option names are where guesses go wrong most.',
+    '4. Save what you think the cause is with note_progress (one line, with the file), then make one small change.',
+    '5. Check it: open the page again with check_page, or run the build or test. If it still fails, read the new error and go back to step 2; ' +
+      "don't repeat the same change.",
+    `6. Only tell ${userName} it is fixed after you have seen it work. Then explain what was wrong and what you changed. If you couldn't check it, say so plainly.`,
+  ].join('\n');
 }
 
 export function clearMessages(botId: string): void {
@@ -289,8 +428,17 @@ export async function botMemory(userId: string, bot: Bot, userName: string, abou
  * The bot's "character sheet": instructions the model reads before every reply. `memory` is what
  * it remembers about the person this time (botMemory, or recall in lib/chat-memory.ts).
  */
-export function systemPrompt(bot: Bot, userName: string, memory = ''): string {
-  const toolNames = BOT_TOOLS.filter((t) => bot.tools.includes(t.id)).map((t) => t.name.toLowerCase());
+export function systemPrompt(
+  bot: Bot,
+  userName: string,
+  memory = '',
+  /** `workshop`: a Refract repo is picked for this run, so the host Code helper is left out (lib/umbra/agent.ts toolIdsForRun). */
+  options: { workshop?: boolean } = {},
+): string {
+  // A Code tutor has its own instructions: a teacher, not a fixer.
+  if (bot.kind === 'tutor') return tutorPrompt(bot, userName, memory);
+  const hideCode = Boolean(options.workshop) && bot.tools.includes('refract');
+  const toolNames = BOT_TOOLS.filter((t) => bot.tools.includes(t.id) && !(hideCode && t.id === 'code')).map((t) => t.name.toLowerCase());
   const usesWeb = bot.tools.includes('web_search') || bot.tools.includes('read_webpage');
 
   return [
@@ -299,7 +447,7 @@ export function systemPrompt(bot: Bot, userName: string, memory = ''): string {
     `You appear as a small ${flameWords(bot.flame)}.`,
     bot.purpose && `What you're for: ${bot.purpose}`,
     bot.personality && `Your personality and how you talk: ${bot.personality}`,
-    'Stay in character. Keep replies conversational and only as long as they need to be.',
+    bot.mode === 'coder' ? coderPrompt(bot.model) : 'Stay in character. Keep replies conversational and only as long as they need to be.',
     // Models don't know today's date on their own; without this they guess (often years off).
     `Today is ${new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}.`,
     toolNames.length
@@ -313,13 +461,28 @@ export function systemPrompt(bot: Bot, userName: string, memory = ''): string {
     bot.tools.includes('calculator') &&
       'Never do arithmetic in your head: use the calculate tool for any math, and days_until for counting days.',
     usesWeb && 'When your answer uses information from the web, mention where it came from, with links.',
-    bot.tools.includes('code') &&
+    hideCode &&
+      `For this job you work only in the Refract workspace for the picked repo, with the refract_ tools and paths relative to the workspace. ` +
+        `Don't use paths on ${userName}'s PC (like C:\\…).`,
+    bot.tools.includes('code') && !hideCode &&
       `You can work with the code in ${userName}'s project folder (${bot.codeFolder}). Look around with list_folder, ` +
         'search_code and read_file before answering questions about it; never guess what a file says. ' +
         'To change a file, call propose_edit with text copied exactly from read_file. ' +
         (bot.codeAutoWrite
           ? 'Your changes are written straight away, so be careful and make one small change at a time.'
           : `${userName} sees each change and applies it with a button, so tell them what each change does and why.`),
+    bot.tools.includes('host') &&
+      `You work directly on ${userName}'s real PC (the Raider, Windows), not in a virtual machine. His projects are under ${os.homedir()}\\Projects and ${os.homedir()}\\.cursor. ` +
+        'Always use full paths. Look around with host_list, host_read and host_run (for example git grep, or Get-ChildItem -Recurse); never guess what a file says. ' +
+        'Edit with host_edit (replace text copied exactly from host_read) or host_write (a whole file); those take effect straight away, so make small careful changes. ' +
+        'Run builds, tests and other commands with host_run, always with cwd set to the project folder, in Windows PowerShell 5.1 (no ??, no &&, use -LiteralPath). ' +
+        'Use host_git for git: status, diff, log, add, commit, switch, fetch and pull run directly. ' +
+        `Risky things wait for ${userName}'s approval: they get an Approve / Deny card showing the exact command, and nothing runs until they approve. ` +
+        'That covers deleting, moving or overwriting files with a command, killing programs, shutdown, registry or disk changes, installs, network, firewall, user or permission changes, anything elevated, writes under C:\\Windows or Program Files, git push, reset --hard, clean, rebase and force options, and npm publish. ' +
+        `Before one of those, tell ${userName} in a sentence what and why. If they say no, do not try to get the same result another way: ask what they want. ` +
+        `Don't delete, move or install anything unless the work needs it. Never commit or push unless ${userName} asked you to. ` +
+        'Secrets are off limits: never open, print or copy .env files, keys, tokens or passwords; those commands are refused, and results are scrubbed. ' +
+        'If a tool says it refused something, pass that on plainly.',
     bot.tools.includes('refract') &&
       `You can work in Refract, a virtual machine isolated from ${userName}'s PC. ` +
         'Projects live in workspaces you copy in with refract_clone (an https git link; private GitHub repos work too). ' +
@@ -339,11 +502,23 @@ export function systemPrompt(bot: Bot, userName: string, memory = ''): string {
         'If the virtual machine is off, the refract_ tools start it themselves and wait until it is ready (this can take a minute or two), ' +
         'and refract_start turns it on on its own. So never ask the user to start Refract: just carry on with the work. ' +
         'Only if starting it fails, pass on the reason plainly.',
+    (bot.tools.includes('code') || bot.tools.includes('refract') || bot.tools.includes('host') || usesWeb) &&
+      'On a job that takes more than a few steps, keep notes with note_progress as you go: each time you find something out ' +
+        '(where something is, the cause of a problem, a fact from a page), decide something, or finish a part, note it in one short sentence. ' +
+        'Older steps get shortened to save room, but your notes stay in front of you for the whole job and are kept for the next message, ' +
+        'so you won\'t have to look the same things up again.',
+    (bot.tools.includes('code') || bot.tools.includes('refract') || bot.tools.includes('host')) && debuggingRoutine(userName),
     bot.tools.includes('host_ops') &&
       `You have Prod control: restart_prod asks ${userName} to approve pulling main, building, and restarting the live app on their PC, and prod_status checks on it. ` +
         `Only request a restart after ${userName} asked for one, and tell them it needs their approval: they tap Approve on the card in this chat, and nothing runs until they do. ` +
         'The restart briefly stops the server you run on. Your work is picked back up afterwards, so then check the result with prod_status and report it plainly. ' +
         'Merging pull requests is separate (refract_merge_pr).',
+    bot.tools.includes('cursor') &&
+      `You can hand coding jobs to Cursor: cursor_launch asks ${userName} to approve starting a Cursor cloud agent on a GitHub repo ` +
+        '(it works on its own new cursor/... branch in Cursor\'s cloud, never on this PC), cursor_status checks on one and reads back its summary, branch and pull request, ' +
+        'and cursor_list shows recent ones. ' +
+        `Only start one when ${userName} asked for that coding work, write the task as a complete brief, and tell them it needs their approval: they tap Approve on the card in this chat. ` +
+        'Agents take minutes: check back with cursor_status (it can wait up to 10 minutes), then report plainly what it did and link the branch or pull request. Never merge anything.',
     bot.tools.includes('notes') &&
       `You remember ${userName} between chats: things they tell you about themselves are picked up on their own after each reply, and what you know is listed below when it matters. ` +
         `When ${userName} asks you to remember something, save it with save_note. Notes are for short facts only: when asked to save or export a write-up as a file, use a document block instead.`,

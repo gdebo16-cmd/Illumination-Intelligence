@@ -38,7 +38,7 @@ export const APPS: readonly SuiteApp[] = [
   app('refract', 'Refract', 'Virtual Playground', '#30c9a5', 'live'),
   app('aegis', 'Aegis', 'Digital Guardian', '#3fd8ff', 'live'),
   app('halo', 'Halo', 'Motion Maker', '#f2c14e', 'live'),
-  app('eclipse', 'Eclipse', 'Data Nexus', '#e0484f', 'soon'),
+  app('eclipse', 'Eclipse', '3D Figure Forge', '#e0484f', 'live'),
   
 
 ];

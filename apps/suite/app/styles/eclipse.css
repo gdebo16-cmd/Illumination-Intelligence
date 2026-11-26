@@ -1,0 +1,210 @@
+/* Eclipse (app/(apps)/eclipse): pictures into 3D figures. Red accent, from config/apps.ts. */
+
+/* #region eclipse */
+.eclipse {
+  --eclipse: #e0484f;
+  display: grid;
+  grid-template-columns: minmax(16rem, 24rem) minmax(0, 1fr);
+  gap: 1.5rem;
+  align-items: start;
+  /* Bottom: clear the floating app picker, like Halo and Astra. */
+  padding: var(--header-h) 1.25rem calc(5.5rem + env(safe-area-inset-bottom));
+  color: var(--text-color);
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.eclipse::-webkit-scrollbar { display: none; }
+/* Never let anything inside push the page wider than the screen. */
+.eclipse { width: 100%; min-width: 0; box-sizing: border-box; overflow-x: hidden; }
+@media (max-width: 760px) {
+  .eclipse { grid-template-columns: 100%; padding-left: 1rem; padding-right: 1rem; }
+  /* On a phone the figure comes first, then the controls. */
+  .eclipse-stage { order: -1; }
+}
+
+.eclipse-controls, .eclipse-stage { display: grid; grid-template-columns: 100%; gap: 0.9rem; min-width: 0; max-width: 100%; }
+.eclipse-title { margin: 0; font-size: 1.35rem; color: var(--eclipse); }
+.eclipse-section { display: grid; gap: 0.5rem; }
+.eclipse-section h2 { margin: 0; font-size: 0.95rem; font-weight: 600; opacity: 0.85; }
+.eclipse-hint { margin: 0; font-size: 0.85rem; opacity: 0.65; }
+.eclipse-error { margin: 0; font-size: 0.9rem; color: #ff7a7f; }
+.eclipse-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
+
+/* The picture you picked */
+.eclipse-source {
+  aspect-ratio: 1;
+  border: 1px solid var(--border-color);
+  border-radius: var(--border-radius);
+  background:
+    repeating-conic-gradient(rgba(255, 255, 255, 0.05) 0 25%, transparent 0 50%) 0 0 / 2rem 2rem,
+    rgba(0, 0, 0, 0.25);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+.eclipse-source img { width: 100%; height: 100%; object-fit: contain; }
+.eclipse-drop {
+  width: 100%; height: 100%;
+  border: 2px dashed var(--border-color);
+  border-radius: var(--border-radius);
+  background: transparent;
+  color: var(--text-color);
+  font: inherit;
+  cursor: pointer;
+}
+.eclipse-drop:hover { border-color: var(--eclipse); }
+
+/* Buttons */
+.eclipse-action {
+  padding: 0.55rem 1rem;
+  border: 1px solid var(--eclipse);
+  border-radius: 0.5rem;
+  font: inherit;
+  color: var(--eclipse);
+  background: transparent;
+  cursor: pointer;
+  text-decoration: none;
+  text-align: center;
+}
+.eclipse-action:hover { background: rgba(224, 72, 79, 0.12); }
+.eclipse-action:focus-visible { outline: 2px solid var(--eclipse); outline-offset: 2px; }
+.eclipse-action:disabled { opacity: 0.5; cursor: default; background: transparent; }
+.eclipse-action.is-main { background: var(--eclipse); color: #fff; font-weight: 600; padding: 0.7rem 1rem; }
+.eclipse-action.is-main:hover { background: #ea5a61; }
+.eclipse-action.is-main:disabled { background: var(--eclipse); }
+
+.eclipse-choices { display: inline-flex; border: 1px solid var(--border-color); border-radius: 0.5rem; overflow: hidden; width: fit-content; }
+.eclipse-choices button {
+  padding: 0.45rem 0.9rem; border: 0; background: transparent; color: var(--text-color);
+  font: inherit; cursor: pointer; opacity: 0.7;
+}
+.eclipse-choices button.is-on { background: rgba(224, 72, 79, 0.16); color: var(--eclipse); opacity: 1; }
+.eclipse-check { display: flex; align-items: center; gap: 0.5rem; font-size: 0.95rem; }
+.eclipse-check input { accent-color: var(--eclipse); }
+
+/* Prism pictures to pick from */
+.eclipse-strip { display: flex; gap: 0.5rem; overflow-x: auto; padding-bottom: 0.25rem; scrollbar-width: thin; }
+.eclipse-thumb {
+  flex: 0 0 4.5rem; aspect-ratio: 1; padding: 0; border: 2px solid transparent;
+  border-radius: 0.5rem; overflow: hidden; background: rgba(0, 0, 0, 0.25); cursor: pointer;
+}
+.eclipse-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.eclipse-thumb.is-picked { border-color: var(--eclipse); }
+
+/* The figure */
+.eclipse-view {
+  position: relative;
+  aspect-ratio: 1;
+  max-height: 70vh;
+  width: 100%;
+  border: 1px solid var(--border-color);
+  border-radius: var(--border-radius);
+  background: radial-gradient(circle at 50% 40%, rgba(224, 72, 79, 0.08), rgba(0, 0, 0, 0.35) 70%);
+  overflow: hidden;
+}
+/* The viewer fills its box exactly; it never decides the box's size. */
+.eclipse-viewer { position: absolute; inset: 0; display: block; width: 100%; height: 100%; background: transparent; --poster-color: transparent; }
+.eclipse-viewer-note { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 1.5rem; opacity: 0.8; }
+.eclipse-working { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 0.6rem; padding: 1.5rem; text-align: center; }
+.eclipse-working img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0.18; }
+.eclipse-working > :not(img) { position: relative; }
+.eclipse-working p { margin: 0; }
+/* An eclipse: a dark disc with a glowing ring that breathes while it works. */
+.eclipse-ring {
+  width: 4rem; height: 4rem; border-radius: 50%;
+  background: var(--background-color);
+  box-shadow: 0 0 0 3px var(--eclipse), 0 0 24px 6px rgba(224, 72, 79, 0.45);
+  animation: eclipse-breathe 1.8s ease-in-out infinite;
+}
+@keyframes eclipse-breathe { 50% { box-shadow: 0 0 0 3px var(--eclipse), 0 0 42px 14px rgba(224, 72, 79, 0.7); } }
+@media (prefers-reduced-motion: reduce) { .eclipse-ring { animation: none; } }
+
+.eclipse-details { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.3rem 0.75rem; }
+/* Long names (Prism prompts) wrap onto two lines at most, instead of stretching the page. */
+.eclipse-name {
+  grid-column: 1 / -1;
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* Your figures */
+.eclipse-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr)); gap: 0.6rem; }
+.eclipse-card { position: relative; aspect-ratio: 1; }
+.eclipse-card-pick {
+  width: 100%; height: 100%; padding: 0; border: 2px solid var(--border-color); border-radius: 0.6rem;
+  overflow: hidden; background: rgba(0, 0, 0, 0.25); cursor: pointer;
+}
+.eclipse-card-pick img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.eclipse-card.is-picked .eclipse-card-pick { border-color: var(--eclipse); }
+.eclipse-card.is-failed img { opacity: 0.4; }
+.eclipse-badge {
+  position: absolute; left: 0.3rem; bottom: 0.3rem; padding: 0.05rem 0.4rem; border-radius: 0.4rem;
+  font-size: 0.7rem; background: rgba(0, 0, 0, 0.65); color: #fff;
+}
+.eclipse-card.is-done .eclipse-badge { background: var(--eclipse); }
+.eclipse-card-delete {
+  position: absolute; top: 0.25rem; right: 0.25rem; width: 1.5rem; height: 1.5rem; border: 0; border-radius: 50%;
+  background: rgba(0, 0, 0, 0.6); color: #fff; font-size: 0.75rem; cursor: pointer; opacity: 0; transition: opacity 0.15s;
+}
+.eclipse-card:hover .eclipse-card-delete, .eclipse-card-delete:focus-visible { opacity: 1; }
+@media (hover: none) { .eclipse-card-delete { opacity: 0.85; } }
+
+/* Edit and Download as… (FigureTools.tsx) */
+.eclipse-tools { display: grid; gap: 0.6rem; min-width: 0; }
+.eclipse-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+.eclipse-tabs button {
+  padding: 0.6rem; border: 1px solid var(--border-color); border-radius: 0.5rem;
+  background: transparent; color: var(--text-color); font: inherit; cursor: pointer;
+}
+.eclipse-tabs button.is-on { border-color: var(--eclipse); color: var(--eclipse); background: rgba(224, 72, 79, 0.1); }
+.eclipse-panel {
+  display: grid; gap: 1rem; padding: 1rem; min-width: 0;
+  border: 1px solid var(--border-color); border-radius: var(--border-radius); background: rgba(0, 0, 0, 0.2);
+}
+.eclipse-field, .eclipse-slider { display: grid; gap: 0.4rem; min-width: 0; }
+.eclipse-field > span, .eclipse-slider > span { font-size: 0.9rem; font-weight: 600; }
+.eclipse-field small, .eclipse-slider small { font-weight: 400; opacity: 0.65; margin-left: 0.35rem; }
+.eclipse-chip {
+  padding: 0.4rem 0.75rem; border: 1px solid var(--border-color); border-radius: 999px;
+  background: transparent; color: var(--text-color); font: inherit; font-size: 0.9rem; cursor: pointer;
+}
+.eclipse-chip:hover { border-color: var(--eclipse); }
+.eclipse-panel .eclipse-choices { max-width: 100%; overflow-x: auto; }
+.eclipse-slider input[type="range"] { width: 100%; accent-color: var(--eclipse); border-radius: 999px; height: 0.45rem; }
+.eclipse-format { display: grid; gap: 0.5rem; padding-bottom: 0.9rem; border-bottom: 1px solid var(--border-color); }
+.eclipse-format:last-child { border-bottom: 0; padding-bottom: 0; }
+.eclipse-format-head { display: grid; gap: 0.15rem; }
+.eclipse-print { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1rem; font-size: 0.9rem; }
+.eclipse-print input[type="number"] {
+  width: 5rem; margin: 0 0.35rem; padding: 0.35rem 0.5rem; border: 1px solid var(--border-color); border-radius: 0.4rem;
+  background: transparent; color: var(--text-color); font: inherit;
+}
+
+/* Edit panel extras: colour swatches, the summary, and keeping the figure in view while editing. */
+.eclipse-swatches { display: flex; flex-wrap: wrap; gap: 0.5rem 0.9rem; }
+.eclipse-swatch { display: inline-flex; align-items: center; gap: 0.3rem; }
+.eclipse-swatch i {
+  display: inline-block; width: 1.6rem; height: 1.6rem; border-radius: 0.4rem;
+  border: 1px solid rgba(255, 255, 255, 0.25); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.25);
+}
+.eclipse-swatch b { font-weight: 400; opacity: 0.6; }
+.eclipse-summary {
+  display: grid; gap: 0.35rem; padding: 0.75rem 0.9rem; border-radius: 0.6rem;
+  background: rgba(224, 72, 79, 0.08); border: 1px solid rgba(224, 72, 79, 0.3); font-size: 0.9rem;
+}
+.eclipse-summary ul { margin: 0; padding-left: 1.1rem; display: grid; gap: 0.2rem; }
+/* Phones: while editing, the figure stays pinned at the top so you see changes as you scroll the controls. */
+@media (max-width: 760px) {
+  .eclipse.is-editing .eclipse-view {
+    position: sticky; top: 0; z-index: 3; /* just under the floating header */
+    max-height: 42vh; background-color: var(--background-color);
+  }
+}
+/* #endregion */

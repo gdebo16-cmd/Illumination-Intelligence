@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
-import ComingSoon from '@/components/ComingSoon';
+import Eclipse from './_components/Eclipse';
 
 export const metadata: Metadata = { title: 'Eclipse' };
 
 export default function EclipsePage() {
-  return <ComingSoon appId="eclipse" />;
+  return <Eclipse />;
 }

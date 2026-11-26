@@ -2,13 +2,13 @@ import { NextResponse } from 'next/server';
 import crypto from 'crypto';
 import db from '@/lib/db';
 import { extractMemories, extractModelFor } from '@/lib/memory';
-import { chatContext, fitHistory, historyBudget, lumenChat, maintainChat, recall } from '@/lib/chat-memory';
+import { calculateUsedHistory, chatContext, fitHistory, historyBudget, lumenChat, maintainChat, recall } from '@/lib/chat-memory';
 import { getCurrentUserId, noProfile } from '@/lib/user';
 import { gpuQueue, OLLAMA_KEEP_ALIVE, OLLAMA_CHAT_NUM_CTX } from '@/lib/queue';
 import { BASE_SYSTEM_PROMPT, DOCUMENT_SYSTEM_PROMPT } from '@/lib/prompts';
-import { AUTO_MODEL, CLOUD_MODEL, canSeeImages, isCloudModel, thinkSetting } from '@/config/models';
+import { AUTO_MODEL, CLOUD_HISTORY_CHARS, CLOUD_MODEL, canSeeImages, isCloudModel, thinkSetting } from '@/config/models';
 import { chooseLocalModel } from '@/lib/auto-model';
-import { cloudChat, cloudProblem, pickCloudModel } from '@/lib/cloud-model';
+import { autoCloudModel, cloudChat, cloudFailed, cloudProblem, pickCloudModel } from '@/lib/cloud-model';
 import { saveDocumentArtifacts } from '@/lib/artifacts';
 import { mayHoldDocument } from '@/lib/document-blocks';
 import {
@@ -40,15 +40,17 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Prompt is required' }, { status: 400 });
     }
 
-    // "Auto" isn't a model: the rules in lib/auto-model.ts choose a local one for this message.
+    // "Auto" isn't a model: it sends hard messages to Cloud Fish while that's on pace for the month
+    // (lib/cloud-model.ts, autoCloudModel), and everything else to a local fish (lib/auto-model.ts).
     const requestedModel: string = (typeof fields.model === 'string' && fields.model) || DEFAULT_MODEL;
     const autoPicked = requestedModel === AUTO_MODEL;
     // "Cloud Fish" isn't one either: lib/cloud-model.ts chooses between the cloud models.
-    const chatModel = autoPicked
-      ? await chooseLocalModel(prompt, uploads.length > 0)
-      : requestedModel === CLOUD_MODEL ? pickCloudModel({ prompt }) : requestedModel;
+    const cloudJob = { prompt, photos: uploads.length > 0 };
+    let chatModel = autoPicked
+      ? autoCloudModel(cloudJob) ?? await chooseLocalModel(prompt, uploads.length > 0)
+      : requestedModel === CLOUD_MODEL ? pickCloudModel(cloudJob) : requestedModel;
     // Cloud models run on Ollama's servers: no graphics card here, so no waiting in the GPU queue.
-    const viaCloud = isCloudModel(chatModel);
+    let viaCloud = isCloudModel(chatModel);
     // No key yet: say so now, before the message is saved to a chat that can't be answered.
     if (viaCloud && cloudProblem()) return NextResponse.json({ error: cloudProblem() }, { status: 400 });
     const canSee = canSeeImages(chatModel);
@@ -106,8 +108,21 @@ export async function POST(req: Request) {
     // Models don't know today's date on their own, and remembered things come with dates.
     const today = `Today is ${new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}.`;
     const basePrompt = [BASE_SYSTEM_PROMPT, today, DOCUMENT_SYSTEM_PROMPT].join('\n\n');
+    // A local model's window, and room for the chat in it (or in a cloud model's far bigger one).
     const budget = historyBudget(OLLAMA_CHAT_NUM_CTX, basePrompt.length);
-    const recent = fitHistory(history, Math.max(2000, budget - prompt.length - images.length * PHOTO_CONTEXT_CHARS));
+    const room = (cloud: boolean) =>
+      Math.max(2000, (cloud ? CLOUD_HISTORY_CHARS : budget) - prompt.length - images.length * PHOTO_CONTEXT_CHARS);
+    // 6a. On Auto, a chat that no longer fits a local window word for word moves to the cloud
+    //     (while that's on pace for the month), so older messages don't drop out of view.
+    if (autoPicked && !viaCloud && calculateUsedHistory(history) > room(false)) {
+      const photosInChat = uploads.length > 0 || history.some((m) => m.images.length > 0);
+      const cloud = autoCloudModel({ prompt, photos: photosInChat, long: true });
+      if (cloud) {
+        chatModel = cloud;
+        viaCloud = true;
+      }
+    }
+    let recent = fitHistory(history, room(viaCloud));
 
     // 7. Add what it remembers: the summary, past exchanges that match, and facts about the profile.
     //    (A memory failure never breaks the chat itself: recall() just returns less.)
@@ -115,20 +130,23 @@ export async function POST(req: Request) {
     const systemPrompt = [basePrompt, remembered].filter(Boolean).join('\n\n');
 
     // withPhotos swaps photo ids for the pictures themselves, when this model can see them.
-    const messages = [
+    // Built again if the cloud fails and a local model answers instead (see 8).
+    const buildMessages = () => [
       { role: 'system', content: systemPrompt },
       ...withPhotos(
         [...recent.map((m) => ({ role: m.role, content: m.content, images: m.images })), { role: 'user', content: prompt, images }],
-        canSee,
+        canSeeImages(chatModel),
       ),
     ];
+    let messages = buildMessages();
 
     // 8. Send to Ollama through the queue (live chat has priority over background jobs)
     //    The queue unloads any other model first and retries once if Ollama crashes.
-    //    A cloud model is asked directly instead (lib/cloud-model.ts), without thinking: that's billed.
+    //    A cloud model is asked directly instead (lib/cloud-model.ts), with thinking on: it's paid
+    //    for by the subscription, and it gives better answers to the hard messages sent there.
     const ask = async () => {
       const res = viaCloud
-        ? await cloudChat({ model: chatModel, messages, stream: false, ...thinkSetting(chatModel, false) })
+        ? await cloudChat({ model: chatModel, messages, stream: false, ...thinkSetting(chatModel, true) })
         : await fetch(`${OLLAMA_URL}/api/chat`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -147,7 +165,23 @@ export async function POST(req: Request) {
       }
       return (await res.json()) as { message?: { content?: string } };
     };
-    const ollamaData = viaCloud ? await ask() : await gpuQueue.add(ask, 'high', 'ollama', { userId, model: chatModel });
+    const askLocal = () => gpuQueue.add(ask, 'high', 'ollama', { userId, model: chatModel });
+    let ollamaData: Awaited<ReturnType<typeof ask>>;
+    try {
+      ollamaData = viaCloud ? await ask() : await askLocal();
+    } catch (err) {
+      // Auto chose the cloud and it didn't work (internet down, their servers busy): answer with a
+      // local fish instead, and stay local for a few minutes. Picking Cloud Fish by hand still fails.
+      if (!(autoPicked && viaCloud)) throw err;
+      console.warn('[lumen] cloud failed, answering locally:', (err as Error)?.message);
+      cloudFailed();
+      chatModel = await chooseLocalModel(prompt, uploads.length > 0);
+      viaCloud = false;
+      // Back to a local window: keep only the newest messages that fit it.
+      recent = fitHistory(history, room(false));
+      messages = buildMessages();
+      ollamaData = await askLocal();
+    }
 
     const reply = ollamaData.message?.content || 'No response generated.';
 
