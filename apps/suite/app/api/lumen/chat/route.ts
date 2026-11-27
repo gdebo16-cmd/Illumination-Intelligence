@@ -7,6 +7,7 @@ import { getCurrentUserId, noProfile } from '@/lib/user';
 import { gpuQueue, OLLAMA_KEEP_ALIVE, OLLAMA_CHAT_NUM_CTX } from '@/lib/queue';
 import { BASE_SYSTEM_PROMPT, DOCUMENT_SYSTEM_PROMPT } from '@/lib/prompts';
 import { AUTO_MODEL, CLOUD_HISTORY_CHARS, CLOUD_MODEL, canSeeImages, isCloudModel, thinkSetting } from '@/config/models';
+import { resolveAssistantModel } from '@/config/job-models';
 import { chooseLocalModel } from '@/lib/auto-model';
 import { autoCloudModel, cloudChat, cloudFailed, cloudProblem, pickCloudModel } from '@/lib/cloud-model';
 import { saveDocumentArtifacts } from '@/lib/artifacts';
@@ -42,7 +43,8 @@ export async function POST(req: Request) {
 
     // "Auto" isn't a model: it sends hard messages to Cloud Fish while that's on pace for the month
     // (lib/cloud-model.ts, autoCloudModel), and everything else to a local fish (lib/auto-model.ts).
-    const requestedModel: string = (typeof fields.model === 'string' && fields.model) || DEFAULT_MODEL;
+    // Alienware coding models are rejected even if the request names them (config/job-models.ts).
+    const requestedModel: string = resolveAssistantModel((typeof fields.model === 'string' && fields.model) || DEFAULT_MODEL);
     const autoPicked = requestedModel === AUTO_MODEL;
     // "Cloud Fish" isn't one either: lib/cloud-model.ts chooses between the cloud models.
     const cloudJob = { prompt, photos: uploads.length > 0 };

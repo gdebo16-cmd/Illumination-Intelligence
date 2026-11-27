@@ -1,0 +1,76 @@
+# Illumination Intelligence: project notes
+
+Gabriel's suite of local AI apps, all in one Next.js app (`apps/suite`). This file is the project's
+memory: what is where, how it runs, and the decisions behind it. Claude Code reads it at the start of
+every session, and Umbra's Code tutor reads it before explaining the code. **Keep it current:** when a
+change makes something here wrong (a file moves, a decision changes, a feature lands), update this
+file in the same change. A wrong note here gets taught as fact.
+
+Gabriel is new to coding. Explain in plain words, in small steps, and define terms the first time.
+
+## The apps
+
+| App | Route | What it does | Main code |
+| --- | --- | --- | --- |
+| Lumen | `/lumen` | Chat with local models through Ollama | `apps/suite/app/(apps)/lumen`, `apps/suite/app/api/lumen`, `apps/suite/lib/chat-memory.ts` |
+| Umbra | `/umbra` | Flickers: chat bots with a look, a personality and tools; teams; tasks; the Code tutor | `apps/suite/app/(apps)/umbra`, `apps/suite/lib/umbra/` |
+| Prism | `/prism` | Pictures and short videos with ComfyUI (FLUX.2 Klein, Wan 2.2), upscaling, background removal | `apps/suite/lib/prism/` |
+| Astra | `/astra` | Font maker: draw or trace letters | `apps/suite/lib/astra/` |
+| Refract | `/refract` | A VirtualBox virtual machine, used as a safe workshop | `apps/suite/lib/refract/` |
+| Aegis | `/aegis` | Scans a repo for messy structure and writes suggestions | `apps/suite/lib/aegis/` |
+| Halo | `/halo` | Makes Lottie animations from templates | `apps/suite/lib/halo/` |
+| Eclipse | `/eclipse` | Turns a picture into a 3D figure (.glb) with ComfyUI (TRELLIS.2) | `apps/suite/app/(apps)/eclipse`, `apps/suite/app/api/eclipse`, `apps/suite/lib/eclipse/` |
+
+The launcher's list of apps is `apps/suite/config/apps.ts`.
+
+## Where things are
+
+Every path in this file is written from the top of the repo, so `apps/suite/lib/queue.ts` is the file to open.
+
+- `apps/suite/app/(apps)/<app>/`: the pages. Components used by one app go in its `_components/` folder.
+- `apps/suite/app/api/<app>/`: the server addresses the pages call.
+- `apps/suite/components/`, `apps/suite/hooks/`: shared by more than one app.
+- `apps/suite/config/`: settings that both the browser and the server can read (models, tools, styles).
+- `apps/suite/lib/`: server code. `apps/suite/lib/db.ts` makes the SQLite tables (new columns are added with `addColumn`).
+- `apps/suite/data/`: the SQLite databases. Not in git.
+
+### Umbra in more detail (`apps/suite/lib/umbra/`)
+
+- `apps/suite/lib/umbra/bots.ts`: Flickers and their chats. A bot of kind `'tutor'` is a Code tutor project, not a Flicker.
+- `apps/suite/lib/umbra/tools.ts`: every tool a bot can use, by tool id (`apps/suite/config/umbra.ts` lists the ids).
+- `apps/suite/lib/umbra/agent.ts`: the loop that lets a model call tools, round after round, until it answers.
+- `apps/suite/lib/umbra/runs.ts`: runs a chat reply in the background, so it keeps going if the page closes.
+- `apps/suite/lib/umbra/tutor.ts`: the Code tutor: read-only tools, the learning log, and its instructions.
+- `apps/suite/lib/umbra/code.ts`: the reading tools (and the parked Code helper's edit tool), kept inside one folder.
+- `apps/suite/lib/umbra/teams.ts`, `tasks.ts` and `scheduler.ts`: teams of Flickers, and scheduled tasks.
+
+## Decisions to remember
+
+- **Coding left the everyday Flickers (2026-11-17).** The Code helper, Refract workshop and Prod control
+  are *parked*: hidden from the Flicker form, code kept (`PARKED_TOOL_IDS` in `apps/suite/config/umbra.ts`).
+  Coding help is now the **Code tutor** (`/umbra/tutor`), which only reads and explains. Small local
+  models explain one piece of code well but lose the thread on long editing jobs.
+- **Three kinds of memory.** Facts about Gabriel are shared by Lumen and Flickers with Memory on
+  (`apps/suite/lib/memory.ts`). Each chat keeps a running summary (`apps/suite/lib/chat-memory.ts`). The Code tutor keeps a
+  learning log per project (what Gabriel understands, what is still fuzzy), apart from the shared facts.
+- **One graphics card is shared** by Ollama and ComfyUI. Jobs wait their turn in `apps/suite/lib/queue.ts`.
+- **Eclipse runs on ComfyUI, not its own program (2026-11-24).** TRELLIS.2 is built into ComfyUI 0.34+,
+  so 3D figures use the same queue and machines as Prism. The recipe (`apps/suite/lib/eclipse/figure-workflow.json`)
+  is ComfyUI's own template, converted by ComfyUI. The 3D viewer is one file in `apps/suite/public/vendor/`.
+  Setup and model files: `docs/eclipse.md`.
+- **Eclipse's edits and exports use Blender (2026-11-24).** Blender runs without its window
+  (`apps/suite/lib/eclipse/blender.ts` starts it; `apps/suite/lib/eclipse/blender/figure_tools.py` does the work).
+  An edit makes a NEW figure (`mode = 'edit'`); exports (STL for printing, USDZ, FBX, OBJ zip) live in
+  `apps/suite/lib/eclipse/exports.ts`. Blender uses the processor, so it has its own one-at-a-time line, not the GPU queue.
+
+## Running it
+
+- `npm run dev` (port 3001) while working on the code; changes show up straight away.
+- `npm run prod` (port 3000) is what the phone uses. It has to be rebuilt after code changes.
+- Needs Ollama running. Prism needs ComfyUI. Web search needs Docker Desktop (`npm run search`).
+- Check the code with `npx tsc --noEmit` in `apps/suite`.
+
+## Rules
+
+- Never read or write `.env` files or keys. Never commit without being asked.
+- Plain, friendly wording in the app; no jargon in what users see.

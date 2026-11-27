@@ -126,7 +126,7 @@ export type Make = 'edit' | 'video';
 // What's shown big on the stage.
 export type Shown = { kind: 'image'; id: string } | { kind: 'video'; id: string };
 
-export const styleName = (id: string) => PRISM_STYLES.find((s) => s.id === id)?.name ?? 'None';
+export const styleName = (id: string) => PRISM_STYLES.find((s) => s.id === id)?.name ?? (id.startsWith('lora-') ? id.slice(5) : 'None');
 
 /** 150 → "about 2½ min", 45 → "about 50 sec". */
 export function aboutTime(seconds: number): string {

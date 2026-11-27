@@ -17,7 +17,7 @@
 //   POST /api/prism/videos/<id>/smooth   "Smooth": a copy with twice the frames (RIFE)
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { PRISM_STYLES } from '@/config/prism-styles';
+import { PRISM_STYLES, type PrismStyle } from '@/config/prism-styles';
 import { DEFAULT_PRISM_MODEL, PRISM_MODELS } from '@/config/prism-models';
 import {
   DEFAULT_VIDEO_MODEL, VIDEO_SHAPES, type VideoModelId, type VideoShapeId,
@@ -60,6 +60,8 @@ const Prism = () => {
   // The prompt expander's switch. It only does something for a model that has one (FLUX.3).
   const [expand, setExpand] = useState(true);
   const [style, setStyle] = useState<string>(PRISM_STYLES[0].id);
+  // The built-in styles, plus any LoRAs trained in the LoRA Maker (they're added on the server).
+  const [styles, setStyles] = useState<readonly PrismStyle[]>(PRISM_STYLES);
   const [shape, setShape] = useState<ShapeId>('square');
   const [source, setSource] = useState<Source | null>(null);
   const [make, setMake] = useState<Make>('edit');
@@ -202,6 +204,12 @@ const Prism = () => {
       .then((res) => (res.ok ? res.json() : null))
       .then((list: ModelChoice[] | null) => {
         if (!cancelled && list?.length) setModels(list);
+      })
+      .catch(() => {});
+    fetch('/api/prism/styles')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((list: PrismStyle[] | null) => {
+        if (!cancelled && list?.length) setStyles(list);
       })
       .catch(() => {});
     loadVideos();
@@ -541,6 +549,7 @@ const Prism = () => {
         setModel={setModel}
         expand={expand}
         setExpand={setExpand}
+        styles={styles}
         style={style}
         setStyle={setStyle}
         shape={shape}

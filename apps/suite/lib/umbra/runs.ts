@@ -32,16 +32,20 @@ import 'server-only';
 import crypto from 'node:crypto';
 import db from '@/lib/db';
 import { USERS, type UserId } from '@/lib/profiles';
+import { resolveAssistantModel } from '@/config/job-models';
 import type { ToolId } from '@/config/umbra';
 import { botHistoryBudget, numCtxFor, runAgent, type ChatMessage } from './agent';
+import { notifyContinue } from './push';
+import { coderAfterRun, rollbackIfWorse, startCheckpoint } from './coder-queue';
 import { chatContext, fitHistory, maintainChat, recall, umbraChat } from '@/lib/chat-memory';
 import { chatKey, withPhotos } from '@/lib/chat-images';
 import { canSeeImages } from '@/config/models';
 import { rememberFromChat } from './remember';
 import { addMessage, getBot, listBots, systemPrompt, type Bot, type BotMessage } from './bots';
+import { deriveWorkspaceRoot } from './workspace-root';
 import { endWork, startWork, workFailed } from './busy';
 import type { AgentStep, ToolDef, ToolResult } from './types';
-import { restartResumeNote } from './prod-control';
+import { pendingApprovalForRun, restartResumeNote } from './prod-control';
 
 /** 0 = started from the chat; 1 = a job handed over by another Flicker. Runs at MAX_DEPTH can't delegate. */
 const MAX_DEPTH = 1;
@@ -98,6 +102,8 @@ interface RunState {
   toolIds: ToolId[];
   think: boolean;
   workshop?: { name: string; url: string };
+  /** Project folder host_ tools must stay inside, when one was set for this chat. */
+  workspaceRoot?: string;
   /** The conversation so far, system prompt first, photos taken out. */
   messages: ChatMessage[];
   /** The round in progress when this was saved; -1 before the first. Picking up goes on at round + 1. */
@@ -317,6 +323,7 @@ export function startRun(options: {
   bot: Bot;
   messages: ChatMessage[];
   workshop?: { name: string; url: string };
+  workspaceRoot?: string;
   source: 'chat' | 'delegate';
   depth: number;
   request: string;
@@ -341,7 +348,9 @@ export function startRun(options: {
 
   const runId = crypto.randomUUID();
   const now = new Date().toISOString();
-  const base = { model: bot.model, toolIds: bot.tools, think: Boolean(bot.think), workshop: options.workshop };
+  // Helper Flickers stay on Raider (or Cloud Fish when picked); Coder Flickers keep the Alienware models.
+  const model = bot.mode === 'coder' ? bot.model : resolveAssistantModel(bot.model);
+  const base = { model, toolIds: bot.tools, think: Boolean(bot.think), workshop: options.workshop, workspaceRoot: options.workspaceRoot };
   const images = messages.flatMap((m, i) => (m.images?.length ? [{ i, images: m.images }] : []));
   db.prepare(
     `INSERT INTO UmbraChatRun (id, bot_id, user_id, source, parent_bot_id, parent_run_id, depth, request, status, steps, startedAt, heartbeatAt, state, base_images, resumes)
@@ -369,6 +378,7 @@ function launch(run: {
   toolIds: ToolId[];
   think: boolean;
   workshop?: { name: string; url: string };
+  workspaceRoot?: string;
   messages: ChatMessage[];
   startRound: number;
   initialSteps: AgentStep[];
@@ -376,10 +386,15 @@ function launch(run: {
   onStep?: (step: AgentStep) => void;
 }): { runId: string; done: Promise<RunOutcome> } {
   const { runId, userId, bot } = run;
-  const base = { model: run.model, toolIds: run.toolIds, think: run.think, workshop: run.workshop };
+  const base = { model: run.model, toolIds: run.toolIds, think: run.think, workshop: run.workshop, workspaceRoot: run.workspaceRoot };
   const workKey = `bot:${bot.id}`;
   startWork(workKey);
   liveBots.add(bot.id);
+  // Coder runs: remember the repo now, so a run that only makes the typecheck worse can be rolled back.
+  if (!run.resumed && bot.mode === 'coder' && run.source === 'chat') startCheckpoint(runId, run.workspaceRoot);
+  const queueSend = (message: string, workspace: string | null) => {
+    enqueueChat({ userId, bot, message, workspace: workspace ?? undefined });
+  };
 
   // Steps so far, saved with each heartbeat (and straight away when one starts or finishes).
   const steps: AgentStep[] = [...run.initialSteps];
@@ -431,17 +446,18 @@ function launch(run: {
     let outcome: RunOutcome;
     try {
       const result = await runAgent({
-        model: run.model,
+        model: bot.mode === 'coder' ? run.model : resolveAssistantModel(run.model),
         toolIds: run.toolIds,
         think: run.think,
         extraTools,
         messages: run.messages,
-        context: { userId, botId: bot.id, workshop: run.workshop, runId, depth: run.depth },
+        context: { userId, botId: bot.id, workshop: run.workshop, workspaceRoot: run.workspaceRoot, runId, depth: run.depth },
         onStep,
         startRound: run.startRound,
         initialSteps: run.initialSteps.filter((s) => s.status !== 'running'),
         onCheckpoint: checkpoint,
       });
+      if (bot.mode === 'coder') result.reply += await rollbackIfWorse(runId);
       const message = addMessage(bot.id, 'assistant', result.reply, result.steps);
       // In the background: save this exchange for recall, and fold old messages into the chat's
       // summary once it has grown (lib/chat-memory.ts).
@@ -459,10 +475,14 @@ function launch(run: {
       db.prepare(
         `UPDATE UmbraChatRun SET status = 'done', steps = ?, reply = ?, message_id = ?, finishedAt = ?, heartbeatAt = ? WHERE id = ?`,
       ).run(JSON.stringify(result.steps), result.reply, message.id, message.createdAt, message.createdAt, runId);
+      if (bot.mode === 'coder' && run.source === 'chat') {
+        coderAfterRun({ userId, botId: bot.id, botName: bot.name, runId, request: run.request, reply: result.reply, steps: result.steps, failed: false, continueReason: result.continueReason, send: queueSend });
+      } else if (result.continueReason && !pendingApprovalForRun(runId)) notifyContinue(userId, bot.id, result.continueReason);
       outcome = { status: 'done', reply: result.reply, message, steps: result.steps };
     } catch (err) {
       console.error('Umbra run error:', (err as Error)?.message ?? err);
-      const error = friendlyRunError(err, bot);
+      const rolledBack = bot.mode === 'coder' ? await rollbackIfWorse(runId).catch(() => '') : '';
+      const error = friendlyRunError(err, bot) + rolledBack;
       const at = new Date().toISOString();
       try {
         db.prepare(`UPDATE UmbraChatRun SET status = 'failed', steps = ?, error = ?, finishedAt = ?, heartbeatAt = ? WHERE id = ?`).run(
@@ -470,6 +490,9 @@ function launch(run: {
         );
       } catch {}
       workFailed(workKey, error);
+      if (bot.mode === 'coder' && run.source === 'chat') {
+        coderAfterRun({ userId, botId: bot.id, botName: bot.name, runId, request: run.request, reply: error, steps, failed: true, send: queueSend });
+      }
       outcome = { status: 'failed', error, steps };
     } finally {
       clearInterval(heartbeat);
@@ -634,6 +657,7 @@ function resumeRow(row: ResumeRow, orphanMs: number): boolean {
       toolIds: state.toolIds,
       think: state.think,
       workshop: state.workshop,
+      workspaceRoot: state.workspaceRoot,
       messages,
       startRound: state.round + 1,
       initialSteps: steps,
@@ -760,6 +784,7 @@ function enqueueTurn(item: {
   kind: 'message' | 'job';
   message: string;
   repo?: Repo;
+  workspace?: string;
   images?: string[];
   extra?: unknown;
   /** The message is already in the chat (it was saved before the Flicker turned out to be busy). */
@@ -767,19 +792,20 @@ function enqueueTurn(item: {
 }): QueuedMessage {
   ready();
   const queued: QueuedMessage = { id: crypto.randomUUID(), message: item.message, images: item.images ?? [], createdAt: new Date().toISOString() };
+  const extra = item.extra !== undefined ? item.extra : (item.workspace ? { workspace: item.workspace } : undefined);
   db.prepare(
     'INSERT INTO UmbraChatQueue (id, bot_id, user_id, kind, message, repo, images, extra, saved, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
   ).run(
     queued.id, item.botId, item.userId, item.kind, item.message, item.repo ? JSON.stringify(item.repo) : null,
-    item.images?.length ? JSON.stringify(item.images) : null, item.extra === undefined ? null : JSON.stringify(item.extra),
+    item.images?.length ? JSON.stringify(item.images) : null, extra === undefined ? null : JSON.stringify(extra),
     item.saved ? 1 : 0, queued.createdAt,
   );
   return queued;
 }
 
 /** Queue a message for a busy Flicker; it starts when the current reply is done. */
-export function enqueueChat(options: { userId: string; bot: Bot; message: string; repo?: Repo; images?: string[] }): QueuedMessage {
-  return enqueueTurn({ userId: options.userId, botId: options.bot.id, kind: 'message', message: options.message, repo: options.repo, images: options.images });
+export function enqueueChat(options: { userId: string; bot: Bot; message: string; repo?: Repo; workspace?: string; images?: string[] }): QueuedMessage {
+  return enqueueTurn({ userId: options.userId, botId: options.bot.id, kind: 'message', message: options.message, repo: options.repo, workspace: options.workspace, images: options.images });
 }
 
 /**
@@ -794,6 +820,8 @@ export async function startChatTurn(options: {
   message: string;
   images?: string[];
   repo?: Repo;
+  /** Optional project folder host_ tools must stay inside; otherwise derived from the message. */
+  workspace?: string;
   saveUser?: boolean;
   onStep?: (step: AgentStep) => void;
 }): Promise<{ runId: string; done: Promise<RunOutcome>; sent?: BotMessage } | { queued: QueuedMessage; sent?: BotMessage }> {
@@ -802,7 +830,8 @@ export async function startChatTurn(options: {
   const chat = umbraChat(userId, bot.id);
   const { summary, history } = chatContext(chat);
   const sent = options.saveUser === false ? undefined : addMessage(bot.id, 'user', message, undefined, options.images);
-  const sheet = systemPrompt(bot, userName, '', { workshop: Boolean(repo) }) + workshopPrompt(repo);
+  const workspaceRoot = bot.tools.includes('host') ? deriveWorkspaceRoot(message, options.workspace) : undefined;
+  const sheet = systemPrompt(bot, userName, '', { workshop: Boolean(repo), workspaceRoot }) + workshopPrompt(repo);
   const budget = botHistoryBudget(bot.tools, sheet.length, bot.think, { model: bot.model, workshop: Boolean(repo) });
   const recent = fitHistory(history, Math.max(2000, budget - message.length));
   const remembered = await recall(chat, {
@@ -818,7 +847,7 @@ export async function startChatTurn(options: {
     ),
   ];
   try {
-    const started = startRun({ userId, bot, messages, workshop: repo, source: 'chat', depth: 0, request: message, onStep: options.onStep });
+    const started = startRun({ userId, bot, messages, workshop: repo, workspaceRoot, source: 'chat', depth: 0, request: message, onStep: options.onStep });
     return { ...started, sent };
   } catch (err) {
     if (!(err instanceof RunBusyError)) throw err;
@@ -859,6 +888,7 @@ export function drainQueue(botId: string): void {
         message: row.message,
         images: parse<string[]>(row.images),
         repo: parse<Repo>(row.repo),
+        workspace: parse<{ workspace?: string }>(row.extra)?.workspace,
         saveUser: row.kind === 'message' && !row.saved,
       });
     } catch (err) {

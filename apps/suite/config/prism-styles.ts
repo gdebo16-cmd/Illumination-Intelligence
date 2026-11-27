@@ -3,6 +3,9 @@
 // The model has no "style" setting: style comes from the words in the prompt. Each style here
 // is a bit of extra prompt that Prism adds after whatever you type.
 //
+// LoRAs trained in Prism's LoRA Maker are added to this list at run time (lib/lora/registry.ts),
+// so they work for Qwen as well as Quicksketch.
+//
 // To add your own: copy a line, give it a new id and name, and write the words you want added.
 // The first entry is the default.
 
@@ -46,7 +49,7 @@ export const PRISM_STYLES: readonly PrismStyle[] = [
   { id: 'linework', name: 'Linework', words: 'clean ink line art, black lines on white background, precise even line weight, no shading, no color, no fill, coloring book style' },
   // The Eldrid Tales look: ink and muted watercolor on parchment, learned from the game's own
   // race and subclass art, trained with AI Toolkit once per model (both files are step 1,250 of
-  // their runs: eldrid_parchment_v1 for Quicksketch, eldrid_parchment_flux3_v1 for Masterpiece).
+  // their runs: eldrid_parchment_v1 for Quicksketch, eldrid_parchment_flux3_v1 was for the retired Masterpiece model; LoRAs are FLUX-only, so Qwen and Precision have none).
   // Without "no text" the model writes the trigger phrase onto the picture as a signature.
   {
     id: 'eldrid',
@@ -55,18 +58,17 @@ export const PRISM_STYLES: readonly PrismStyle[] = [
     words: 'ink and muted watercolor, plain parchment-colored background filling the whole frame, no text, no lettering, no signature, no watermark',
     loras: {
       'flux2-klein': { file: 'eldrid-parchment-v1.safetensors', strength: 1 },
-      'flux3-klein': { file: 'eldrid-parchment-flux3-v1.safetensors', strength: 1 },
     },
   },
 ];
 
 /** Your prompt with the chosen style's words around it. Unknown style ids are treated as "None". */
-export function applyStyle(prompt: string, styleId?: string): string {
-  const style = PRISM_STYLES.find((s) => s.id === styleId);
+export function applyStyle(prompt: string, styleId?: string, extra: readonly PrismStyle[] = []): string {
+  const style = [...PRISM_STYLES, ...extra].find((s) => s.id === styleId);
   return [style?.lead, prompt.trim(), style?.words].filter(Boolean).join(', ');
 }
 
 /** The LoRA to load for this style and model, if the style has one made for that model. */
-export function styleLora(styleId: string | undefined, model: PrismModelId): StyleLora | undefined {
-  return PRISM_STYLES.find((s) => s.id === styleId)?.loras?.[model];
+export function styleLora(styleId: string | undefined, model: PrismModelId, extra: readonly PrismStyle[] = []): StyleLora | undefined {
+  return [...PRISM_STYLES, ...extra].find((s) => s.id === styleId)?.loras?.[model];
 }

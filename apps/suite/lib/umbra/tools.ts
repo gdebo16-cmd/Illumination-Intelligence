@@ -13,11 +13,8 @@ import 'server-only';
 import dns from 'node:dns/promises';
 import net from 'node:net';
 import db from '@/lib/db';
-import { gpuQueue } from '@/lib/queue';
-import { addBotNote } from '@/lib/memory';
-import { generateImage, imageNeeds } from '@/lib/prism/comfy';
-import { saveImage } from '@/lib/prism/images';
-import { PRISM_STYLES } from '@/config/prism-styles';
+import { addBotNote, keyTerms, listBotNotes, listSharedFacts, termHits } from '@/lib/memory';
+import { CREATOR_TOOLS, PAINT_TOOLS } from '@/lib/creators';
 import type { ToolId } from '@/config/umbra';
 import { calculate } from './calculator';
 import { CODE_TOOLS } from './code';
@@ -27,6 +24,7 @@ import { HOST_TOOLS } from './host-tools';
 import { PROD_TOOLS } from './prod-control';
 import { CURSOR_TOOLS } from './cursor-agents';
 import { TUTOR_TOOLS } from './tutor';
+import { ECLIPSE_TOOLS } from './eclipse-tools';
 import type { ToolDef } from './types';
 
 const SEARXNG_URL = process.env.SEARXNG_URL ?? 'http://127.0.0.1:8888';
@@ -101,6 +99,23 @@ const calculator: ToolDef = {
 };
 
 // ------------------------------------------------------------------ web search
+type SearchHit = { title?: string; url?: string; content?: string };
+
+/** One web search through SearXNG: the top results that have a link. */
+async function searchWeb(query: string, limit: number): Promise<SearchHit[]> {
+  let res: Response;
+  try {
+    res = await fetch(`${SEARXNG_URL}/search?${new URLSearchParams({ q: query, format: 'json' })}`, {
+      signal: AbortSignal.timeout(20_000),
+    });
+  } catch {
+    throw new Error('Web search is offline. SearXNG isn’t running (start Docker Desktop).');
+  }
+  if (!res.ok) throw new Error(`Web search failed (${res.status}).`);
+  const data = (await res.json()) as { results?: SearchHit[] };
+  return (data.results ?? []).filter((r) => r.url).slice(0, limit);
+}
+
 const webSearch: ToolDef = {
   schema: {
     type: 'function',
@@ -114,17 +129,7 @@ const webSearch: ToolDef = {
   run: async (a) => {
     const query = str(a.query);
     if (!query) throw new Error('No search query given.');
-    let res: Response;
-    try {
-      res = await fetch(`${SEARXNG_URL}/search?${new URLSearchParams({ q: query, format: 'json' })}`, {
-        signal: AbortSignal.timeout(20_000),
-      });
-    } catch {
-      throw new Error('Web search is offline. SearXNG isn’t running (start Docker Desktop).');
-    }
-    if (!res.ok) throw new Error(`Web search failed (${res.status}).`);
-    const data = (await res.json()) as { results?: { title?: string; url?: string; content?: string }[] };
-    const results = (data.results ?? []).filter((r) => r.url).slice(0, 6);
+    const results = await searchWeb(query, 6);
     if (results.length === 0) return { output: 'No results found.', summary: 'No results' };
     const output = results
       .map((r, i) => `${i + 1}. ${r.title ?? r.url}\n   ${r.url}\n   ${(r.content ?? '').slice(0, 300)}`)
@@ -234,51 +239,72 @@ const readWebpage: ToolDef = {
   },
 };
 
-// ------------------------------------------------------------------ make image (Prism)
-const SHAPES: Record<string, { width: number; height: number }> = {
-  square: { width: 1024, height: 1024 },
-  portrait: { width: 832, height: 1216 },
-  landscape: { width: 1216, height: 832 },
-  phone: { width: 768, height: 1344 },
-};
+// ------------------------------------------------------------------ research (several searches + pages in one call)
+const RESEARCH_EXCERPT = 2200;
 
-const makeImage: ToolDef = {
+const research: ToolDef = {
   schema: {
     type: 'function',
     function: {
-      name: 'make_image',
-      description: 'Paint a picture with Prism, the local image generator. Describe the scene in vivid visual detail. The picture is shown in the chat automatically; don’t paste its link.',
+      name: 'research',
+      description:
+        'Multi-step web research in ONE call: runs up to 3 searches, opens the best distinct pages, and returns numbered source excerpts with links. Use for anything current, factual or comparative. Then answer from the sources and cite them as [1], [2] with their links.',
       parameters: params(
         {
-          prompt: { type: 'string', description: 'A detailed visual description of the picture.' },
-          style: { type: 'string', enum: PRISM_STYLES.map((s) => s.id), description: 'Art style. Use "none" if unsure.' },
-          shape: { type: 'string', enum: Object.keys(SHAPES), description: 'Picture shape. Default square.' },
+          question: { type: 'string', description: 'What you need to find out.' },
+          queries: { type: 'array', items: { type: 'string' }, description: 'Optional: up to 3 differently-worded searches. Defaults to the question.' },
+          pages: { type: 'number', description: 'How many pages to open (1 to 5, default 4).' },
         },
-        ['prompt'],
+        ['question'],
       ),
     },
   },
-  label: (a) => `Painting “${str(a.prompt).slice(0, 60)}”`,
+  label: (a) => `Researching “${str(a.question).slice(0, 60)}”`,
   run: async (a, ctx) => {
-    const prompt = str(a.prompt);
-    if (!prompt) throw new Error('No picture description given.');
-    const style = PRISM_STYLES.some((s) => s.id === a.style) ? (a.style as string) : 'none';
-    const size = SHAPES[str(a.shape)] ?? SHAPES.square;
-    const request = { prompt, style, ...size };
-    // The GPU queue picks the machine (see lib/gpu/router.ts) and passes it in as `worker`.
-    const result = await gpuQueue
-      .add((worker) => generateImage(request, worker), ctx.priority ?? 'high', 'comfy', {
-        userId: ctx.userId,
-        needs: imageNeeds(request),
-      })
-      .catch((err: Error) => {
-        throw new Error(/fetch failed|ECONNREFUSED/i.test(err.message) ? 'Prism can’t paint right now: ComfyUI isn’t running.' : err.message);
-      });
-    const saved = saveImage(ctx.userId, prompt, style, result);
+    // Small models sometimes put the question under another name, or send queries as one string.
+    const rawQueries = Array.isArray(a.queries) ? a.queries : typeof a.queries === 'string' ? [a.queries] : [];
+    const queries = rawQueries.map(str).filter(Boolean).slice(0, 3);
+    const question = str(a.question) || str(a.query) || str(a.q) || str(a.topic) || queries[0] || '';
+    if (!question) throw new Error('No question given: pass the question as "question".');
+    if (queries.length === 0) queries.push(question);
+    const settled = await Promise.allSettled(queries.map((q) => searchWeb(q, 8)));
+    const lists = settled.flatMap((s) => (s.status === 'fulfilled' ? [s.value] : []));
+    if (lists.length === 0) throw (settled[0] as PromiseRejectedResult).reason;
+
+    // Take results round-robin across the searches, one per site first, so the sources differ.
+    const seen = new Set<string>();
+    const hosts = new Set<string>();
+    const want = Math.min(5, Math.max(1, Math.round(Number(a.pages)) || 4));
+    const picked: SearchHit[] = [];
+    for (let round = 0; round < 8 && picked.length < want; round++) {
+      for (const list of lists) {
+        const hit = list[round];
+        if (!hit?.url || seen.has(hit.url) || picked.length >= want) continue;
+        seen.add(hit.url);
+        let host = '';
+        try {
+          host = new URL(hit.url).hostname;
+        } catch {
+          continue;
+        }
+        if (hosts.has(host) && round < 3) continue;
+        hosts.add(host);
+        picked.push(hit);
+      }
+    }
+    if (picked.length === 0) return { output: 'No results found.', summary: 'No results' };
+
+    const pages = await Promise.allSettled(picked.map((h) => readWebpage.run({ url: h.url }, ctx)));
+    const blocks = picked.map((h, i) => {
+      const page = pages[i];
+      const body = page.status === 'fulfilled' ? page.value.output.slice(0, RESEARCH_EXCERPT) : `(page couldn’t be opened; search snippet only) ${(h.content ?? '').slice(0, 300)}`;
+      return `[${i + 1}] ${h.title ?? h.url}\n${h.url}\n${body}`;
+    });
+    const opened = pages.filter((p) => p.status === 'fulfilled').length;
     return {
-      output: 'The picture is finished and is now shown to the user in the chat (and saved to their Prism gallery).',
-      summary: `Painted in ${result.seconds.toFixed(1)}s`,
-      image: { url: saved.url, prompt },
+      output: `Sources for “${question}” (${queries.length} search${queries.length > 1 ? 'es' : ''}, ${opened} page${opened === 1 ? '' : 's'} read). Cite as [n] with the link; say if they disagree or look old; search again with a sharper query if they don’t answer it.\n\n${blocks.join('\n\n')}`,
+      summary: `${picked.length} sources, ${opened} read`,
+      links: picked.map((h) => ({ title: h.title || h.url!, url: h.url! })),
     };
   },
 };
@@ -302,6 +328,26 @@ const saveNote: ToolDef = {
   },
 };
 
+const recallMemory: ToolDef = {
+  schema: {
+    type: 'function',
+    function: {
+      name: 'recall_memory',
+      description:
+        'Look through what you and the user’s other Flickers have saved about them (preferences, people, projects, plans). Use it before asking the user something they may already have told you. An optional query narrows the list.',
+      parameters: params({ query: { type: 'string', description: 'Optional words to look for, e.g. "candle project".' } }, []),
+    },
+  },
+  label: (a) => (str(a.query) ? `Remembering “${str(a.query).slice(0, 40)}”` : 'Looking through memory'),
+  run: async (a, ctx) => {
+    const terms = keyTerms(str(a.query));
+    const all = [...listBotNotes(db, ctx.botId), ...listSharedFacts(db, ctx.userId)];
+    const found = (terms.length ? all.filter((m) => termHits(m.fact, terms) > 0) : all).slice(0, 25);
+    const output = found.length ? found.map((m) => `- [${m.category}] ${m.fact}`).join('\n') : 'Nothing saved about that yet.';
+    return { output, summary: `${found.length} remembered` };
+  },
+};
+
 // ------------------------------------------------------------------ the list
 
 /** Tool id (from the bot's settings) → the functions it gives the model. */
@@ -310,8 +356,12 @@ const TOOLS_BY_ID: Record<ToolId, ToolDef[]> = {
   calculator: [calculator],
   web_search: [webSearch],
   read_webpage: [readWebpage],
-  make_image: [makeImage],
-  notes: [saveNote],
+  research: [research],
+  // One shared contract for creator actions (lib/creators): paint here, edit / library / creative code under "creator".
+  make_image: PAINT_TOOLS,
+  creator: CREATOR_TOOLS,
+  eclipse: ECLIPSE_TOOLS,
+  notes: [saveNote, recallMemory],
   // Both kinds of coder can open the page they're working on in a hidden browser (page-check.ts).
   code: [...CODE_TOOLS, CHECK_PAGE_TOOL],
   refract: [...REFRACT_TOOLS, CHECK_PAGE_TOOL],

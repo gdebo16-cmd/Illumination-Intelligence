@@ -18,6 +18,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import AppShell from '@/components/AppShell';
+import PushToggle from './PushToggle';
 import useSidebar from '@/hooks/use-sidebar';
 import type { BotMode } from '@/config/umbra';
 
@@ -115,6 +116,7 @@ export default function UmbraShell({ children }: { children: ReactNode }) {
         ),
       )}
     </nav>
+    <PushToggle />
     </>
   );
 

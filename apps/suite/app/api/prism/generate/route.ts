@@ -24,6 +24,7 @@ import { startImageJob } from '@/lib/prism/imageJobs';
 import { readImageFile, saveImage } from '@/lib/prism/images';
 import { MAX_SOURCE_BYTES, prepareSource, type PreparedSource } from '@/lib/prism/source';
 import { PRISM_STYLES } from '@/config/prism-styles';
+import { customStyles } from '@/lib/lora/registry';
 import { findPrismModel, isCloudPainting } from '@/config/prism-models';
 import { cloudProblem, generateCloudImage } from '@/lib/prism/cloud';
 
@@ -57,7 +58,7 @@ export async function POST(req: Request) {
   if (!prompt) return bad('Describe the picture you want, or what to change.');
   if (prompt.length > MAX_PROMPT) return bad(`Keep the description under ${MAX_PROMPT} characters.`);
 
-  const style = PRISM_STYLES.some((s) => s.id === fields.style) ? (fields.style as string) : 'none';
+  const style = [...PRISM_STYLES, ...customStyles()].some((s) => s.id === fields.style) ? (fields.style as string) : 'none';
   const model = findPrismModel(fields.model); // anything unknown → the default model
   // Cloud Painting (lib/prism/cloud.ts) is only ever used when the request names it, as here.
   const cloud = isCloudPainting(model.id);

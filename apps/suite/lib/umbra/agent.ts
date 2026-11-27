@@ -31,7 +31,12 @@ type Priority = 'high' | 'low';
 const OLLAMA_URL = process.env.OLLAMA_URL ?? 'http://localhost:11434';
 const MAX_ROUNDS = 10;
 // Working on code takes more looking around (list, search, read, read again…) before answering.
-const MAX_ROUNDS_CODE = 24;
+const MAX_ROUNDS_CODE = 28;
+// Read/list/search rounds cannot use the whole budget; the last ACTION_RESERVE rounds stay for edits and commands.
+const MAX_READ_ROUNDS = 14;
+const ACTION_RESERVE = 2;
+const MAX_REPEAT_REFUNDS = 2;
+const MAX_ACTION_EXT = 2;
 
 // Smaller models often stop to say what they're about to do ("Let me check the tests now.")
 // without doing it, which ends the run. When a reply sounds like that, the bot is told to go on,
@@ -58,10 +63,30 @@ function announcesMoreWork(text: string): boolean {
 const LAST_ROUND_PROMPT =
   'You have used all your steps for this message, so stop using tools now. Tell the user what you got done, ' +
   'what is still left, and that they can say "continue" for you to pick it back up.';
+const ASKS_TO_CONTINUE =
+  /\b(say|type|ask(?:\s+me)?(?:\s+to)?)\s+["']?continue\b|\bpick (it|this|the work) back up\b|\bask me to go on\b/i;
+/** Why this reply is waiting for the user to say continue, or undefined if the job just finished. */
+function continueReason(lastRound: boolean, stillCut: boolean, answer: string): string | undefined {
+  if (lastRound) return 'It used all its steps. Say continue to pick it back up.';
+  if (stillCut) return 'The reply was cut off. Say continue to go on.';
+  if (ASKS_TO_CONTINUE.test(answer)) return 'It asked you to continue.';
+  return undefined;
+}
+const REPEAT_READ_PROMPT =
+  'You already have that result (a short summary is above). Do not read or list the same path again. ' +
+  'Act now: use host_edit, host_write, host_run, or host_git to make the change, or host_search if you still need to find something new.';
+const ACTION_RESERVE_PROMPT =
+  'You have only a few steps left. Do not read or list files you already have. Use host_edit, host_write, host_run, or host_git to do the work, then report what you changed.';
+const ACTION_CONTINUE_PROMPT =
+  'That was a plan, a recap, or a tool request written as text, so nothing ran. Use a real tool call now (host_edit, host_write, host_run, host_git, or host_search) and do the next step of the job. Do not only describe what you will do.';
+const READ_BUDGET_PROMPT =
+  'You have used your look-around budget for this message. Use host_edit, host_write, host_run, or host_git now. Do not read or list again unless an edit failed.';
+const STUCK_PROMPT =
+  'The same typecheck errors have come back three times with no progress. Stop this item now. In your reply, say what is still wrong and what you already tried. Do not call more tools or edit the same imports again.';
 
 // Tools whose results are long (web pages, files, command output) need the large context window.
 // A Flicker without them only talks, so it gets the small one and uses less graphics memory.
-const READING_TOOLS: ToolId[] = ['web_search', 'read_webpage', 'code', 'refract', 'host', 'tutor'];
+const READING_TOOLS: ToolId[] = ['web_search', 'research', 'read_webpage', 'code', 'refract', 'host', 'tutor'];
 /**
  * A Flicker that works on code gets a bigger window on a model small enough to leave room for it
  * on the 16 GB card. Before any Ollama job runs here the GPU queue clears ComfyUI's models off the
@@ -506,7 +531,7 @@ export async function runAgent(options: {
    */
   onCheckpoint?: (checkpoint: { messages: ChatMessage[]; round: number }) => void;
   /** `model` in the result is the one that answered: for a Flicker set to Auto, the fish Auto chose. */
-}): Promise<{ reply: string; steps: AgentStep[]; model: string }> {
+}): Promise<{ reply: string; steps: AgentStep[]; model: string; continueReason?: string }> {
   // A Flicker set to Auto: Cloud Fish for hard messages and real work (thinking, code, Refract)
   // while that's on pace for the month (lib/cloud-model.ts, autoCloudModel); otherwise the rules
   // in lib/auto-model.ts choose a local model. One set to Cloud Fish: lib/cloud-model.ts chooses
@@ -542,8 +567,11 @@ export async function runAgent(options: {
   let schemas: ToolDef['schema'][] = [];
   let schemaChars = 0;
   // Called at the start of every round, so tools switched on last round are offered from now on.
-  const offerTools = () => {
-    schemas = [...tools.values()].filter((t) => menu.shown.has(t.schema.function.name)).map((t) => t.schema);
+  const offerTools = (round = 0, ending = false) => {
+    const hideLooks = codes && !ending && (readRounds >= MAX_READ_ROUNDS || round >= cap - ACTION_RESERVE);
+    schemas = [...tools.values()]
+      .filter((t) => menu.shown.has(t.schema.function.name) && !(hideLooks && LOOK_TOOLS.has(t.schema.function.name)))
+      .map((t) => t.schema);
     schemaChars = schemaCharsOf(schemas);
   };
   const messages = [...options.messages];
@@ -551,6 +579,10 @@ export async function runAgent(options: {
   // The Code tutor reads code too, so it gets the same room and the same cooler, steadier setting.
   const codes = toolIds.includes('code') || toolIds.includes('refract') || toolIds.includes('host') || toolIds.includes('tutor');
   const maxRounds = codes ? MAX_ROUNDS_CODE : MAX_ROUNDS;
+  let cap = maxRounds;
+  let readRounds = 0;
+  let repeatRefunds = 0;
+  let actionExt = 0;
   // A Flicker that works on code runs cooler: gemma's default (1.0) invents file paths and
   // misquotes text to replace. Cloud models keep their own setting.
   const temperature = codes && !isCloudModel(model) ? CODE_TEMPERATURE : undefined;
@@ -620,14 +652,14 @@ export async function runAgent(options: {
 
   // Loop guards: what each read-only tool call returned (cleared when something changes), the
   // changes that failed, and how many edits to each file failed in a row.
-  const seen = new Map<string, { msg: ChatMessage; output: string }>();
+  const seen = new Map<string, { msg: ChatMessage; output: string; summary: string }>();
   const failedChanges = new Map<string, string>();
   const editFailures = new Map<string, number>();
 
-  for (let round = firstRound; round <= maxRounds; round++) {
-    offerTools();
+  for (let round = firstRound; round <= cap; round++) {
     // On the last round, take the tools away so the bot has to answer with what it has.
-    const lastRound = round === maxRounds;
+    let lastRound = round === cap;
+    offerTools(round, lastRound);
 
     // Thinking shows as a step of its own, growing while the model reasons.
     let thought: AgentStep | undefined;
@@ -647,7 +679,12 @@ export async function runAgent(options: {
     };
 
     // A bot that ran out of steps mid-job says where it got to instead of just stopping.
-    const extra = lastRound && round > 0 ? [{ role: 'system' as const, content: LAST_ROUND_PROMPT }] : [];
+    const extra =
+      lastRound && round > 0
+        ? [{ role: 'system' as const, content: LAST_ROUND_PROMPT }]
+        : codes && !lastRound && (readRounds >= MAX_READ_ROUNDS || round >= cap - ACTION_RESERVE)
+          ? [{ role: 'system' as const, content: readRounds >= MAX_READ_ROUNDS ? READ_BUDGET_PROMPT : ACTION_RESERVE_PROMPT }]
+          : [];
     const askedAt = Date.now();
     const reply = await ask(extra, !lastRound && schemas.length > 0, thinks ? showThinking : undefined);
     // Some models write their thinking into the reply itself, between <think> tags. Move it to
@@ -659,6 +696,23 @@ export async function runAgent(options: {
     }
     let calls = reply.message?.tool_calls ?? [];
     let spoken = reply.message?.content ?? '';
+    // Qwen3 / Hermes style written into the text (often on the last round, when no tools were sent,
+    // so the server didn't parse it): <tool_call><function=name><parameter=key>value</parameter>
+    // </function></tool_call>, or <tool_call>{"name": …, "arguments": …}</tool_call>. Run it for real
+    // (on the last round, with one bounded extra round) and never show the markup.
+    if (calls.length === 0 && /<tool_call>|<function=/i.test(spoken)) {
+      const hermes = parseHermesToolCalls(spoken, (name) => resolveTool(name, tools) !== null);
+      if (hermes.calls.length && (!lastRound || actionExt < MAX_ACTION_EXT)) {
+        if (lastRound) {
+          actionExt++;
+          cap = round + 1;
+          lastRound = false;
+        }
+        calls = hermes.calls;
+        spoken = hermes.rest;
+      } else spoken = stripToolMarkup(spoken);
+      if (reply.message) reply.message.content = spoken;
+    }
     // Some models write a tool request as JSON, an XML-style tag, or Mistral's name{json} in the
     // reply text instead of Ollama's official tool_calls slot. Turn that into a real tool request.
     if (calls.length === 0 && !lastRound) {
@@ -723,6 +777,22 @@ export async function runAgent(options: {
       continue;
     }
 
+    // Last round, tools already taken away, but the reply was only a plan or a fake tool call:
+    // give a bounded extra action turn instead of ending the job there.
+    const planOrFake = looksLikeToolCall(spoken, [...tools.keys()]) || announcesMoreWork(spoken);
+    if (calls.length === 0 && lastRound && actionExt < MAX_ACTION_EXT && planOrFake) {
+      actionExt++;
+      cap = round + 2;
+      heldAnswer = joinPieces(partial, spoken.trim()).trim();
+      partial = '';
+      const note: AgentStep = { id: crypto.randomUUID(), tool: 'note', label: 'Update', status: 'done', thought: heldAnswer };
+      steps.push(note);
+      options.onStep({ ...note });
+      messages.push({ role: 'assistant', content: spoken }, { role: 'user', content: ACTION_CONTINUE_PROMPT });
+      checkpoint(round);
+      continue;
+    }
+
     // Cut off part-way (the window filled up): make room and ask it to go on, tools still in hand.
     if (canGoOn && cutOff && cutOffs < MAX_CONTINUES) {
       cutOffs++;
@@ -738,11 +808,11 @@ export async function runAgent(options: {
     }
 
     if (calls.length === 0 || lastRound) {
-      let answer = joinPieces(partial, reply.message?.content ?? '').trim();
+      let answer = stripToolMarkup(joinPieces(partial, reply.message?.content ?? '')).trim();
       // Told to go on, it said it was already done: its earlier reply was the answer after all.
       if (heldAnswer && /^\W*done\W*$/i.test(answer.trim())) {
         steps.splice(steps.findLastIndex((s) => s.tool === 'note'), 1);
-        return { reply: heldAnswer, steps, model };
+        return { reply: stripToolMarkup(heldAnswer), steps, model, continueReason: continueReason(lastRound, false, heldAnswer) };
       }
       let stillCut = cutOff;
       // On the last round (no tools left): make room and ask the model to go on from where it
@@ -767,10 +837,10 @@ export async function runAgent(options: {
         const lastThought = last === -1 ? '' : steps[last].thought?.trim() ?? '';
         if (lastThought) {
           steps.splice(last, 1);
-          return { reply: lastThought, steps, model };
+          return { reply: stripToolMarkup(lastThought), steps, model, continueReason: continueReason(lastRound, stillCut, lastThought) };
         }
       }
-      return { reply: answer || '…', steps, model };
+      return { reply: answer || '…', steps, model, continueReason: continueReason(lastRound, stillCut, answer) };
     }
 
     // The model wants to use tools. Keep its request in the conversation, then run each one.
@@ -799,7 +869,9 @@ export async function runAgent(options: {
     const roundChars = Math.floor(numCtx * charsPerToken(model) * ROUND_TOOL_SHARE);
     const perCall = Math.max(SHORT_TOOL_CHARS * 2, Math.floor(roundChars / parsed.length));
 
-    for (const call of parsed) {
+    let reusedLooks = 0;
+    let haltJob = '';
+    const runCall = async (call: (typeof parsed)[number]) => {
       const def = tools.get(call.name);
       const step: AgentStep = {
         id: crypto.randomUUID(),
@@ -814,12 +886,20 @@ export async function runAgent(options: {
       const earlier = readOnly ? seen.get(key) : undefined;
       let output: string;
       let failed = false;
-      if (earlier && messages.includes(earlier.msg)) {
-        // The same look again, with nothing changed since: point it back at what it already has.
-        Object.assign(step, { status: 'done', summary: 'Already ran this; reused the result' });
+      let reused = false;
+      let halt: string | undefined;
+      const looksBlocked = LOOK_TOOLS.has(call.name) && (readRounds >= MAX_READ_ROUNDS || (codes && !lastRound && round >= cap - ACTION_RESERVE));
+      if (looksBlocked) {
+        Object.assign(step, { status: 'error', summary: 'Look-around budget used; act now' });
+        failed = true;
+        output = 'You have used your look-around budget for this message. Use host_edit, host_write, host_run, or host_git now.';
+      } else if (earlier) {
+        // Same look again, even if the earlier result was folded out of the prompt: short summary, and this does not need a new look.
+        reused = true;
+        Object.assign(step, { status: 'done', summary: earlier.summary ? `Already read; ${earlier.summary}` : 'Already read; reused a short summary' });
         output =
-          `You already ran this (same tool, same arguments), and nothing has changed since. Result:\n${clip(earlier.output, 600)}\n` +
-          'Its full result is earlier in this conversation. Use it instead of running the same call again; if you need something different, change the arguments.';
+          `Already read or listed (same tool and arguments); nothing has changed. Short summary:\n${clip(earlier.output, 400)}\n` +
+          'Act now: do not call this again. Use host_edit, host_write, host_run, host_git, or host_search for something new.';
       } else if (failedChanges.has(key)) {
         Object.assign(step, { status: 'error', summary: 'Same failed change again' });
         failed = true;
@@ -857,6 +937,7 @@ export async function runAgent(options: {
             detail: result.detail,
           });
           output = result.output;
+          halt = result.halt;
         } catch (err) {
           const message = (err as Error).message || 'The tool failed.';
           Object.assign(step, { status: 'error', summary: message });
@@ -887,13 +968,49 @@ export async function runAgent(options: {
         }
       }
 
-      steps.push(step);
-      options.onStep({ ...step });
       const message: ChatMessage = { role: 'tool', tool_name: call.name, content: clip(output, perCall) };
-      messages.push(message);
-      if (readOnly && !failed && !earlier) seen.set(key, { msg: message, output });
+      if (readOnly && !failed && !earlier) seen.set(key, { msg: message, output, summary: step.summary ?? '' });
+      return { step, reused, message, halt };
+    };
+
+    const readOnlyName = (name: string) => READ_ONLY_TOOLS.has(name);
+    let index = 0;
+    while (index < parsed.length) {
+      const start = index;
+      if (readOnlyName(parsed[index].name)) {
+        while (index < parsed.length && readOnlyName(parsed[index].name)) index++;
+      } else {
+        index++;
+      }
+      const batch = parsed.slice(start, index);
+      const ran = batch.length > 1 ? await Promise.all(batch.map(runCall)) : [await runCall(batch[0])];
+      for (const item of ran) {
+        steps.push(item.step);
+        options.onStep({ ...item.step });
+        messages.push(item.message);
+        if (item.reused) reusedLooks += 1;
+        if (item.halt) haltJob = item.halt;
+        checkpoint(round);
+      }
+    }
+    if (haltJob) {
+      messages.push({ role: 'user', content: STUCK_PROMPT });
+      cap = Math.min(cap, round + 1);
       checkpoint(round);
     }
+
+    const lookCalls = parsed.filter((p) => LOOK_TOOLS.has(p.name));
+    const onlyLooks = parsed.length > 0 && parsed.every((p) => LOOK_TOOLS.has(p.name) || NEUTRAL_TOOLS.has(p.name));
+    if (onlyLooks && lookCalls.length > 0 && reusedLooks === lookCalls.length) {
+      messages.push({ role: 'user', content: REPEAT_READ_PROMPT });
+      if (repeatRefunds < MAX_REPEAT_REFUNDS) {
+        repeatRefunds++;
+        round--;
+      }
+      checkpoint(round);
+      continue;
+    }
+    if (onlyLooks) readRounds += 1;
   }
   return { reply: '…', steps, model }; // not reached: the last round always returns
 }
@@ -903,7 +1020,13 @@ export async function runAgent(options: {
 /** Tools that only look, so the same call with the same arguments gives the same answer until something changes. */
 const READ_ONLY_TOOLS = new Set([
   'list_folder', 'read_file', 'search_code',
-  'refract_list', 'refract_read', 'refract_search', 'refract_workspaces', 'host_list', 'host_read',
+  'refract_list', 'refract_read', 'refract_search', 'refract_workspaces', 'host_list', 'host_read', 'host_search', 'host_definition', 'host_summarize',
+  'web_search', 'read_webpage', 'calculate', 'check_page',
+]);
+const LOOK_TOOLS = new Set([
+  'list_folder', 'read_file', 'search_code',
+  'refract_list', 'refract_read', 'refract_search', 'refract_workspaces',
+  'host_list', 'host_read', 'host_search', 'host_definition', 'host_summarize',
   'web_search', 'read_webpage', 'calculate', 'check_page',
 ]);
 /** Tools that only keep the run's own books: they neither change the project nor are worth caching. */
@@ -1124,6 +1247,61 @@ function parseTextToolCalls(
     found.push({ function: { name: m[1], arguments: args } });
   }
   return found;
+}
+
+/** Remove tool-call markup (Qwen3/Hermes XML or JSON in <tool_call> tags) so it never shows in a reply. */
+export function stripToolMarkup(text: string): string {
+  return text
+    .replace(/<tool_call>[\s\S]*?<\/tool_call>/gi, '')
+    .replace(/<function=[^>]*>[\s\S]*?<\/function>/gi, '')
+    .replace(/<\/?tool_call>/gi, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+/**
+ * Qwen3 / Hermes tool requests written as text. Returns the calls naming real tools, and the text
+ * with every tool-call block taken out.
+ */
+export function parseHermesToolCalls(
+  content: string,
+  isTool: (name: string) => boolean,
+): { calls: NonNullable<NonNullable<OllamaReply['message']>['tool_calls']>; rest: string } {
+  const calls: NonNullable<NonNullable<OllamaReply['message']>['tool_calls']> = [];
+  const value = (raw: string): unknown => {
+    const v = raw.replace(/^\n+|\n+$/g, '').trim();
+    if (/^(?:[[{]|-?\d+(?:\.\d+)?$|true$|false$|null$)/.test(v)) {
+      try {
+        return JSON.parse(v);
+      } catch {}
+    }
+    return v;
+  };
+  // XML: <function=name> <parameter=key> value </parameter> … </function>
+  for (const m of content.matchAll(/<function=\s*([A-Za-z_][\w.-]*)\s*>([\s\S]*?)(?:<\/function>|$)/gi)) {
+    if (!isTool(m[1])) continue;
+    const args: Record<string, unknown> = {};
+    for (const p of m[2].matchAll(/<parameter=\s*([A-Za-z_][\w-]*)\s*>([\s\S]*?)(?:<\/parameter>|(?=<parameter=)|$)/gi)) args[p[1]] = value(p[2]);
+    calls.push({ function: { name: m[1], arguments: args } });
+  }
+  // JSON: <tool_call>{"name": "...", "arguments": {...}}</tool_call>
+  for (const m of content.matchAll(/<tool_call>\s*(\{[\s\S]*?\})\s*(?:<\/tool_call>|$)/gi)) {
+    try {
+      const obj = JSON.parse(m[1]) as { name?: unknown; arguments?: unknown; parameters?: unknown };
+      const name = typeof obj.name === 'string' ? obj.name : '';
+      if (!name || !isTool(name)) continue;
+      let args = obj.arguments ?? obj.parameters ?? {};
+      if (typeof args === 'string') {
+        try {
+          args = JSON.parse(args);
+        } catch {
+          args = {};
+        }
+      }
+      calls.push({ function: { name, arguments: (args && typeof args === 'object' ? args : {}) as Record<string, unknown> } });
+    } catch {}
+  }
+  return { calls, rest: stripToolMarkup(content) };
 }
 
 /**

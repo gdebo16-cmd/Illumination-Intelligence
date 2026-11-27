@@ -116,9 +116,14 @@ function runOnce(job: BlenderJob): Promise<BlenderResult> {
   });
 }
 
-/** Run one Blender job after any that are already running. */
-export function runBlender(job: BlenderJob): Promise<BlenderResult> {
-  const mine = line.then(() => runOnce(job));
+/** Run a Blender function after any job already in the queue (Eclipse edits and Flicker scripts share this). */
+export function enqueueBlender<T>(work: () => Promise<T>): Promise<T> {
+  const mine = line.then(work);
   line = mine.catch(() => undefined);
   return mine;
+}
+
+/** Run one Blender job after any that are already running. */
+export function runBlender(job: BlenderJob): Promise<BlenderResult> {
+  return enqueueBlender(() => runOnce(job));
 }

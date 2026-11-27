@@ -23,6 +23,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import db from '@/lib/db';
+import { notifyApproval } from './push';
 import type { ApprovalKind, ApprovalStatus, ApprovalView, ToolContext, ToolDef, ToolResult } from './types';
 
 const APP_DIR = process.cwd();
@@ -187,6 +188,13 @@ function setStatus(id: string, status: ApprovalStatus, note: string | null): voi
   db.prepare('UPDATE UmbraApproval SET status = ?, note = ?, decidedAt = ? WHERE id = ?').run(status, note, new Date().toISOString(), id);
 }
 
+/** Whether this run still has an unanswered approval (so a "continue" push shouldn't also fire). */
+export function pendingApprovalForRun(runId: string): boolean {
+  if (!runId) return false;
+  ready();
+  return Boolean(db.prepare("SELECT 1 AS n FROM UmbraApproval WHERE run_id = ? AND status = 'pending' LIMIT 1").get(runId));
+}
+
 /** The current state of requests shown in a chat, so a reloaded chat shows the answer instead of the buttons. */
 export function approvalStatuses(ids: string[]): Map<string, ApprovalView> {
   const map = new Map<string, ApprovalView>();
@@ -277,6 +285,7 @@ export function requestApproval(ctx: ToolContext, kind: Exclude<ApprovalKind, 'r
   db.prepare("INSERT INTO UmbraApproval (id, user_id, bot_id, run_id, kind, status, info, createdAt) VALUES (?, ?, ?, ?, ?, 'pending', ?, ?)").run(
     id, ctx.userId, ctx.botId, ctx.runId ?? null, kind, JSON.stringify(info), now,
   );
+  notifyApproval(ctx.userId, ctx.botId, id, title, detail);
   return toView(getRow(id)!);
 }
 
@@ -346,6 +355,7 @@ const restartProd: ToolDef = {
     db.prepare("INSERT INTO UmbraApproval (id, user_id, bot_id, run_id, kind, status, createdAt) VALUES (?, ?, ?, ?, 'restart_prod', 'pending', ?)").run(
       id, ctx.userId, ctx.botId, ctx.runId ?? null, new Date().toISOString(),
     );
+    notifyApproval(ctx.userId, ctx.botId, id, 'Restart the live app?', ['Update and restart the live app (prod) on the Raider']);
 
     let view = toView(getRow(id)!);
     ctx.progress?.({ summary: 'Waiting for your OK', approval: view });

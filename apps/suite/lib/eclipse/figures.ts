@@ -216,6 +216,32 @@ export function startEditedFigure(userId: string, sourceId: string, rawEdits: un
   return getFigure(userId, id)!;
 }
 
+/**
+ * Save an already-made .glb as a new edited copy of a finished figure (the original stays).
+ * Used by Flicker blender_run when save_as_figure is set.
+ */
+export function saveEditedFigureFromGlb(userId: string, sourceId: string, glbPath: string, name?: string): EclipseFigure {
+  ready();
+  const source = getFigure(userId, sourceId);
+  if (!source || source.status !== 'done') throw new Error('That figure isn’t finished yet.');
+  if (!fs.existsSync(glbPath)) throw new Error('The new .glb was not found.');
+  const id = crypto.randomUUID();
+  const createdAt = new Date().toISOString();
+  if (fs.existsSync(sourcePath(source.id))) fs.copyFileSync(sourcePath(source.id), sourcePath(id));
+  fs.copyFileSync(glbPath, modelPath(id));
+  const bytes = fs.statSync(modelPath(id)).size;
+  const label = (name?.trim() || (source.name.endsWith(' (edited)') ? source.name : `${source.name.slice(0, 71)} (edited)`)).slice(0, 80);
+  db.prepare(
+    `INSERT INTO EclipseFigure (id, user_id, name, source_image_id, quality, remove_background, seed, status, createdAt,
+       mode, source_figure_id, size_bytes, machine)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 'done', ?, 'edit', ?, ?, ?)`,
+  ).run(
+    id, userId, label, source.sourceImageId, source.quality, source.removeBackground ? 1 : 0, source.seed, createdAt,
+    source.id, bytes, 'Blender',
+  );
+  return getFigure(userId, id)!;
+}
+
 /** A profile's figures, newest first. */
 export function listFigures(userId: string, limit = 60): EclipseFigure[] {
   ready();

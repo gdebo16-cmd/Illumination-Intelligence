@@ -5,7 +5,10 @@
 // A model can only be picked once its files are in ComfyUI's models folder; until then the
 // dropdown shows it greyed out as "not downloaded yet".
 //
-// The first entry is the default. It's also the one Umbra's bots paint with.
+// The first entry is the default (Qwen). It's also the one Umbra's bots paint with.
+//
+// FLUX 3 "Masterpiece" was taken out of this list in November 2026 (Qwen paints better text and
+// layouts). Its files and recipes (lib/prism/flux3-klein-*.json) are still on disk.
 //
 // "Cloud Painting" is different: it's painted online by a far bigger model (lib/prism/cloud.ts),
 // costs money for every picture, and sends your prompt out of the house. It's last in the list
@@ -32,14 +35,21 @@ interface PrismModel {
 }
 
 export const PRISM_MODELS = [
+  {
+    id: 'qwen-image',
+    name: 'Qwen',
+    note: 'Qwen-Image 2.1: the all-rounder. Good at readable text and following your layout, and it edits pictures too. About 25 seconds a picture.',
+    expands: true,
+    // Peak card memory seen in the bake-off (15.6 GB of 16): the painter, an 8B text reader and the expander.
+    vramGB: 16,
+  },
   { id: 'flux2-klein', name: 'Quicksketch', note: 'The quick one: it paints a picture in 4 steps.', expands: false, vramGB: 8 },
   {
-    id: 'flux3-klein',
-    name: 'Masterpiece',
-    note: 'The newer one: it paints in 16 steps, so each picture takes longer.',
+    id: 'minimax-h3',
+    name: 'Precision',
+    note: 'MiniMax H3 at 2048 px: the most exact one, and the slowest (about a minute). It runs in its own ComfyUI (port 8189), which Prism starts when needed.',
     expands: true,
-    // A guess until it has run here: the painter plus two language models (one is the expander).
-    vramGB: 12,
+    vramGB: 16,
   },
   {
     id: 'cloud-painting',

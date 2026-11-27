@@ -1,7 +1,7 @@
 // Tries Prism's ComfyUI connection without the app: asks for one picture and saves it.
 //
 //   node scripts/try-prism.mjs "a lighthouse on a sea cliff at night" watercolor     (run from apps/suite)
-//   node scripts/try-prism.mjs "a lighthouse on a sea cliff at night" none flux3-klein
+//   node scripts/try-prism.mjs "a lighthouse on a sea cliff at night" none qwen-image
 //
 // The second word is an optional art style id from config/prism-styles.ts ("none" for no style).
 // The third is an optional model id from config/prism-models.ts.

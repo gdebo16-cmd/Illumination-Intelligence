@@ -1038,3 +1038,84 @@ button.umbra-card { font: inherit; cursor: pointer; }
   outline-offset: 2px;
 }
 /* #endregion */
+
+/* Notifications switch in the side panel (_components/PushToggle.tsx) */
+.umbra-push {
+  margin-top: 0.5rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid rgb(255 255 255 / 0.08); }
+.umbra-push-state {
+  font-size: 0.8rem;
+  color: #9aa0b4; }
+.umbra-push-state.is-on {
+  color: #7ee0a0; }
+.umbra-push-note {
+  margin: 0.25rem 0.75rem 0;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  color: #9aa0b4; }
+/* Coder settings above a Coder Flicker's chat (_components/CoderPanel.tsx) */
+.umbra-coder-panel {
+  margin: 0.25rem 1rem 0.5rem;
+  padding: 0.4rem 0.75rem;
+  border: 1px solid rgb(255 255 255 / 0.08);
+  border-radius: 10px;
+  background: rgb(255 255 255 / 0.03);
+  font-size: 0.85rem;
+  color: #c9cddb; }
+.umbra-coder-summary {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  cursor: pointer;
+  color: #e5e7f0; }
+.umbra-coder-badge {
+  margin-left: auto;
+  font-size: 0.75rem;
+  color: #9aa0b4; }
+.umbra-coder-badge.is-running {
+  color: #7ee0a0; }
+.umbra-coder-badge.is-blocked {
+  color: #f0c46c; }
+.umbra-coder-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.5rem; }
+.umbra-coder-queue {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin-top: 0.75rem; }
+.umbra-coder-label {
+  font-size: 0.8rem;
+  color: #9aa0b4; }
+.umbra-coder-input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.45rem 0.6rem;
+  font: inherit;
+  color: #e5e7f0;
+  background: rgb(0 0 0 / 0.3);
+  border: 1px solid rgb(255 255 255 / 0.12);
+  border-radius: 8px; }
+.umbra-coder-arrow {
+  flex: none;
+  width: 2.2rem;
+  height: 2.2rem;
+  font: inherit;
+  font-size: 1.1rem;
+  color: #e5e7f0;
+  background: rgb(255 255 255 / 0.08);
+  border: 1px solid rgb(255 255 255 / 0.15);
+  border-radius: 8px;
+  cursor: pointer; }
+.umbra-coder-arrow:disabled {
+  opacity: 0.4;
+  cursor: default; }
+.umbra-coder-note {
+  margin: 0;
+  font-size: 0.8rem;
+  color: #9aa0b4; }
+.umbra-coder-note.is-error {
+  color: #f08c8c; }

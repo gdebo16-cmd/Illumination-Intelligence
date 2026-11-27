@@ -71,6 +71,8 @@ export interface ToolContext {
   runId?: string;
   /** 0 for a run started from the chat, 1 for a job handed over by another Flicker. */
   depth?: number;
+  /** Optional project folder host_ tools must stay inside (lib/umbra/workspace-root.ts). */
+  workspaceRoot?: string;
 }
 
 /** What a tool hands back: text for the model, plus anything the chat should show. */
@@ -91,6 +93,8 @@ export interface ToolResult {
   bot?: AgentStep['bot'];
   children?: AgentStep[];
   detail?: string;
+  /** When set, the agent should stop the job after this tool: the same problem came back too many times. */
+  halt?: string;
 }
 
 export interface ToolDef {

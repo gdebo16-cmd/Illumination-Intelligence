@@ -12,6 +12,7 @@ import { useBarHeight } from '@/hooks/use-bar-height';
 import { canSeeImages } from '@/config/models';
 import { MessagePhotos, PhotoButton, PhotoTray, releasePhotos, usePhotos } from '@/components/PhotoAttach';
 import Flame from './Flame';
+import CoderPanel from './CoderPanel';
 import { useUmbraMode, useUmbraSidebar } from './UmbraShell';
 import { Steps } from './Steps';
 import type { AgentStep, Bot, BotMessage } from './types';
@@ -369,6 +370,7 @@ export default function BotChat({ botId }: { botId: string }) {
             : bot.purpose && <span className="umbra-chat-purpose">{bot.purpose}</span>}
         </div>
       </div>
+      {!tutor && bot.mode === 'coder' && <CoderPanel botId={bot.id} />}
       {usesWorkshop && (
         <div className="umbra-repo-bar">
           <label>

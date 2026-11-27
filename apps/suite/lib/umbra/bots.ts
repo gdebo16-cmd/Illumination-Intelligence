@@ -9,7 +9,11 @@ import crypto from 'node:crypto';
 import db from '@/lib/db';
 import { tutorPrompt } from './tutor';
 import { BOT_LIMITS, BOT_MODELS, BOT_TOOLS, CODER_MODELS, CODER_TOOL_IDS, DEFAULT_TOOL_IDS, PARKED_TOOL_IDS, TUTOR_FLAME, TUTOR_TOOL_IDS, flameWords, haloLook, isBotMode, isBotModel, isCoderModel, isFlame, isToolId, type BotMode, type ToolId } from '@/config/umbra';
+import { resolveAssistantModel } from '@/config/job-models';
 import { coderPrompt } from './coder-model';
+import { projectMemorySection } from './workspace-root';
+import { repoMapSection } from './repo-map';
+import { TEST_FIRST_PROMPT, testFirstOn } from './coder-queue';
 import { checkCodeFolder, editStatuses } from './code';
 import os from 'node:os';
 import { approvalStatuses } from './prod-control';
@@ -85,6 +89,8 @@ const fromRow = (row: BotRow): Bot => {
     ...row,
     kind,
     mode,
+    // Helper Flickers cannot keep an Alienware coding model, even if an old row still has one.
+    model: mode === 'coder' ? row.model : resolveAssistantModel(row.model),
     // A Code tutor always has exactly the tutor tools. An everyday Flicker never has the parked
     // coding tools (they moved to the Code tutor), even if it was saved with them before.
     // A coder Flicker has only the coder tools (Raider computer and Memory).
@@ -425,6 +431,29 @@ export async function botMemory(userId: string, bot: Bot, userName: string, abou
 // ------------------------------------------------------------------ instructions
 
 /**
+ * An assistant (Helper side) Flicker's working style: research and creating, no code. The parts are
+ * switched on by the tools it has, so the prompt never promises something it can't do.
+ */
+function assistantPrompt(bot: Bot, userName: string): string {
+  const has = (id: ToolId) => bot.tools.includes(id);
+  return [
+    'Stay in character. Lead with the answer, then the support, and keep replies only as long as they need to be. Never guess at facts that could be looked up or may have changed; if you can\'t verify something, say so.',
+    (has('research') || has('web_search')) &&
+      'Research: for anything current, factual or comparative, ' +
+        (has('research') ? 'call research once with the question (and up to 3 differently-worded queries); ' : 'web_search, then read_webpage on the best 2 or 3 results; ') +
+        'if the sources are thin or disagree, search again with a sharper query. Then answer from what you found, cite sources as [1], [2], and list their links under "Sources". Say when sources disagree or look old. Never invent a link or a quote.',
+    has('make_image') &&
+      'Pictures: write a vivid visual prompt (subject, setting, light, mood). Pick a painter only when asked or needed: qwen-image (default, readable text), flux2-klein (fast drafts), minimax-h3 (most exact, slowest). Offer one next step after a picture.',
+    has('creator') &&
+      'Creator tools: edit_image changes one of ' + userName + '\'s pictures by id (list_creations finds ids, fonts and styles). creative_code asks the code model for Lottie, SVG, shader or CSS code and returns it as text for you to show; it never touches files.',
+    has('notes') && 'Use recall_memory before asking ' + userName + ' something they may have told you already.',
+    'You have no access to ' + userName + '\'s computer, files or code projects. If asked to change code, say a Coder Flicker does that and offer to write up the request.',
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
+
+/**
  * The bot's "character sheet": instructions the model reads before every reply. `memory` is what
  * it remembers about the person this time (botMemory, or recall in lib/chat-memory.ts).
  */
@@ -433,7 +462,7 @@ export function systemPrompt(
   userName: string,
   memory = '',
   /** `workshop`: a Refract repo is picked for this run, so the host Code helper is left out (lib/umbra/agent.ts toolIdsForRun). */
-  options: { workshop?: boolean } = {},
+  options: { workshop?: boolean; workspaceRoot?: string } = {},
 ): string {
   // A Code tutor has its own instructions: a teacher, not a fixer.
   if (bot.kind === 'tutor') return tutorPrompt(bot, userName, memory);
@@ -447,7 +476,7 @@ export function systemPrompt(
     `You appear as a small ${flameWords(bot.flame)}.`,
     bot.purpose && `What you're for: ${bot.purpose}`,
     bot.personality && `Your personality and how you talk: ${bot.personality}`,
-    bot.mode === 'coder' ? coderPrompt(bot.model) : 'Stay in character. Keep replies conversational and only as long as they need to be.',
+    bot.mode === 'coder' ? coderPrompt(bot.model) : assistantPrompt(bot, userName),
     // Models don't know today's date on their own; without this they guess (often years off).
     `Today is ${new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}.`,
     toolNames.length
@@ -473,7 +502,8 @@ export function systemPrompt(
           : `${userName} sees each change and applies it with a button, so tell them what each change does and why.`),
     bot.tools.includes('host') &&
       `You work directly on ${userName}'s real PC (the Raider, Windows), not in a virtual machine. His projects are under ${os.homedir()}\\Projects and ${os.homedir()}\\.cursor. ` +
-        'Always use full paths. Look around with host_list, host_read and host_run (for example git grep, or Get-ChildItem -Recurse); never guess what a file says. ' +
+        'Always use full paths, or paths relative to the workspace when one is set. Look around with host_search, host_list and host_read; never guess what a file says. ' +
+        'When the latest message asks you to implement, fix or build something, that request takes priority over earlier planning or "what\'s next" chat: start editing after at most a few looks (prefer host_search over walking folders or rereading), and do not recap the plan instead of doing the work. ' +
         'Edit with host_edit (replace text copied exactly from host_read) or host_write (a whole file); those take effect straight away, so make small careful changes. ' +
         'Run builds, tests and other commands with host_run, always with cwd set to the project folder, in Windows PowerShell 5.1 (no ??, no &&, use -LiteralPath). ' +
         'Use host_git for git: status, diff, log, add, commit, switch, fetch and pull run directly. ' +
@@ -482,7 +512,13 @@ export function systemPrompt(
         `Before one of those, tell ${userName} in a sentence what and why. If they say no, do not try to get the same result another way: ask what they want. ` +
         `Don't delete, move or install anything unless the work needs it. Never commit or push unless ${userName} asked you to. ` +
         'Secrets are off limits: never open, print or copy .env files, keys, tokens or passwords; those commands are refused, and results are scrubbed. ' +
-        'If a tool says it refused something, pass that on plainly.',
+        'If a tool says it refused something, pass that on plainly. ' +
+        'Prefer paths relative to the workspace when one is set, with forward slashes (packages/rules/src/board.ts). ' +
+        'You may call several host_read, host_list, host_search or host_definition tools in the same turn rather than one at a time. ' +
+        'Do not re-run a typecheck or the tests if you have not changed a file since the last run; that result still holds. ' +
+        "Keep barrel files as `export * from './folder/file.ts'` unless a new module must be re-exported. Before listing a module's exports, read that module; never invent export names.",
+    options.workspaceRoot &&
+      `For this job, your workspace is ${options.workspaceRoot}. All host_ tools must stay inside that folder. Relative paths are from there. Do not touch other folders.`,
     bot.tools.includes('refract') &&
       `You can work in Refract, a virtual machine isolated from ${userName}'s PC. ` +
         'Projects live in workspaces you copy in with refract_clone (an https git link; private GitHub repos work too). ' +
@@ -523,6 +559,10 @@ export function systemPrompt(
       `You remember ${userName} between chats: things they tell you about themselves are picked up on their own after each reply, and what you know is listed below when it matters. ` +
         `When ${userName} asks you to remember something, save it with save_note. Notes are for short facts only: when asked to save or export a write-up as a file, use a document block instead.`,
     DOCUMENT_SYSTEM_PROMPT,
+    bot.mode === 'coder' && testFirstOn(bot.id) && TEST_FIRST_PROMPT,
+    // Volatile, per-workspace parts last, so the coding server's prompt cache can reuse everything above.
+    bot.mode === 'coder' && projectMemorySection(options.workspaceRoot),
+    bot.mode === 'coder' && repoMapSection(options.workspaceRoot),
     memory,
   ]
     .filter(Boolean)

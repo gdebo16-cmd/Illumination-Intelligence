@@ -72,12 +72,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (!bot) return NextResponse.json({ error: 'Flicker not found.' }, { status: 404 });
 
   // 2. What did they say? JSON, or a form when photos are attached.
-  let body: { message?: unknown; repo?: unknown; queue?: unknown } = {};
+  let body: { message?: unknown; repo?: unknown; queue?: unknown; workspace?: unknown } = {};
   let uploads: File[] = [];
   try {
     if ((req.headers.get('content-type') ?? '').includes('multipart/form-data')) {
       const form = await req.formData();
-      body = { message: form.get('message'), repo: form.get('repo'), queue: form.get('queue') };
+      body = { message: form.get('message'), repo: form.get('repo'), queue: form.get('queue'), workspace: form.get('workspace') };
       uploads = uploadedPhotos(form);
     } else {
       body = await req.json();
@@ -103,12 +103,13 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   }
 
   const repo = bot.tools.includes('refract') ? readSelectedRepo(body.repo) : null;
+  const workspace = typeof body.workspace === 'string' ? body.workspace.trim() : '';
   const wantsQueue = body.queue === true || body.queue === 'true' || body.queue === '1';
 
   // One reply at a time: if this Flicker is still working (on your last message, or on a job another
   // Flicker handed it), the message waits its turn and starts when that's done.
   if (wantsQueue || chatBusy(bot.id)) {
-    const queued = enqueueChat({ userId, bot, message, repo: repo ?? undefined, images: savePhotos(userId, chatKey.umbra(bot.id), photos) });
+    const queued = enqueueChat({ userId, bot, message, repo: repo ?? undefined, workspace: workspace || undefined, images: savePhotos(userId, chatKey.umbra(bot.id), photos) });
     drainQueue(bot.id); // starts it now if the Flicker is free after all
     return NextResponse.json({ queued }, { status: 202 });
   }
@@ -127,6 +128,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     message,
     images: savePhotos(userId, chatKey.umbra(bot.id), photos),
     repo: repo ?? undefined,
+    workspace: workspace || undefined,
     onStep: (step) => push({ type: 'step', step }),
   });
   if ('queued' in turn) return NextResponse.json({ queued: turn.queued, sent: turn.sent }, { status: 202 });

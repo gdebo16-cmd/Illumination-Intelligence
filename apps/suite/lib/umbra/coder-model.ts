@@ -74,7 +74,7 @@ function toOpenAi(messages: InMessage[]) {
 }
 
 /** Ask a coding model for its next move. Same answer shape as the agent reads from Ollama. */
-export async function coderChat(model: string, messages: InMessage[], tools: unknown[], maxTokens?: number): Promise<CoderReply> {
+export async function coderChat(model: string, messages: InMessage[], tools: unknown[], maxTokens?: number, sampler?: Partial<typeof SAMPLER>): Promise<CoderReply> {
   const { base, key } = endpoint(model);
   let res: Response;
   try {
@@ -86,7 +86,10 @@ export async function coderChat(model: string, messages: InMessage[], tools: unk
         messages: toOpenAi(messages),
         ...(tools.length ? { tools } : {}),
         stream: false,
+        // llama-server: reuse the KV cache for the shared start of the prompt (system prompt, older turns).
+        cache_prompt: true,
         ...SAMPLER,
+        ...(sampler ?? {}),
         ...(maxTokens ? { max_tokens: maxTokens } : {}),
       }),
       signal: AbortSignal.timeout(TIMEOUT_MS),

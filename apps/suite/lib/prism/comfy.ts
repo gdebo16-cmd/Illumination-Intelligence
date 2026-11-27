@@ -13,12 +13,15 @@
 // which machine painted it: it's saved on this one, the same as always.
 
 import fs from 'node:fs';
+import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { applyStyle, styleLora } from '../../config/prism-styles.ts';
 import { PRISM_MODELS, findPrismModel, isCloudPainting, type LocalPrismModelId, type PrismModelId } from '../../config/prism-models.ts';
 import { GPU_WORKERS, LOCAL_WORKER, type GpuWorker } from '../../config/gpu-workers.ts';
 import { LOADERS, checkWorkers } from '../gpu/health.ts';
 import type { GpuNeeds } from '../gpu/router.ts';
+import { customStyles } from '../lora/registry.ts';
+import { runningLoraJob } from '../lora/running.ts';
 
 // Which numbered box in a recipe holds each setting we change. Every recipe uses the same
 // number for the same job, so this one list works for all the models.
@@ -64,12 +67,25 @@ interface ModelRecipes {
   edit: string;
   /** Where your prompt goes: the box, and the setting's name inside it. */
   prompt: [box: string, setting: string];
-  /** What the seed is called inside box 7. */
+  /** The box that holds the seed (BOX.seed unless the recipe says otherwise) and what the seed is called inside it. */
+  seedBox?: string;
   seedSetting: string;
   /** Which boxes need the width and height when making a picture from words. */
   sizeBoxes: string[];
   /** True when the recipes have prompt-expander boxes (BOX.expander and BOX.told). */
   expander: boolean;
+  /**
+   * Qwen and Precision write the expanded prompt with a language model in boxes of their own
+   * (the bake-off recipes). When the expander is switched off, `drop` those boxes and wire
+   * `promptBox`'s setting straight to box 21 (your prompt as typed).
+   */
+  enhancer?: { promptBox: string; setting: string; drop: string[] };
+  /** Boxes that take the picture's width and height when editing (the recipe doesn't measure it itself). */
+  editSizeBoxes?: string[];
+  /** Paint at this size on the long side, keeping the shape asked for (Precision works at 2048). */
+  longSide?: number;
+  /** Runs in the separate newer ComfyUI (SEPARATE_COMFY), not the main one. */
+  separate?: boolean;
 }
 
 // The recipe files, two for each model in config/prism-models.ts.
@@ -84,16 +100,31 @@ const RECIPES: Record<LocalPrismModelId, ModelRecipes> = {
     sizeBoxes: [BOX.canvas, BOX.schedule],
     expander: false,
   },
-  // From ComfyUI's own "FLUX.3 Klein (distilled)" templates: 16 steps, CFG 1, euler / simple.
-  // FLUX.3 was trained on long, detailed descriptions, so its recipes first hand your prompt to
-  // a "prompt expander" (a second language model) that writes one; box 24 switches that off.
-  'flux3-klein': {
-    create: 'flux3-klein-workflow.json',
-    edit: 'flux3-klein-edit-workflow.json',
+  // Qwen-Image 2.1, the bake-off recipes: 25 steps, CFG 1, euler / simple. Boxes 20-25 are its
+  // prompt enhancer (pe_t2i for pictures, pe_i2i for edits).
+  'qwen-image': {
+    create: 'qwen-workflow.json',
+    edit: 'qwen-edit-workflow.json',
     prompt: [BOX.typed, 'value'],
+    seedBox: '8',
     seedSetting: 'seed',
     sizeBoxes: [BOX.canvas],
-    expander: true,
+    expander: false,
+    enhancer: { promptBox: '10', setting: 'prompt', drop: ['20', '22', '23', '25'] },
+  },
+  // MiniMax H3 Image, the bake-off recipes: 6 steps, CFG 1, 2048 px. It only runs on ComfyUI 0.46.
+  'minimax-h3': {
+    create: 'minimax-workflow.json',
+    edit: 'minimax-edit-workflow.json',
+    prompt: [BOX.typed, 'value'],
+    seedBox: '8',
+    seedSetting: 'seed',
+    sizeBoxes: ['10'],
+    editSizeBoxes: ['10', '15'],
+    longSide: 2048,
+    expander: false,
+    enhancer: { promptBox: '10', setting: 'prompt', drop: ['20', '22', '23', '24', '25', '26'] },
+    separate: true,
   },
 };
 
@@ -154,6 +185,12 @@ export type Workflow = Record<string, { class_type: string; inputs: Record<strin
 // The model needs sizes in steps of 16 pixels, between 256 and 2048.
 const fitSize = (n: number) => Math.min(2048, Math.max(256, Math.round(n / 16) * 16));
 
+/** The same shape as width x height, scaled so the long side is `longSide` (steps of 16 pixels). */
+function fitLongSide(width: number, height: number, longSide: number): [number, number] {
+  const k = longSide / Math.max(width, height);
+  return [fitSize(width * k), fitSize(height * k)];
+}
+
 /**
  * Load the chosen model's recipe and write our prompt, seed and size into the right boxes.
  * `uploadedName` is the picture's name in ComfyUI (from upload()), when editing.
@@ -168,25 +205,38 @@ function buildWorkflow(
   const workflow = readRecipe(editing ? recipe.edit : recipe.create);
   const seed = request.seed ?? Math.floor(Math.random() * 2 ** 32);
   const [promptBox, promptSetting] = recipe.prompt;
-  workflow[promptBox].inputs[promptSetting] = applyStyle(request.prompt, request.style);
-  workflow[BOX.seed].inputs[recipe.seedSetting] = seed;
+  workflow[promptBox].inputs[promptSetting] = applyStyle(request.prompt, request.style, customStyles());
+  workflow[recipe.seedBox ?? BOX.seed].inputs[recipe.seedSetting] = seed;
   // An art style can bring a LoRA, when it has one made for this model (config/prism-styles.ts).
-  const lora = styleLora(request.style, model);
+  const lora = styleLora(request.style, model, customStyles());
   if (lora) addLora(workflow, lora);
   // The prompt expander is on unless you ask for your prompt exactly as typed.
-  const expanding = recipe.expander && request.expand !== false;
+  const expanding = Boolean(recipe.expander || recipe.enhancer) && request.expand !== false;
   if (recipe.expander) workflow[BOX.expander].inputs.switch = expanding;
+  if (recipe.enhancer && !expanding) {
+    for (const box of recipe.enhancer.drop) delete workflow[box];
+    workflow[recipe.enhancer.promptBox].inputs[recipe.enhancer.setting] = [BOX.typed, 0];
+  }
 
   if (editing) {
     // The edit recipe measures the picture itself, so the size boxes are already wired up.
     workflow[BOX.picture].inputs.image = uploadedName;
     workflow[BOX.save].inputs.filename_prefix = 'Prism/prism-edit';
-    return { workflow, seed, width: request.source!.width, height: request.source!.height, model, expanding };
+    let { width: editW, height: editH } = request.source!;
+    if (recipe.longSide) {
+      [editW, editH] = fitLongSide(editW, editH, recipe.longSide);
+      for (const box of recipe.editSizeBoxes ?? []) {
+        workflow[box].inputs.width = editW;
+        workflow[box].inputs.height = editH;
+      }
+    }
+    return { workflow, seed, width: editW, height: editH, model, expanding };
   }
 
-  const width = fitSize(request.width ?? 1024);
-  const height = fitSize(request.height ?? 1024);
-  workflow[BOX.negative].inputs.text = '';
+  let width = fitSize(request.width ?? 1024);
+  let height = fitSize(request.height ?? 1024);
+  if (recipe.longSide) [width, height] = fitLongSide(width, height, recipe.longSide);
+  if (workflow[BOX.negative]) workflow[BOX.negative].inputs.text = '';
   // The size goes in the blank canvas box (and, for FLUX.2, the step schedule box too).
   for (const box of recipe.sizeBoxes) {
     workflow[box].inputs.width = width;
@@ -211,7 +261,7 @@ export function modelFiles(workflow: Workflow): string[] {
 export function imageNeeds(request: ImageRequest): GpuNeeds {
   const model = findPrismModel(request.model);
   const recipe = RECIPES[localModel(model.id)];
-  const lora = styleLora(request.style, model.id);
+  const lora = styleLora(request.style, model.id, customStyles());
   return {
     label: `${model.name} ${request.source ? 'edit' : 'picture'}`,
     vramGB: model.vramGB,
@@ -386,7 +436,64 @@ export const ranOutOfMemory = (err: unknown) => /read_file_slice|error=1450/i.te
  * (as scripts/try-prism.mjs does) to use this machine.
  */
 export async function generateImage(request: ImageRequest, worker: GpuWorker = LOCAL_WORKER): Promise<ImageResult> {
-  const { url } = worker;
+  // Precision (MiniMax H3) only runs on the newer ComfyUI in its own folder. The two together don't
+  // fit in RAM, so the main one lets go of its models first, and this one lets go when it's done.
+  const job = runningLoraJob();
+  if (job) {
+    throw new Error(`The LoRA Maker is ${job.kind === 'train' ? 'training' : 'captioning'} “${job.project}”, which uses the whole graphics card. Prism is paused until it finishes (or you stop it on the LoRA Maker page).`);
+  }
+  const separate = RECIPES[localModel(request.model)].separate === true;
+  if (separate && !worker.local) throw new Error('Precision only paints on the Raider.');
+  const url = separate ? SEPARATE_COMFY.url : worker.url;
+  if (separate) {
+    await freeMemory(worker.url).catch(() => undefined);
+    await startSeparateComfy();
+  }
+  try {
+    return await paintPicture(request, worker, url);
+  } finally {
+    if (separate) await freeMemory(url).catch(() => undefined);
+  }
+}
+
+// The newer ComfyUI (0.46) that Precision needs, in its own folder, sharing the main models folder.
+const SEPARATE_COMFY = {
+  url: process.env.SEPARATE_COMFY_URL ?? 'http://127.0.0.1:8189',
+  dir: process.env.SEPARATE_COMFY_DIR ?? 'C:\\Users\\gdebo\\AI\\ComfyUI_test',
+};
+
+const comfyAnswers = (url: string) =>
+  fetch(`${url}/system_stats`, { signal: AbortSignal.timeout(2_000) }).then(
+    (res) => res.ok,
+    () => false,
+  );
+
+/** Make sure the newer ComfyUI is running: start it detached (it keeps running on its own) if it isn't. */
+async function startSeparateComfy(): Promise<void> {
+  if (await comfyAnswers(SEPARATE_COMFY.url)) return;
+  const python = path.join(SEPARATE_COMFY.dir, 'python_embeded', 'python.exe');
+  if (!fs.existsSync(python)) {
+    throw new Error(`Precision needs the second ComfyUI (version 0.46), and it isn’t in ${SEPARATE_COMFY.dir}. Without it only Qwen and Quicksketch can paint.`);
+  }
+  const port = new URL(SEPARATE_COMFY.url).port || '8189';
+  const log = fs.openSync(path.join(SEPARATE_COMFY.dir, 'prism-start.log'), 'a');
+  console.warn(`Starting the second ComfyUI on port ${port} for Precision.`);
+  const child = spawn(python, ['-s', 'ComfyUI\\main.py', '--windows-standalone-build', '--disable-auto-launch', '--port', port], {
+    cwd: SEPARATE_COMFY.dir,
+    detached: true,
+    stdio: ['ignore', log, log],
+    windowsHide: true,
+  });
+  child.on('error', (err) => console.warn(`The second ComfyUI wouldn’t start: ${err.message}`));
+  child.unref();
+  for (let i = 0; i < 90; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 2_000));
+    if (await comfyAnswers(SEPARATE_COMFY.url)) return;
+  }
+  throw new Error(`Precision’s ComfyUI (port ${port}) didn’t start within 3 minutes. Look at prism-start.log in ${SEPARATE_COMFY.dir}, or start it by hand.`);
+}
+
+async function paintPicture(request: ImageRequest, worker: GpuWorker, url: string): Promise<ImageResult> {
   const started = Date.now();
   const uploadedName = request.source ? await upload(url, request.source.png) : undefined;
   const { workflow, seed, width, height, model, expanding } = buildWorkflow(request, uploadedName);

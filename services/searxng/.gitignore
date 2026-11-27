@@ -1,0 +1,2 @@
+# This PC's trust list (made from Norton's certificate; see docker-compose.yml). Not shared.
+certs/

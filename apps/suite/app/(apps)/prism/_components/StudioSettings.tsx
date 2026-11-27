@@ -1,4 +1,5 @@
-import { PRISM_STYLES } from '@/config/prism-styles';
+import Link from 'next/link';
+import type { PrismStyle } from '@/config/prism-styles';
 import {
   PRISM_VIDEO_MODELS, VIDEO_SHAPES, findVideoModel, isCloudVideo,
   type VideoModelId, type VideoShapeId,
@@ -15,6 +16,7 @@ export default function StudioSettings({
   setModel,
   expand,
   setExpand,
+  styles,
   style,
   setStyle,
   shape,
@@ -33,6 +35,8 @@ export default function StudioSettings({
   setModel: (id: string) => void;
   expand: boolean;
   setExpand: (on: boolean) => void;
+  /** The built-in art styles plus the LoRAs you trained (GET /api/prism/styles). */
+  styles: readonly PrismStyle[];
   style: string;
   setStyle: (id: string) => void;
   shape: ShapeId;
@@ -44,7 +48,7 @@ export default function StudioSettings({
   videoReady: (id: VideoModelId) => boolean;
 }) {
   const pickedModel = models.find((m) => m.id === model);
-  const pickedStyle = PRISM_STYLES.find((s) => s.id === style);
+  const pickedStyle = styles.find((s) => s.id === style);
   return (
     <>
       {animating ? (
@@ -121,7 +125,7 @@ export default function StudioSettings({
 
           <label className="sidebar-separator" htmlFor="prism-style">Art style</label>
           <select id="prism-style" className="prism-select" value={style} onChange={(e) => setStyle(e.target.value)}>
-            {PRISM_STYLES.map((s) => (
+            {styles.map((s) => (
               <option key={s.id} value={s.id}>{s.name}</option>
             ))}
           </select>
@@ -157,6 +161,8 @@ export default function StudioSettings({
           )}
         </>
       )}
+
+      <Link className="prism-lora-link" href="/prism/lora">LoRA Maker →</Link>
     </>
   );
 }

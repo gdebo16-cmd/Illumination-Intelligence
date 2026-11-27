@@ -17,5 +17,17 @@ services:
     environment:
       # A random secret, kept in services/searxng/.env (not committed).
       - SEARXNG_SECRET=${SEARXNG_SECRET:?create services/searxng/.env with SEARXNG_SECRET=<random text>}
+      # Norton Antivirus inspects secure (HTTPS) traffic on this PC, so every search site seems to
+      # answer with Norton's certificate. The container doesn't trust that on its own, and every
+      # search fails with "certificate validation has failed". So it uses certs/ca-bundle.pem: its
+      # usual trust list plus Norton's certificate (C:\ProgramData\Norton\Antivirus\wscert.pem).
+      # If searches start failing that way again (Norton renewed its certificate, or a new SearXNG
+      # brought a newer list), make the file again:
+      #   docker cp umbra-searxng:/etc/ssl/certs/ca-certificates.crt certs/ca-bundle.pem
+      #   then add the contents of wscert.pem to the end of it, and run npm run search again.
+      - SSL_CERT_FILE=/etc/searxng-certs/ca-bundle.pem
+      - CURL_CA_BUNDLE=/etc/searxng-certs/ca-bundle.pem
+      - REQUESTS_CA_BUNDLE=/etc/searxng-certs/ca-bundle.pem
     volumes:
       - ./settings.yml:/etc/searxng/settings.yml:ro
+      - ./certs/ca-bundle.pem:/etc/searxng-certs/ca-bundle.pem:ro

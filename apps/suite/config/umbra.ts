@@ -152,10 +152,13 @@ export const RETIRED_BOT_MODELS: Record<string, string> = {
 export const BOT_TOOLS = [
   { id: 'datetime', name: 'Date & time', description: 'Knows today’s date and time, and counts days until a date.' },
   { id: 'calculator', name: 'Calculator', description: 'Does exact math.' },
+  { id: 'research', name: 'Research', description: 'Does multi-step web research in one go: several searches, reads the best pages, and answers with cited sources.' },
   { id: 'web_search', name: 'Web search', description: 'Searches the web (through SearXNG on your PC).' },
   { id: 'read_webpage', name: 'Read web page', description: 'Opens a link and reads the page.' },
-  { id: 'make_image', name: 'Make image', description: 'Paints a picture with Prism.' },
-  { id: 'notes', name: 'Memory', description: 'Remembers things about you between chats on its own, and shares what it learns about you with Lumen and your other Flickers.' },
+  { id: 'make_image', name: 'Make image', description: 'Paints a picture with Prism, choosing the painter (Qwen, Quicksketch or Precision) for the job.' },
+  { id: 'creator', name: 'Creator tools', description: 'Edits your Prism pictures, looks up your pictures, fonts and styles, and has the code model write creative code (Lottie, SVG, shaders) as text. No files or repos.' },
+  { id: 'eclipse', name: 'Eclipse 3D', description: 'Turns a Prism picture into a 3D figure with Eclipse (TRELLIS.2), then uses Blender (no window) to clean up, sculpt, paint, unwrap, bake and export a .glb, with a preview picture.' },
+  { id: 'notes', name: 'Memory', description: 'Looks up what it already knows about you, and Remembers things about you between chats on its own, and shares what it learns about you with Lumen and your other Flickers.' },
   { id: 'code', name: 'Code helper', description: 'Reads and searches one project folder, and suggests changes for you to approve.' },
   { id: 'refract', name: 'Refract workshop', description: 'Copies repos into the virtual machine, edits and runs commands there, and can snapshot or roll back that work. The host PC stays untouched.' },
   // The Coder side's computer access (lib/umbra/host-tools.ts): the REAL Raider, with risky commands waiting for your OK.
@@ -172,13 +175,14 @@ export const isToolId = (id: unknown): id is ToolId => BOT_TOOLS.some((t) => t.i
 
 // Coding moved out of everyday Flickers and into the Code tutor (/umbra/tutor). These tools are
 // switched off and left out of the Flicker form; their code stays so they can come back later.
-export const PARKED_TOOL_IDS: ToolId[] = ['code', 'refract', 'host_ops', 'host'];
+// Everyday (assistant) Flickers also never launch Cursor cloud agents: that is coding work too.
+export const PARKED_TOOL_IDS: ToolId[] = ['code', 'refract', 'host_ops', 'host', 'cursor'];
 // The tools the Code tutor has, and nothing else.
 export const TUTOR_TOOL_IDS: ToolId[] = ['tutor'];
 /** The tools an everyday Flicker can be given: what the Flicker form shows as switches. */
 export const EVERYDAY_TOOLS = BOT_TOOLS.filter((t) => !PARKED_TOOL_IDS.includes(t.id) && !TUTOR_TOOL_IDS.includes(t.id));
 // Shown as switches, but off until you turn them on for a Flicker (they reach outside the PC).
-export const OFF_BY_DEFAULT_TOOL_IDS: ToolId[] = ['cursor'];
+export const OFF_BY_DEFAULT_TOOL_IDS: ToolId[] = [];
 // New Flickers start with the everyday tools on, except the off-by-default ones.
 export const DEFAULT_TOOL_IDS: ToolId[] = EVERYDAY_TOOLS.map((t) => t.id).filter((id) => !OFF_BY_DEFAULT_TOOL_IDS.includes(id));
 // The Code tutor's look: a sprout, for growing what you know.
@@ -201,3 +205,9 @@ export const CODER_MODELS = [
 export const isCoderModel = (id: unknown): boolean => CODER_MODELS.some((m) => m.id === id);
 export const CODER_TOOL_IDS: ToolId[] = ['host', 'notes'];
 export const CODER_TOOLS = BOT_TOOLS.filter((t) => CODER_TOOL_IDS.includes(t.id));
+
+// The Checklist queue's engine: 'aider' = Umbra plans, Aider (80B architect + editor) builds, Umbra gates
+// (lib/umbra/aider-engine.ts); 'umbra' = the older Umbra tool loop, one chat run per item.
+export const CODER_ENGINE: 'aider' | 'umbra' = 'aider';
+export const AIDER_EXE = 'C:\\Users\\gdebo\\.local\\bin\\aider.exe';
+export const AIDER_TIMEBOX_MIN = 45;

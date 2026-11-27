@@ -145,7 +145,10 @@
 .umbra-send:disabled,
 .prism-generate,
 .prism-generate:hover:not(:disabled),
-.prism-generate:disabled {
+.prism-generate:disabled,
+.lora-go,
+.lora-go:hover:not(:disabled),
+.lora-go:disabled {
   width: 40px;
   height: 40px;
   min-height: 40px;
@@ -161,11 +164,14 @@
 }
 .input-form .send-button:disabled,
 .umbra-send:disabled,
-.prism-generate:disabled { opacity: 0.5; }
+.prism-generate:disabled,
+.lora-go:disabled { opacity: 0.5; }
 .input-form .send-button:hover:not(:disabled),
 .umbra-send:hover:not(:disabled),
-.prism-generate:hover:not(:disabled) { opacity: 1; filter: brightness(1.2); }
+.prism-generate:hover:not(:disabled),
+.lora-go:hover:not(:disabled) { opacity: 1; filter: brightness(1.2); }
 .input-form .send-button:active:not(:disabled),
 .umbra-send:active:not(:disabled),
-.prism-generate:active:not(:disabled) { transform: scale(0.92); }
+.prism-generate:active:not(:disabled),
+.lora-go:active:not(:disabled) { transform: scale(0.92); }
 /* #endregion */

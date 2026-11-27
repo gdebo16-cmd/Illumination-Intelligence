@@ -289,6 +289,8 @@ addColumn('UmbraRun', 'team_id', 'TEXT');
 for (const [retired, replacement] of Object.entries(RETIRED_BOT_MODELS)) {
   db.prepare('UPDATE UmbraBot SET model = ? WHERE model = ?').run(replacement, retired);
 }
+// Helper and tutor Flickers must not use the Alienware coding models (Saunter / Coder mode stay there).
+db.prepare("UPDATE UmbraBot SET model = 'gemma4:12b' WHERE mode != 'coder' AND (model = 'primary-80b' OR model = 'assist-30b')").run();
 
 // Code helper: the one project folder a bot may look at, and whether it may change files without asking.
 addColumn('UmbraBot', 'code_folder', "TEXT NOT NULL DEFAULT ''");

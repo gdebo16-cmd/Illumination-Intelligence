@@ -117,7 +117,7 @@ export async function loadedOllamaModels(): Promise<string[]> {
  * Unload Ollama models from the card and wait until they're gone.
  * keep: a model to leave loaded. Embedding models stay unless everything must go (for ComfyUI).
  */
-async function unloadOllama(options: { keep?: string; all?: boolean } = {}): Promise<void> {
+export async function unloadOllama(options: { keep?: string; all?: boolean } = {}): Promise<void> {
   const keep = options.keep ? fullName(options.keep) : undefined;
   const shouldGo = (name: string) => name !== keep && (options.all || !isEmbedModel(name));
 
