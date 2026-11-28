@@ -45,7 +45,8 @@ Every path in this file is written from the top of the repo, so `apps/suite/lib/
 - `apps/suite/lib/umbra/code.ts`: the reading tools (and the parked Code helper's edit tool), kept inside one folder.
 - `apps/suite/lib/umbra/teams.ts`, `tasks.ts` and `scheduler.ts`: teams of Flickers, and scheduled tasks.
 - `apps/suite/lib/umbra/threads.ts`: a Flicker's threads, separate conversations besides its main chat. A message's `thread_id` (empty for the main chat), the chat key `umbra:<bot id>:<thread id>` and a run's thread all come from here. The API has them (`/api/umbra/bots/<id>/threads`, and `?thread=` on the messages and chat addresses); no page shows them yet.
-- `apps/suite/lib/umbra/primary.ts`: each profile's primary Flicker, picked on the Flickers page. It is the one that will follow the person around the suite and take over from Lumen chat (Project Twilight, step A4). So far it only remembers the choice.
+- `apps/suite/lib/umbra/primary.ts`: each profile's primary Flicker, picked on the Flickers page. It is the one that will follow the person around the suite and take over from Lumen chat (Project Twilight, step A4).
+- `apps/suite/lib/umbra/lumen-import.ts`: copies a profile's Lumen conversations into threads of its primary Flicker, with their summaries and saved exchanges (`POST /api/umbra/primary/import`). Each conversation is copied once; the Lumen tables are only read.
 
 ## Decisions to remember
 
@@ -69,9 +70,10 @@ Every path in this file is written from the top of the repo, so `apps/suite/lib/
 ## Running it
 
 - `npm run dev` (port 3001) while working on the code; changes to pages show up straight away.
-  Changes to server code that is loaded when the server starts (most of `apps/suite/lib/umbra/`, `lib/queue.ts`,
-  `lib/db.ts`: anything `apps/suite/instrumentation.ts` reaches) need the dev server stopped and started again.
-  Until then the old code keeps running, even though the routes that call it are new.
+  Changes to server code under `apps/suite/lib/` that the server has already loaded do NOT show up: the old
+  code keeps running, even though routes that call it are new (seen 2026-11-28 with `lib/umbra/bots.ts` and
+  `lib/umbra/primary.ts`). Stop the dev server and start it again after changing `lib/`. Saving a change
+  to `apps/suite/next.config.ts` also makes it restart itself.
 - The live app (port 3000) is what the phone uses. Run it ONLY through `suite.cmd` in the top folder
   (`tools/suite/suite.ps1`): `suite status`, `start`, `stop`, `restart`, `rebuild`, `rollback`.
   After code changes: `suite rebuild`. It builds into `.next-a` or `.next-b`, whichever is not live,

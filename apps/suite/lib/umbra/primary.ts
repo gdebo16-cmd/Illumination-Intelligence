@@ -10,7 +10,9 @@
 
 import 'server-only';
 import db from '@/lib/db';
+import { chatKey } from '@/lib/chat-images';
 import { getBot, type Bot } from './bots';
+import { importLumenChats, type LumenImportResult, type SqlDb } from './lumen-import';
 
 const g = globalThis as unknown as { umbraPrimaryReady?: boolean };
 
@@ -50,6 +52,16 @@ export function setPrimaryFlicker(userId: string, botId: string): Bot | { error:
      ON CONFLICT(user_id) DO UPDATE SET bot_id = excluded.bot_id, chosenAt = excluded.chosenAt`,
   ).run(userId, bot.id, new Date().toISOString());
   return bot;
+}
+
+/**
+ * Copy the profile's Lumen conversations into threads of its primary Flicker (lib/umbra/lumen-import.ts).
+ * Safe to run again: each conversation is copied once. The Lumen conversations themselves are left alone.
+ */
+export function importLumenToPrimary(userId: string): LumenImportResult | { error: string } {
+  const bot = getPrimaryFlicker(userId);
+  if (!bot) return { error: 'Pick a primary Flicker first.' };
+  return importLumenChats(db as unknown as SqlDb, { lumen: chatKey.lumen, thread: (botId, threadId) => chatKey.umbra(botId, threadId) }, userId, bot.id);
 }
 
 /** Go back to having no primary Flicker. */
