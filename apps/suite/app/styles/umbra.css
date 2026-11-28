@@ -118,6 +118,51 @@
   -webkit-box-orient: vertical; 
   overflow: hidden; 
 }
+/* The primary Flicker: a small tag on its card, and the picker above the grid. */
+.umbra-card { position: relative; }
+.umbra-card-is-primary {
+  border-color: color-mix(in srgb, var(--bot-color) 60%, transparent);
+}
+.umbra-card-primary {
+  position: absolute;
+  top: 0.6rem;
+  left: 0.6rem;
+  padding: 0.15rem 0.5rem;
+  font-size: 0.65rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #0c1220;
+  background: var(--bot-color);
+  border-radius: 999px;
+}
+.umbra-primary-pick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin: 0 0 1.25rem;
+}
+.umbra-primary-pick select {
+  padding: 0.5rem 0.7rem;
+  font: inherit;
+  font-size: 1rem;
+  color: #e5e7f0;
+  background: rgb(255 255 255 / 0.05);
+  border: 1px solid rgb(255 255 255 / 0.12);
+  border-radius: 10px;
+}
+.umbra-primary-pick select:focus {
+  outline: none;
+  border-color: #9b6bff;
+}
+.umbra-primary-pick select option {
+  background: #0c1220;
+}
+.umbra-primary-pick-note {
+  flex-basis: 100%;
+  font-size: 0.8rem;
+  color: #8a8ca8;
+}
 .umbra-card-new { 
   justify-content: center; 
   background: transparent; 

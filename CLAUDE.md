@@ -44,6 +44,7 @@ Every path in this file is written from the top of the repo, so `apps/suite/lib/
 - `apps/suite/lib/umbra/tutor.ts`: the Code tutor: read-only tools, the learning log, and its instructions.
 - `apps/suite/lib/umbra/code.ts`: the reading tools (and the parked Code helper's edit tool), kept inside one folder.
 - `apps/suite/lib/umbra/teams.ts`, `tasks.ts` and `scheduler.ts`: teams of Flickers, and scheduled tasks.
+- `apps/suite/lib/umbra/primary.ts`: each profile's primary Flicker, picked on the Flickers page. It is the one that will follow the person around the suite and take over from Lumen chat (Project Twilight, step A4). So far it only remembers the choice.
 
 ## Decisions to remember
 

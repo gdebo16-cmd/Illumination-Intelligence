@@ -14,6 +14,8 @@ export default function BotGallery() {
   const [error, setError] = useState('');
   const [unread, setUnread] = useState(0);
   const [teams, setTeams] = useState<Team[]>([]);
+  // The primary Flicker: the one that follows you around the suite (lib/umbra/primary.ts).
+  const [primaryId, setPrimaryId] = useState<string | null>(null);
 
   const [mode] = useUmbraMode();
   const coder = mode === 'coder';
@@ -39,11 +41,34 @@ export default function BotGallery() {
       .then((res) => (res.ok ? res.json() : []))
       .then(setTeams)
       .catch(() => {});
+    fetch('/api/umbra/primary')
+      .then((res) => (res.ok ? res.json() : { botId: null }))
+      .then((data) => setPrimaryId(data.botId ?? null))
+      .catch(() => {});
     fetch('/api/umbra/inbox?count=1')
       .then((res) => (res.ok ? res.json() : { unread: 0 }))
       .then((data) => setUnread(data.unread ?? 0))
       .catch(() => {});
   }, []);
+
+  // Pick (or clear) the primary Flicker. The dropdown goes back to the saved choice if saving fails.
+  const choosePrimary = (botId: string) => {
+    const before = primaryId;
+    setPrimaryId(botId || null);
+    setError('');
+    fetch('/api/umbra/primary', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ botId: botId || null }),
+    })
+      .then(async (res) => {
+        if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? 'Could not save your primary Flicker.');
+      })
+      .catch((err: Error) => {
+        setPrimaryId(before);
+        setError(err.message);
+      });
+  };
 
   // Inbox, Artifacts and Memory live in the side panel, and so does the Code tutor (coding lives
   // there now, away from the everyday Flickers).
@@ -69,14 +94,28 @@ export default function BotGallery() {
 
         {error && <p className="umbra-error" role="alert">{error}</p>}
 
+        {!coder && bots && bots.length > 0 && (
+          <div className="umbra-primary-pick">
+            <span className="umbra-label" id="umbra-primary-label">Primary Flicker</span>
+            <select aria-labelledby="umbra-primary-label" value={primaryId ?? ''} onChange={(e) => choosePrimary(e.target.value)}>
+              <option value="">None yet</option>
+              {bots.map((bot) => (
+                <option key={bot.id} value={bot.id}>{bot.name}</option>
+              ))}
+            </select>
+            <span className="umbra-primary-pick-note">The one that follows you around the suite. It can hand work to the others.</span>
+          </div>
+        )}
+
         <div className="umbra-grid">
           {bots?.map((bot) => (
             <Link
               key={bot.id}
               href={`/umbra/${bot.id}`}
-              className="umbra-card"
+              className={bot.id === primaryId ? 'umbra-card umbra-card-is-primary' : 'umbra-card'}
               style={{ '--bot-color': flameColor(bot.flame) } as React.CSSProperties}
             >
+              {bot.id === primaryId && <span className="umbra-card-primary">Primary</span>}
               <Flame flame={bot.flame} size={110} />
               <span className="umbra-card-name">{bot.name}</span>
               {bot.purpose && <span className="umbra-card-purpose">{bot.purpose}</span>}
