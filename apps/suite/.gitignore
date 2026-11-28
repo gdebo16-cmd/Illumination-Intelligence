@@ -42,3 +42,6 @@ next-env.d.ts
 
 # Old build copies left behind by rebuilds
 /.next-prev-*/
+# The two build folders `suite rebuild` switches between (tools/suite)
+/.next-a/
+/.next-b/

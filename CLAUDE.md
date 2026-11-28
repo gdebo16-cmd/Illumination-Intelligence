@@ -67,7 +67,13 @@ Every path in this file is written from the top of the repo, so `apps/suite/lib/
 ## Running it
 
 - `npm run dev` (port 3001) while working on the code; changes show up straight away.
-- `npm run prod` (port 3000) is what the phone uses. It has to be rebuilt after code changes.
+- The live app (port 3000) is what the phone uses. Run it ONLY through `suite.cmd` in the top folder
+  (`tools/suite/suite.ps1`): `suite status`, `start`, `stop`, `restart`, `rebuild`, `rollback`.
+  After code changes: `suite rebuild`. It builds into `.next-a` or `.next-b`, whichever is not live,
+  then switches, so the running app is never built over and a failed build changes nothing.
+  A supervisor (started at sign-in, also in `suite.ps1`) restarts the app if it stops. It never builds.
+  Do not use `npm run prod`, `start-prod.cmd` or `rebuild-prod.cmd` for the live app: they build over
+  the running app and fight the supervisor.
 - Needs Ollama running. Prism needs ComfyUI. Web search needs Docker Desktop (`npm run search`).
 - Check the code with `npx tsc --noEmit` in `apps/suite`.
 

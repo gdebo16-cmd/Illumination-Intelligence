@@ -4,7 +4,8 @@
 #
 #   1. git pull --ff-only illumen main in the repo. Stops if the repo isn't on main or the pull
 #      would touch uncommitted work. Nothing is ever stashed, reset or forced.
-#   2. npm run build in apps\suite. If it fails, prod keeps running the old build.
+#   2. npm run build in apps\suite, into the build folder that is NOT live (.next-a or .next-b,
+#      see tools\suite\common.ps1). If it fails, prod keeps running the old build.
 #   3. Only if the build passed: stop the supervisor's "npm run start" (the cmd.exe whose command
 #      line has both "npm run start" and "suite-prod.log") with taskkill /T. The IlluminationSuite
 #      supervisor (suite-supervisor.ps1) starts prod again on the new build. The dev server on
@@ -38,6 +39,8 @@ Get-ChildItem env: | Where-Object { $_.Name -match '^(__NEXT|NEXT_RUNTIME$|NEXT_
 $env:GIT_TERMINAL_PROMPT = '0'
 
 $repo = (Resolve-Path -LiteralPath (Join-Path $Suite '..\..')).Path
+# Shared with the suite command: which build folder is live, and which one to build into.
+. (Join-Path $repo 'tools\suite\common.ps1')
 $work = Join-Path (Split-Path -Parent $Result) 'prod-restart'
 New-Item -ItemType Directory -Force -Path $work | Out-Null
 $utf8 = New-Object System.Text.UTF8Encoding($false)
@@ -121,12 +124,19 @@ try {
   # 2. Build
   $state.status = 'building'; $state.stage = 'build'; $state.message = 'Building.'; Save
   $buildLog = Join-Path $work 'build.log'
+  # Build beside the running app, never over it.
+  $target = Get-SuiteNextDir
+  $env:SUITE_DIST_DIR = $target
   $code = Run-Step 'cmd.exe' '/d /c npm run build' $Suite $buildLog 900
+  if ($code -eq 0 -and -not (Test-SuiteBuild $target)) { $code = 1 }
   $state.build = Tail $buildLog 40
   if ($code -ne 0) {
     $why = if ($code -eq -1) { 'the build took longer than 15 minutes and was stopped' } else { "the build failed (exit $code)" }
     Finish 'failed' "Stopped: $why. Prod was not restarted."
   }
+
+  # The build passed: make it the live one. The supervisor starts whatever is live.
+  Set-SuiteLiveDir $target
 
   # 3. Restart: stop the supervisor's npm run start; the supervisor brings prod back up.
   $prod = @(Get-CimInstance Win32_Process -Filter "Name = 'cmd.exe'" |
