@@ -1,42 +1,50 @@
 // GET    /api/umbra/bots/<id>/messages — the bot's chat history, oldest first, then your messages
 //        still waiting their turn (queued: true; lib/umbra/runs.ts)
 // DELETE /api/umbra/bots/<id>/messages — clear the chat (the bot itself stays)
+// Add ?thread=<thread id> to read or clear one of its threads instead of its main chat
+// (lib/umbra/threads.ts).
 
 import { NextResponse } from 'next/server';
 import { getCurrentUserId, noProfile } from '@/lib/user';
 import { clearMessages, getBot, listMessages } from '@/lib/umbra/bots';
 import { workHeaders } from '@/lib/umbra/busy';
 import { activeRun, chatBusy, queuedFor } from '@/lib/umbra/runs';
+import { getThread } from '@/lib/umbra/threads';
 
 type Params = { params: Promise<{ id: string }> };
 
-async function ownedBot(params: Params['params']) {
+/** The Flicker, and which of its chats is meant: `threadId` is null for its main chat. */
+async function ownedBot(req: Request, params: Params['params']) {
   const userId = await getCurrentUserId();
   if (!userId) return { error: noProfile() };
   const bot = getBot(userId, (await params).id);
   if (!bot) return { error: NextResponse.json({ error: 'Flicker not found.' }, { status: 404 }) };
-  return { bot };
+  const threadId = new URL(req.url).searchParams.get('thread') || null;
+  if (threadId && !getThread(userId, bot.id, threadId)) {
+    return { error: NextResponse.json({ error: 'Conversation not found.' }, { status: 404 }) };
+  }
+  return { bot, threadId };
 }
 
-export async function GET(_req: Request, { params }: Params) {
-  const found = await ownedBot(params);
+export async function GET(req: Request, { params }: Params) {
+  const found = await ownedBot(req, params);
   if ('error' in found) return found.error;
   const headers = workHeaders(`bot:${found.bot.id}`);
   // A background run (lib/umbra/runs.ts) also counts, e.g. a job another Flicker handed this one.
   if (chatBusy(found.bot.id)) headers['X-Umbra-Busy'] = '1';
-  const queued = queuedFor(found.bot.id).map((q) => ({
+  const queued = queuedFor(found.bot.id, found.threadId).map((q) => ({
     id: `queued-${q.id}`, role: 'user' as const, content: q.message, createdAt: q.createdAt, queued: true,
     ...(q.images.length ? { images: q.images } : {}),
   }));
-  return NextResponse.json([...listMessages(found.bot.id), ...queued], { headers });
+  return NextResponse.json([...listMessages(found.bot.id, 200, found.threadId), ...queued], { headers });
 }
 
-export async function DELETE(_req: Request, { params }: Params) {
-  const found = await ownedBot(params);
+export async function DELETE(req: Request, { params }: Params) {
+  const found = await ownedBot(req, params);
   if ('error' in found) return found.error;
   if (activeRun(found.bot.id)) {
     return NextResponse.json({ error: `${found.bot.name} is still working. Clear the chat after it finishes.` }, { status: 409 });
   }
-  clearMessages(found.bot.id);
+  clearMessages(found.bot.id, found.threadId);
   return NextResponse.json({ cleared: true });
 }

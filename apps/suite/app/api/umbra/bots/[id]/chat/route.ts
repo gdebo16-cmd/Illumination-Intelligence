@@ -21,6 +21,7 @@ import { chatBusy, drainQueue, enqueueChat, startChatTurn } from '@/lib/umbra/ru
 import { clearWorkError } from '@/lib/umbra/busy';
 import { canSeeImages } from '@/config/models';
 import { chatKey, PhotoError, preparePhotos, savePhotos, uploadedPhotos } from '@/lib/chat-images';
+import { getThread } from '@/lib/umbra/threads';
 
 const MAX_MESSAGE = 4000;
 
@@ -72,12 +73,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (!bot) return NextResponse.json({ error: 'Flicker not found.' }, { status: 404 });
 
   // 2. What did they say? JSON, or a form when photos are attached.
-  let body: { message?: unknown; repo?: unknown; queue?: unknown; workspace?: unknown } = {};
+  let body: { message?: unknown; repo?: unknown; queue?: unknown; workspace?: unknown; thread?: unknown } = {};
   let uploads: File[] = [];
   try {
     if ((req.headers.get('content-type') ?? '').includes('multipart/form-data')) {
       const form = await req.formData();
-      body = { message: form.get('message'), repo: form.get('repo'), queue: form.get('queue'), workspace: form.get('workspace') };
+      body = { message: form.get('message'), repo: form.get('repo'), queue: form.get('queue'), workspace: form.get('workspace'), thread: form.get('thread') };
       uploads = uploadedPhotos(form);
     } else {
       body = await req.json();
@@ -89,6 +90,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (message.length > MAX_MESSAGE) {
     return NextResponse.json({ error: `Keep messages under ${MAX_MESSAGE} characters.` }, { status: 400 });
   }
+  // A message can be sent in one of the Flicker's threads (lib/umbra/threads.ts); none means its main chat.
+  const threadId = typeof body.thread === 'string' && body.thread ? body.thread : undefined;
+  if (threadId && !getThread(userId, bot.id, threadId)) return NextResponse.json({ error: 'Conversation not found.' }, { status: 404 });
   const canSee = canSeeImages(bot.model);
   // The photo button is hidden for bots that can't see, so this is only a safety net.
   if (uploads.length > 0 && !canSee) {
@@ -109,7 +113,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   // One reply at a time: if this Flicker is still working (on your last message, or on a job another
   // Flicker handed it), the message waits its turn and starts when that's done.
   if (wantsQueue || chatBusy(bot.id)) {
-    const queued = enqueueChat({ userId, bot, message, repo: repo ?? undefined, workspace: workspace || undefined, images: savePhotos(userId, chatKey.umbra(bot.id), photos) });
+    const queued = enqueueChat({ userId, bot, message, repo: repo ?? undefined, workspace: workspace || undefined, images: savePhotos(userId, chatKey.umbra(bot.id, threadId), photos), threadId });
     drainQueue(bot.id); // starts it now if the Flicker is free after all
     return NextResponse.json({ queued }, { status: 202 });
   }
@@ -126,7 +130,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     userId,
     bot,
     message,
-    images: savePhotos(userId, chatKey.umbra(bot.id), photos),
+    images: savePhotos(userId, chatKey.umbra(bot.id, threadId), photos),
+    threadId,
     repo: repo ?? undefined,
     workspace: workspace || undefined,
     onStep: (step) => push({ type: 'step', step }),

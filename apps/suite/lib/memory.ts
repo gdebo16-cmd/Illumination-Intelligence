@@ -202,6 +202,8 @@ export interface ExtractSource {
   table: 'Message' | 'UmbraMessage' | 'UmbraTeamMessage';
   column: 'conversationId' | 'bot_id' | 'team_id';
   id: string;
+  /** A Flicker's chat only: which thread (lib/umbra/threads.ts). Left out or null for its main chat. */
+  thread?: string | null;
   /** For a Flicker's chat: which Flicker, so it can keep notes of its own. */
   bot?: { id: string; name: string };
 }
@@ -232,11 +234,13 @@ export async function extractMemories(
 
   // Message ids are UUIDs, so order by SQLite's built-in rowid instead. (Table and column come
   // from the callers' fixed values, never from a request.)
+  // A Flicker's messages are split by thread; no thread is its main chat.
+  const flicker = source.table === 'UmbraMessage';
   const msgs = db
     .prepare(
-      `SELECT rowid AS rid, role, content FROM ${source.table} WHERE ${source.column} = ? AND rowid > ? ORDER BY rowid`,
+      `SELECT rowid AS rid, role, content FROM ${source.table} WHERE ${source.column} = ? ${flicker ? 'AND thread_id IS ?' : ''} AND rowid > ? ORDER BY rowid`,
     )
-    .all(source.id, since) as { rid: number; role: string; content: string }[];
+    .all(...(flicker ? [source.id, source.thread ?? null, since] : [source.id, since])) as { rid: number; role: string; content: string }[];
   if (msgs.length === 0) return;
   const saveCursor = () =>
     db.prepare(

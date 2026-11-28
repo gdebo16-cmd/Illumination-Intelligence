@@ -231,6 +231,14 @@ export function deleteBot(userId: string, id: string): boolean {
   db.prepare('DELETE FROM UmbraNote WHERE bot_id = ?').run(id);
   deleteBotNotes(db, id); // its own notes; what it learned about you that's shared stays
   db.prepare('DELETE FROM memory_extractions WHERE conversation_id = ?').run(chatKey.umbra(id));
+  // Its threads (lib/umbra/threads.ts): their photos, summaries and reading positions go too.
+  // (Their messages went with the Flicker's other messages above.)
+  for (const { id: threadId } of db.prepare('SELECT id FROM UmbraThread WHERE bot_id = ?').all(id) as { id: string }[]) {
+    deletePhotos(chatKey.umbra(id, threadId));
+    forgetChat(chatKey.umbra(id, threadId));
+    db.prepare('DELETE FROM memory_extractions WHERE conversation_id = ?').run(chatKey.umbra(id, threadId));
+  }
+  db.prepare('DELETE FROM UmbraThread WHERE bot_id = ?').run(id);
   db.prepare('DELETE FROM UmbraTask WHERE bot_id = ?').run(id);
   db.prepare('DELETE FROM UmbraRun WHERE bot_id = ?').run(id);
   db.prepare('DELETE FROM UmbraCodeEdit WHERE bot_id = ?').run(id);
@@ -261,14 +269,15 @@ export function deleteBot(userId: string, id: string): boolean {
 
 type MessageRow = Omit<BotMessage, 'steps' | 'images' | 'continueReason'> & { steps: string | null; images: string | null; continueReason: string | null };
 
-export function listMessages(botId: string, limit = 200): BotMessage[] {
+/** A Flicker's chat. `threadId` picks one of its threads (lib/umbra/threads.ts); null is its main chat. */
+export function listMessages(botId: string, limit = 200, threadId: string | null = null): BotMessage[] {
   // Newest `limit` messages, returned oldest-first for display.
   const rows = db
     .prepare(
       `SELECT id, role, content, createdAt, steps, images, continue_reason AS continueReason FROM UmbraMessage
-       WHERE bot_id = ? ORDER BY createdAt DESC, rowid DESC LIMIT ?`,
+       WHERE bot_id = ? AND thread_id IS ? ORDER BY createdAt DESC, rowid DESC LIMIT ?`,
     )
-    .all(botId, limit) as unknown as MessageRow[];
+    .all(botId, threadId, limit) as unknown as MessageRow[];
   const messages = rows.reverse().map(({ steps, images, ...m }): BotMessage => {
     let parsed: AgentStep[] | undefined;
     try {
@@ -304,6 +313,8 @@ export function addMessage(
   /** Ids of photos sent with the message, already saved with savePhotos(). */
   images?: string[],
   continueReason?: string,
+  /** The thread it belongs to; null (the default) is the Flicker's main chat. */
+  threadId: string | null = null,
 ): BotMessage {
   const message: BotMessage = { id: crypto.randomUUID(), role, content, createdAt: new Date().toISOString() };
   if (steps?.length) message.steps = steps;
@@ -312,11 +323,12 @@ export function addMessage(
   if (reason) message.continueReason = reason;
   // A reply keeps a short log of what the Flicker did for it, read back in later turns.
   const workLog = role === 'assistant' && steps?.length ? workLogFromSteps(steps) : '';
-  db.prepare('INSERT INTO UmbraMessage (id, bot_id, role, content, createdAt, steps, images, work_log, continue_reason) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
+  db.prepare('INSERT INTO UmbraMessage (id, bot_id, role, content, createdAt, steps, images, work_log, continue_reason, thread_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
     message.id, botId, role, content, message.createdAt, steps?.length ? JSON.stringify(steps) : null,
-    images?.length ? JSON.stringify(images) : null, workLog || null, reason || null,
+    images?.length ? JSON.stringify(images) : null, workLog || null, reason || null, threadId,
   );
   db.prepare('UPDATE UmbraBot SET updatedAt = ? WHERE id = ?').run(message.createdAt, botId);
+  if (threadId) db.prepare('UPDATE UmbraThread SET updatedAt = ? WHERE id = ?').run(message.createdAt, threadId);
   // A document the Flicker wrote goes to Umbra's artifacts too.
   if (role === 'assistant' && mayHoldDocument(content)) {
     const owner = db.prepare('SELECT user_id, name FROM UmbraBot WHERE id = ?').get(botId) as { user_id: string; name: string } | undefined;
@@ -399,12 +411,14 @@ function debuggingRoutine(userName: string): string {
   ].join('\n');
 }
 
-export function clearMessages(botId: string): void {
-  db.prepare('DELETE FROM UmbraMessage WHERE bot_id = ?').run(botId);
-  deletePhotos(chatKey.umbra(botId));
-  forgetChat(chatKey.umbra(botId));
+/** Clear one chat: the Flicker's main chat, or (with `threadId`) one thread. Its other chats stay. */
+export function clearMessages(botId: string, threadId: string | null = null): void {
+  const key = chatKey.umbra(botId, threadId);
+  db.prepare('DELETE FROM UmbraMessage WHERE bot_id = ? AND thread_id IS ?').run(botId, threadId);
+  deletePhotos(key);
+  forgetChat(key);
   // Start reading for facts afresh: a cleared chat's new messages can reuse old positions.
-  db.prepare('DELETE FROM memory_extractions WHERE conversation_id = ?').run(chatKey.umbra(botId));
+  db.prepare('DELETE FROM memory_extractions WHERE conversation_id = ?').run(key);
 }
 
 // ------------------------------------------------------------------ notes

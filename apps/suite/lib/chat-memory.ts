@@ -36,6 +36,8 @@ export interface ChatRef {
   table: 'Message' | 'UmbraMessage' | 'UmbraTeamMessage';
   column: 'conversationId' | 'bot_id' | 'team_id';
   id: string;
+  /** A Flicker's chat only: which thread (lib/umbra/threads.ts). Left out or null for its main chat. */
+  thread?: string | null;
   /** Where recall looks: every Lumen chat of this profile, or only this chat (a Flicker's or a team's). */
   recallScope: 'all-lumen' | 'this-chat';
 }
@@ -43,8 +45,8 @@ export interface ChatRef {
 export const lumenChat = (userId: string, conversationId: string): ChatRef => ({
   key: chatKey.lumen(conversationId), userId, table: 'Message', column: 'conversationId', id: conversationId, recallScope: 'all-lumen',
 });
-export const umbraChat = (userId: string, botId: string): ChatRef => ({
-  key: chatKey.umbra(botId), userId, table: 'UmbraMessage', column: 'bot_id', id: botId, recallScope: 'this-chat',
+export const umbraChat = (userId: string, botId: string, threadId?: string | null): ChatRef => ({
+  key: chatKey.umbra(botId, threadId), userId, table: 'UmbraMessage', column: 'bot_id', id: botId, thread: threadId ?? null, recallScope: 'this-chat',
 });
 export const teamChatKey = (teamId: string) => `umbra-team:${teamId}`;
 export const teamChat = (userId: string, teamId: string): ChatRef => ({
@@ -138,12 +140,14 @@ function messagesAfter(chat: ChatRef, rowid: number, limit = -1): (HistoryMessag
   const images = chat.table === 'UmbraTeamMessage' ? 'NULL AS images' : 'images';
   // Only a Flicker's own chat keeps work logs (lib/umbra/bots.ts addMessage).
   const workLog = chat.table === 'UmbraMessage' ? 'work_log AS workLog' : 'NULL AS workLog';
+  // A Flicker's messages are split by thread; no thread is its main chat.
+  const flicker = chat.table === 'UmbraMessage';
   const rows = db
     .prepare(
       `SELECT rowid AS rid, role, content, ${images}, ${workLog}, createdAt FROM ${chat.table}
-       WHERE ${chat.column} = ? AND rowid > ? ORDER BY rowid LIMIT ?`,
+       WHERE ${chat.column} = ? ${flicker ? 'AND thread_id IS ?' : ''} AND rowid > ? ORDER BY rowid LIMIT ?`,
     )
-    .all(chat.id, rowid, limit) as Row[];
+    .all(...(flicker ? [chat.id, chat.thread ?? null, rowid, limit] : [chat.id, rowid, limit])) as Row[];
   return rows.map((m) => ({
     rid: m.rid,
     role: m.role === 'assistant' ? 'assistant' : 'user',
@@ -469,6 +473,13 @@ function ownedChats(userId: string): Map<string, { kind: ChatMemoryView['kind'];
   }
   for (const b of db.prepare('SELECT id, name FROM UmbraBot WHERE user_id = ?').all(userId) as { id: string; name: string }[]) {
     owned.set(chatKey.umbra(b.id), { kind: 'flicker', title: b.name, href: `/umbra/${b.id}` });
+  }
+  // A Flicker's threads each keep their own summary (lib/umbra/threads.ts).
+  const threads = db
+    .prepare('SELECT t.id, t.bot_id AS botId, t.title, b.name FROM UmbraThread t JOIN UmbraBot b ON b.id = t.bot_id WHERE t.user_id = ?')
+    .all(userId) as { id: string; botId: string; title: string; name: string }[];
+  for (const t of threads) {
+    owned.set(chatKey.umbra(t.botId, t.id), { kind: 'flicker', title: `${t.name}: ${t.title}`, href: `/umbra/${t.botId}` });
   }
   for (const t of db.prepare('SELECT id, name FROM UmbraTeam WHERE user_id = ?').all(userId) as { id: string; name: string }[]) {
     owned.set(teamChatKey(t.id), { kind: 'team', title: t.name, href: `/umbra/teams/${t.id}` });

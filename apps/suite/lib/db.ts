@@ -385,6 +385,22 @@ addColumn('UmbraMessage', 'images', 'TEXT');
 addColumn('UmbraMessage', 'work_log', 'TEXT');
 // Why a reply is waiting for the user to say continue (shown as a Continue button in the chat).
 addColumn('UmbraMessage', 'continue_reason', 'TEXT');
+// Threads: a Flicker can have several conversations besides its main, ongoing chat
+// (lib/umbra/threads.ts). A message with no thread_id belongs to the main chat, as every message
+// did before threads existed.
+addColumn('UmbraMessage', 'thread_id', 'TEXT');
+db.exec(`
+  CREATE TABLE IF NOT EXISTS UmbraThread (
+    id TEXT PRIMARY KEY,
+    bot_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    createdAt TEXT NOT NULL,
+    updatedAt TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_umbra_thread_bot ON UmbraThread (bot_id, updatedAt);
+  CREATE INDEX IF NOT EXISTS idx_umbra_message_thread ON UmbraMessage (bot_id, thread_id, createdAt);
+`);
 
 // Astra: the fonts each profile makes. `glyphs` will hold the drawn letters as JSON
 // (empty for now; the drawing pad fills it in later).

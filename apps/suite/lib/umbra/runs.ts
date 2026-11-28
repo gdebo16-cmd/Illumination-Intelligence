@@ -83,6 +83,8 @@ export interface RunView {
   error: string | null;
   startedAt: string;
   finishedAt: string | null;
+  /** The thread the run is in (lib/umbra/threads.ts); null for the Flicker's main chat. */
+  threadId: string | null;
 }
 
 export type RunOutcome = {
@@ -104,6 +106,8 @@ interface RunState {
   workshop?: { name: string; url: string };
   /** Project folder host_ tools must stay inside, when one was set for this chat. */
   workspaceRoot?: string;
+  /** The thread this turn is in (lib/umbra/threads.ts); left out for the Flicker's main chat. */
+  threadId?: string;
   /** The conversation so far, system prompt first, photos taken out. */
   messages: ChatMessage[];
   /** The round in progress when this was saved; -1 before the first. Picking up goes on at round + 1. */
@@ -111,7 +115,7 @@ interface RunState {
 }
 
 const g = globalThis as unknown as {
-  umbraRunsReady?: boolean;
+  umbraRunsReadyV2?: boolean;
   umbraRunPromises?: Map<string, Promise<RunOutcome>>;
   umbraLiveRunBots?: Set<string>;
 };
@@ -131,7 +135,7 @@ function addColumn(table: string, have: string[], name: string, type: string): v
 
 // Set up on first use, not when the file loads (`next build` loads routes in many workers at once).
 function ready(): void {
-  if (g.umbraRunsReady) return;
+  if (g.umbraRunsReadyV2) return;
   db.exec(`
     CREATE TABLE IF NOT EXISTS UmbraChatRun (
       id TEXT PRIMARY KEY,
@@ -172,7 +176,11 @@ function ready(): void {
   addColumn('UmbraChatRun', have, 'state', 'TEXT');
   addColumn('UmbraChatRun', have, 'base_images', 'TEXT');
   addColumn('UmbraChatRun', have, 'resumes', 'INTEGER NOT NULL DEFAULT 0');
-  g.umbraRunsReady = true;
+  // Threads (lib/umbra/threads.ts): which thread a run, or a waiting message, belongs to. NULL is the main chat.
+  addColumn('UmbraChatRun', have, 'thread_id', 'TEXT');
+  const haveQueue = (db.prepare('PRAGMA table_info(UmbraChatQueue)').all() as { name: string }[]).map((c) => c.name);
+  addColumn('UmbraChatQueue', haveQueue, 'thread_id', 'TEXT');
+  g.umbraRunsReadyV2 = true;
 }
 
 type Row = {
@@ -190,6 +198,7 @@ type Row = {
   error: string | null;
   startedAt: string;
   finishedAt: string | null;
+  thread_id: string | null;
 };
 
 type ResumeRow = Row & {
@@ -219,10 +228,11 @@ const toView = (row: Row): RunView => {
     error: row.error,
     startedAt: row.startedAt,
     finishedAt: row.finishedAt,
+    threadId: row.thread_id ?? null,
   };
 };
 
-const COLUMNS = 'id, bot_id, user_id, source, parent_bot_id, depth, request, status, steps, reply, message_id, error, startedAt, finishedAt';
+const COLUMNS = 'id, bot_id, user_id, source, parent_bot_id, depth, request, status, steps, reply, message_id, error, startedAt, finishedAt, thread_id';
 const RESUME_COLUMNS = `${COLUMNS}, parent_run_id, state, base_images, resumes, heartbeatAt`;
 
 /** Working rows of this bot whose server stopped: pick them back up (or fail them, if they can't be). */
@@ -329,6 +339,8 @@ export function startRun(options: {
   request: string;
   parentBotId?: string;
   parentRunId?: string;
+  /** The thread the reply goes in (lib/umbra/threads.ts); leave out for the Flicker's main chat. */
+  threadId?: string;
   /** Live steps, for a page that's still connected (or a Flicker waiting on a job it handed off). */
   onStep?: (step: AgentStep) => void;
 }): { runId: string; done: Promise<RunOutcome> } {
@@ -350,13 +362,14 @@ export function startRun(options: {
   const now = new Date().toISOString();
   // Helper Flickers stay on Raider (or Cloud Fish when picked); Coder Flickers keep the Alienware models.
   const model = bot.mode === 'coder' ? bot.model : resolveAssistantModel(bot.model);
-  const base = { model, toolIds: bot.tools, think: Boolean(bot.think), workshop: options.workshop, workspaceRoot: options.workspaceRoot };
+  const base = { model, toolIds: bot.tools, think: Boolean(bot.think), workshop: options.workshop, workspaceRoot: options.workspaceRoot, threadId: options.threadId };
   const images = messages.flatMap((m, i) => (m.images?.length ? [{ i, images: m.images }] : []));
   db.prepare(
-    `INSERT INTO UmbraChatRun (id, bot_id, user_id, source, parent_bot_id, parent_run_id, depth, request, status, steps, startedAt, heartbeatAt, state, base_images, resumes)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'working', '[]', ?, ?, ?, ?, 0)`,
+    `INSERT INTO UmbraChatRun (id, bot_id, user_id, source, parent_bot_id, parent_run_id, depth, request, status, steps, startedAt, heartbeatAt, state, base_images, resumes, thread_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'working', '[]', ?, ?, ?, ?, 0, ?)`,
   ).run(runId, bot.id, userId, options.source, options.parentBotId ?? null, options.parentRunId ?? null, options.depth,
-    options.request.slice(0, 4000), now, now, stateJson(base, messages, -1), images.length ? JSON.stringify(images) : null);
+    options.request.slice(0, 4000), now, now, stateJson(base, messages, -1), images.length ? JSON.stringify(images) : null,
+    options.threadId ?? null);
 
   return launch({
     runId, userId, bot, source: options.source, depth: options.depth, request: options.request,
@@ -379,6 +392,7 @@ function launch(run: {
   think: boolean;
   workshop?: { name: string; url: string };
   workspaceRoot?: string;
+  threadId?: string;
   messages: ChatMessage[];
   startRound: number;
   initialSteps: AgentStep[];
@@ -386,7 +400,7 @@ function launch(run: {
   onStep?: (step: AgentStep) => void;
 }): { runId: string; done: Promise<RunOutcome> } {
   const { runId, userId, bot } = run;
-  const base = { model: run.model, toolIds: run.toolIds, think: run.think, workshop: run.workshop, workspaceRoot: run.workspaceRoot };
+  const base = { model: run.model, toolIds: run.toolIds, think: run.think, workshop: run.workshop, workspaceRoot: run.workspaceRoot, threadId: run.threadId };
   const workKey = `bot:${bot.id}`;
   startWork(workKey);
   liveBots.add(bot.id);
@@ -458,11 +472,11 @@ function launch(run: {
         onCheckpoint: checkpoint,
       });
       if (bot.mode === 'coder') result.reply += await rollbackIfWorse(runId);
-      const message = addMessage(bot.id, 'assistant', result.reply, result.steps, undefined, result.continueReason);
+      const message = addMessage(bot.id, 'assistant', result.reply, result.steps, undefined, result.continueReason, run.threadId ?? null);
       // In the background: save this exchange for recall, and fold old messages into the chat's
       // summary once it has grown (lib/chat-memory.ts).
       maintainChat(
-        umbraChat(userId, bot.id), result.model, numCtxFor(run.toolIds, result.model),
+        umbraChat(userId, bot.id, run.threadId), result.model, numCtxFor(run.toolIds, result.model),
         botHistoryBudget(run.toolIds, run.messages[0]?.role === 'system' ? run.messages[0].content.length : 0, run.think, {
           model: result.model, workshop: Boolean(run.workshop),
         }),
@@ -470,7 +484,11 @@ function launch(run: {
       // With Memory on, read what you said for things worth remembering, as Lumen does. Only for
       // your own chat: a job another Flicker handed over isn't you talking.
       if (run.source === 'chat') {
-        rememberFromChat(userId, bot, { cursorKey: chatKey.umbra(bot.id), table: 'UmbraMessage', column: 'bot_id', id: bot.id }, result.model, run.toolIds);
+        rememberFromChat(
+          userId, bot,
+          { cursorKey: chatKey.umbra(bot.id, run.threadId), table: 'UmbraMessage', column: 'bot_id', id: bot.id, thread: run.threadId ?? null },
+          result.model, run.toolIds,
+        );
       }
       db.prepare(
         `UPDATE UmbraChatRun SET status = 'done', steps = ?, reply = ?, message_id = ?, finishedAt = ?, heartbeatAt = ? WHERE id = ?`,
@@ -658,6 +676,7 @@ function resumeRow(row: ResumeRow, orphanMs: number): boolean {
       think: state.think,
       workshop: state.workshop,
       workspaceRoot: state.workspaceRoot,
+      threadId: state.threadId,
       messages,
       startRound: state.round + 1,
       initialSteps: steps,
@@ -763,12 +782,15 @@ export interface QueuedMessage {
   createdAt: string;
 }
 
-/** Your messages waiting for this Flicker, oldest first (handed-off job results aren't shown here). */
-export function queuedFor(botId: string): QueuedMessage[] {
+/**
+ * Your messages waiting for this Flicker in one chat (its main chat, or the thread given), oldest
+ * first. Handed-off job results aren't shown here.
+ */
+export function queuedFor(botId: string, threadId: string | null = null): QueuedMessage[] {
   ready();
   const rows = db
-    .prepare("SELECT id, message, images, createdAt FROM UmbraChatQueue WHERE bot_id = ? AND kind = 'message' AND saved = 0 ORDER BY createdAt, rowid")
-    .all(botId) as { id: string; message: string; images: string | null; createdAt: string }[];
+    .prepare("SELECT id, message, images, createdAt FROM UmbraChatQueue WHERE bot_id = ? AND thread_id IS ? AND kind = 'message' AND saved = 0 ORDER BY createdAt, rowid")
+    .all(botId, threadId) as { id: string; message: string; images: string | null; createdAt: string }[];
   return rows.map((r) => {
     let images: string[] = [];
     try {
@@ -789,23 +811,25 @@ function enqueueTurn(item: {
   extra?: unknown;
   /** The message is already in the chat (it was saved before the Flicker turned out to be busy). */
   saved?: boolean;
+  /** The thread it was sent in; left out for the main chat. */
+  threadId?: string;
 }): QueuedMessage {
   ready();
   const queued: QueuedMessage = { id: crypto.randomUUID(), message: item.message, images: item.images ?? [], createdAt: new Date().toISOString() };
   const extra = item.extra !== undefined ? item.extra : (item.workspace ? { workspace: item.workspace } : undefined);
   db.prepare(
-    'INSERT INTO UmbraChatQueue (id, bot_id, user_id, kind, message, repo, images, extra, saved, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    'INSERT INTO UmbraChatQueue (id, bot_id, user_id, kind, message, repo, images, extra, saved, createdAt, thread_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
   ).run(
     queued.id, item.botId, item.userId, item.kind, item.message, item.repo ? JSON.stringify(item.repo) : null,
     item.images?.length ? JSON.stringify(item.images) : null, extra === undefined ? null : JSON.stringify(extra),
-    item.saved ? 1 : 0, queued.createdAt,
+    item.saved ? 1 : 0, queued.createdAt, item.threadId ?? null,
   );
   return queued;
 }
 
 /** Queue a message for a busy Flicker; it starts when the current reply is done. */
-export function enqueueChat(options: { userId: string; bot: Bot; message: string; repo?: Repo; workspace?: string; images?: string[] }): QueuedMessage {
-  return enqueueTurn({ userId: options.userId, botId: options.bot.id, kind: 'message', message: options.message, repo: options.repo, workspace: options.workspace, images: options.images });
+export function enqueueChat(options: { userId: string; bot: Bot; message: string; repo?: Repo; workspace?: string; images?: string[]; threadId?: string }): QueuedMessage {
+  return enqueueTurn({ userId: options.userId, botId: options.bot.id, kind: 'message', message: options.message, repo: options.repo, workspace: options.workspace, images: options.images, threadId: options.threadId });
 }
 
 /**
@@ -823,13 +847,16 @@ export async function startChatTurn(options: {
   /** Optional project folder host_ tools must stay inside; otherwise derived from the message. */
   workspace?: string;
   saveUser?: boolean;
+  /** The thread the message is in (lib/umbra/threads.ts); leave out for the Flicker's main chat. */
+  threadId?: string;
   onStep?: (step: AgentStep) => void;
 }): Promise<{ runId: string; done: Promise<RunOutcome>; sent?: BotMessage } | { queued: QueuedMessage; sent?: BotMessage }> {
   const { userId, bot, message, repo } = options;
   const userName = userNameOf(userId);
-  const chat = umbraChat(userId, bot.id);
+  const { threadId } = options;
+  const chat = umbraChat(userId, bot.id, threadId);
   const { summary, history } = chatContext(chat);
-  const sent = options.saveUser === false ? undefined : addMessage(bot.id, 'user', message, undefined, options.images);
+  const sent = options.saveUser === false ? undefined : addMessage(bot.id, 'user', message, undefined, options.images, undefined, threadId ?? null);
   const workspaceRoot = bot.tools.includes('host') ? deriveWorkspaceRoot(message, options.workspace) : undefined;
   const sheet = systemPrompt(bot, userName, '', { workshop: Boolean(repo), workspaceRoot }) + workshopPrompt(repo);
   const budget = botHistoryBudget(bot.tools, sheet.length, bot.think, { model: bot.model, workshop: Boolean(repo) });
@@ -847,12 +874,12 @@ export async function startChatTurn(options: {
     ),
   ];
   try {
-    const started = startRun({ userId, bot, messages, workshop: repo, workspaceRoot, source: 'chat', depth: 0, request: message, onStep: options.onStep });
+    const started = startRun({ userId, bot, messages, workshop: repo, workspaceRoot, source: 'chat', depth: 0, request: message, threadId, onStep: options.onStep });
     return { ...started, sent };
   } catch (err) {
     if (!(err instanceof RunBusyError)) throw err;
     // Busy after all (two messages at once): it waits its turn, already in the chat.
-    return { queued: enqueueTurn({ userId, botId: bot.id, kind: 'message', message, repo, images: options.images, saved: true }), sent };
+    return { queued: enqueueTurn({ userId, botId: bot.id, kind: 'message', message, repo, images: options.images, saved: true, threadId }), sent };
   }
 }
 
@@ -860,9 +887,9 @@ export async function startChatTurn(options: {
 export function drainQueue(botId: string): void {
   ready();
   if (activeRun(botId) || liveBots.has(botId) || draining.has(botId)) return;
-  type QueueRow = { id: string; user_id: string; kind: string; message: string; repo: string | null; images: string | null; extra: string | null; saved: number };
+  type QueueRow = { id: string; user_id: string; kind: string; message: string; repo: string | null; images: string | null; extra: string | null; saved: number; thread_id: string | null };
   const row = db
-    .prepare('SELECT id, user_id, kind, message, repo, images, extra, saved FROM UmbraChatQueue WHERE bot_id = ? ORDER BY createdAt, rowid LIMIT 1')
+    .prepare('SELECT id, user_id, kind, message, repo, images, extra, saved, thread_id FROM UmbraChatQueue WHERE bot_id = ? ORDER BY createdAt, rowid LIMIT 1')
     .get(botId) as QueueRow | undefined;
   if (!row) return;
   draining.add(botId);
@@ -890,6 +917,7 @@ export function drainQueue(botId: string): void {
         repo: parse<Repo>(row.repo),
         workspace: parse<{ workspace?: string }>(row.extra)?.workspace,
         saveUser: row.kind === 'message' && !row.saved,
+        threadId: row.thread_id ?? undefined,
       });
     } catch (err) {
       console.error('[umbra-runs] could not start a queued message', (err as Error)?.message);
