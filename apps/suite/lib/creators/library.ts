@@ -13,7 +13,7 @@ export const listCreations: Capability = {
   toolName: 'list_creations',
   jobKind: 'image',
   description:
-    'Look up what the user has in the suite: kind "images" (their latest Prism pictures with ids, for edit_image), "figures" (their Eclipse 3D figures with ids, for get_figure / blender_run), "fonts" (Astra fonts), "styles" (art style ids, including their trained LoRA styles), or "models" (the Prism painters and what each is good at).',
+    'Look up what the user has in the suite: kind "images" (Prism picture ids, for edit_image or make_figure), "figures" (Eclipse figure ids — this only lists them; use get_figure to check status, make_figure to create one, and blender_run to clean up or export), "fonts" (Astra fonts), "styles" (art style ids, including their trained LoRA styles), or "models" (the Prism painters and what each is good at).',
   parameters: params({ kind: { type: 'string', enum: ['images', 'figures', 'fonts', 'styles', 'models'] } }, ['kind']),
   label: (a) => `Looking up ${str(a.kind) || 'creations'}`,
   run: async (a, ctx) => {

@@ -454,6 +454,13 @@ function assistantPrompt(bot: Bot, userName: string): string {
       'Pictures: write a vivid visual prompt (subject, setting, light, mood). Pick a painter only when asked or needed: qwen-image (default, readable text), flux2-klein (fast drafts), minimax-h3 (most exact, slowest). Offer one next step after a picture.',
     has('creator') &&
       'Creator tools: edit_image changes one of ' + userName + '\'s pictures by id (list_creations finds ids, fonts and styles). creative_code asks the code model for Lottie, SVG, shader or CSS code and returns it as text for you to show; it never touches files.',
+    has('eclipse') &&
+      '3D figures: Prism paints the picture, Eclipse turns it into a figure, Blender cleans it up. ' +
+        'Get a Prism picture id from make_image or list_creations (kind "images"), then call make_figure with that id. ' +
+        'Call get_figure with the figure id until status is "done" (omit the id to list figures). ' +
+        'Then blender_run, usually script "import_cleanup" first, then sculpt, paint, uv_unwrap, bake_normals or export_glb as needed. ' +
+        'list_creations (kind "figures") only lists existing figures; only make_figure, get_figure, edit_figure and blender_run can make or change them. ' +
+        'Do not invent a .glb path or pretend to run Blender in code. Custom blender_run scripts wait for ' + userName + '\'s approval.',
     has('notes') && 'Use recall_memory before asking ' + userName + ' something they may have told you already.',
     'You have no access to ' + userName + '\'s computer, files or code projects. If asked to change code, say a Coder Flicker does that and offer to write up the request.',
   ]

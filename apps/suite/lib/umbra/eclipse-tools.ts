@@ -169,7 +169,7 @@ const makeFigure: ToolDef = {
     function: {
       name: 'make_figure',
       description:
-        'Turn one of the user\'s Prism pictures into a 3D figure with Eclipse (TRELLIS.2). Needs a Prism picture id (from make_image or list_creations kind "images"). Starts the job and returns straight away; the figure takes minutes. Call get_figure with the id until status is "done", then use blender_run (usually import_cleanup first) to clean it up. Quality: quick, standard (default) or best.',
+        'Step 2 of Prism → Eclipse → Blender: turn one of the user\'s Prism pictures into a 3D figure with Eclipse (TRELLIS.2). Get the picture id from make_image (a new painting) or list_creations kind "images" (an existing one). Starts the job and returns a figure id straight away; the figure takes minutes. Then call get_figure with that id until status is "done" (do not invent a .glb path). Once it is done, call blender_run with the same figure_id, usually script "import_cleanup" first. Quality: quick, standard (default) or best.',
       parameters: params(
         {
           image_id: { type: 'string', description: 'Prism picture id.' },
@@ -215,7 +215,7 @@ const getFigureTool: ToolDef = {
     function: {
       name: 'get_figure',
       description:
-        'Check one Eclipse figure by id (status, name, .glb readiness). If you omit figure_id, lists the user\'s latest figures. Use this after make_figure or edit_figure until status is done.',
+        'Step 3 of Prism → Eclipse → Blender: check one Eclipse figure by id (status, name, .glb readiness). Call this after make_figure or edit_figure until status is "done", then pass that figure_id to blender_run. If you omit figure_id, lists the user\'s latest figures (list_creations kind "figures" also lists them, but cannot start Blender).',
       parameters: params({ figure_id: { type: 'string', description: 'The figure id to check. Omit to list recent figures.' } }, []),
     },
   },
@@ -239,7 +239,7 @@ const editFigure: ToolDef = {
     function: {
       name: 'edit_figure',
       description:
-        'Make an edited copy of a finished Eclipse figure with the built-in Blender edits (turn, tip forward/back, simplify, shrink textures, hue/saturation/brightness). The original is kept. Returns a new figure id that starts as "working"; call get_figure until it is done. For sculpt, paint, cleanup or a custom script, use blender_run instead.',
+        'Optional Blender edit of a finished Eclipse figure: make a copy with built-in turns (turn, tip forward/back, simplify, shrink textures, hue/saturation/brightness). The original is kept. Returns a new figure id that starts as "working"; call get_figure until it is done. For cleanup, sculpt, paint, unwrap, bake, export or a custom script, use blender_run instead.',
       parameters: params(
         {
           figure_id: { type: 'string', description: 'The finished figure to copy and edit.' },
@@ -283,7 +283,8 @@ const blenderRun: ToolDef = {
     function: {
       name: 'blender_run',
       description:
-        'Run a headless Blender script on a finished Eclipse figure (or a .glb already in the Blender/Eclipse folders). ' +
+        'Step 4 of Prism → Eclipse → Blender: run a headless Blender script on a finished Eclipse figure (or a .glb already in the Blender/Eclipse folders). ' +
+        'First make or pick a figure (make_figure or get_figure / list_creations kind "figures"), wait until get_figure says status is "done", then pass that figure_id here. ' +
         `Scripts: ${SCRIPT_HELP}. ` +
         'Typical cleanup after Eclipse: script "import_cleanup" with the figure_id. Then sculpt, paint, uv_unwrap, bake_normals, export_glb or render_preview as needed. ' +
         'new_primitive makes a simple shape with no input. ' +

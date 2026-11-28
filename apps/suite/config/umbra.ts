@@ -157,7 +157,7 @@ export const BOT_TOOLS = [
   { id: 'read_webpage', name: 'Read web page', description: 'Opens a link and reads the page.' },
   { id: 'make_image', name: 'Make image', description: 'Paints a picture with Prism, choosing the painter (Qwen, Quicksketch or Precision) for the job.' },
   { id: 'creator', name: 'Creator tools', description: 'Edits your Prism pictures, looks up your pictures, fonts and styles, and has the code model write creative code (Lottie, SVG, shaders) as text. No files or repos.' },
-  { id: 'eclipse', name: 'Eclipse 3D', description: 'Turns a Prism picture into a 3D figure with Eclipse (TRELLIS.2), then uses Blender (no window) to clean up, sculpt, paint, unwrap, bake and export a .glb, with a preview picture.' },
+  { id: 'eclipse', name: 'Eclipse 3D', description: 'Prism → Eclipse → Blender: paint or pick a picture (make_image or list_creations), make_figure turns it into a 3D figure, get_figure waits until it is done, then blender_run cleans up and exports a .glb. Custom Blender scripts wait for your OK.' },
   { id: 'notes', name: 'Memory', description: 'Looks up what it already knows about you, and Remembers things about you between chats on its own, and shares what it learns about you with Lumen and your other Flickers.' },
   { id: 'code', name: 'Code helper', description: 'Reads and searches one project folder, and suggests changes for you to approve.' },
   { id: 'refract', name: 'Refract workshop', description: 'Copies repos into the virtual machine, edits and runs commands there, and can snapshot or roll back that work. The host PC stays untouched.' },
