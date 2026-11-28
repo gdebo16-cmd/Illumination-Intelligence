@@ -17,7 +17,12 @@ export function useBarHeight(
     const barEl = bar.current;
     const listEl = list.current;
     if (!ready || !barEl || !listEl) return;
-    const update = () => listEl.style.setProperty('--bar-h', `${barEl.offsetHeight}px`);
+    const update = () => {
+      const height = `${barEl.offsetHeight}px`;
+      listEl.style.setProperty('--bar-h', height);
+      // Also on the chat root, so a jump-to-latest control can sit just above the bar.
+      barEl.parentElement?.style.setProperty('--bar-h', height);
+    };
     update();
     const watcher = new ResizeObserver(update); // the bar grows when you type several lines
     watcher.observe(barEl);

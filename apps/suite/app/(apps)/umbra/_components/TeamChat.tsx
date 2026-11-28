@@ -13,6 +13,7 @@ import { useBarHeight } from '@/hooks/use-bar-height';
 import Flame from './Flame';
 import { useUmbraSidebar } from './UmbraShell';
 import { Steps } from './Steps';
+import { useStickToLatest } from './useStickToLatest';
 import type { AgentStep, BotMessage, Team } from './types';
 
 export default function TeamChat({ teamId }: { teamId: string }) {
@@ -80,22 +81,11 @@ export default function TeamChat({ teamId }: { teamId: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [waiting, teamId]);
 
-  useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, thinking, liveSteps]);
+  const { away, jumpToLatest } = useStickToLatest(listRef, [messages, thinking, liveSteps]);
 
   // A step started (new) or changed (a teammate made progress, or it finished).
   const applyStep = (step: AgentStep) =>
     setLiveSteps((list) => (list.some((s) => s.id === step.id) ? list.map((s) => (s.id === step.id ? step : s)) : [...list, step]));
-
-  // Tapping to type: jump the newest messages to just above the bar. iOS raises the keyboard over
-  // a few hundred milliseconds, so jump again as it settles.
-  const jumpToLatest = () => {
-    const go = () => { const el = listRef.current; if (el) el.scrollTop = el.scrollHeight; };
-    go();
-    setTimeout(go, 150);
-    setTimeout(go, 400);
-  };
 
   // The box grows with what you type (up to about six lines), then scrolls.
   useEffect(() => {
@@ -258,6 +248,11 @@ export default function TeamChat({ teamId }: { teamId: string }) {
         {error && <p className="umbra-error" role="alert">{error}</p>}
         <div ref={endRef} />
       </div>
+      {away && (
+        <button type="button" className="umbra-jump-latest" onClick={() => jumpToLatest()} aria-label="Jump to latest">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M12 5v14M5 12l7 7 7-7" /></svg>
+        </button>
+      )}
 
       <form ref={barRef} className="umbra-input" onSubmit={send}>
         <AppLauncher placement="up" />
@@ -271,7 +266,7 @@ export default function TeamChat({ teamId }: { teamId: string }) {
             aria-label={`Message ${team.name}`}
             enterKeyHint="enter"
             autoComplete="off"
-            onFocus={jumpToLatest}
+            onFocus={() => jumpToLatest(true)}
             onKeyDown={handleKeyDown}
             maxLength={4000}
           />

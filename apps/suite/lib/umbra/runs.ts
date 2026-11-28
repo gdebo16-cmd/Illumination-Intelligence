@@ -458,7 +458,7 @@ function launch(run: {
         onCheckpoint: checkpoint,
       });
       if (bot.mode === 'coder') result.reply += await rollbackIfWorse(runId);
-      const message = addMessage(bot.id, 'assistant', result.reply, result.steps);
+      const message = addMessage(bot.id, 'assistant', result.reply, result.steps, undefined, result.continueReason);
       // In the background: save this exchange for recall, and fold old messages into the chat's
       // summary once it has grown (lib/chat-memory.ts).
       maintainChat(

@@ -17,8 +17,26 @@ function keyBytes(base64Url: string): Uint8Array<ArrayBuffer> {
 }
 
 async function register(): Promise<ServiceWorkerRegistration> {
-  await navigator.serviceWorker.register('/sw.js');
+  const reg = await navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' });
+  void reg.update();
   return navigator.serviceWorker.ready;
+}
+
+function openFromPush(url: string): void {
+  let dest: URL;
+  try { dest = new URL(url, window.location.origin); } catch { return; }
+  if (dest.origin !== window.location.origin || !dest.pathname.startsWith('/umbra')) return;
+  const path = dest.pathname + dest.search + dest.hash;
+  const here = window.location.pathname + window.location.search + window.location.hash;
+  if (here === path) {
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    return;
+  }
+  if (window.location.pathname === dest.pathname && window.location.search === dest.search) {
+    window.location.hash = dest.hash;
+    return;
+  }
+  window.location.assign(path);
 }
 
 export default function PushToggle() {
@@ -51,6 +69,16 @@ export default function PushToggle() {
   useEffect(() => {
     void check();
   }, [check]);
+
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return;
+    const onMessage = (event: MessageEvent) => {
+      if (!event.data || event.data.type !== 'umbra-open' || typeof event.data.url !== 'string') return;
+      openFromPush(event.data.url);
+    };
+    navigator.serviceWorker.addEventListener('message', onMessage);
+    return () => navigator.serviceWorker.removeEventListener('message', onMessage);
+  }, []);
 
   const enable = async () => {
     setBusy(true);

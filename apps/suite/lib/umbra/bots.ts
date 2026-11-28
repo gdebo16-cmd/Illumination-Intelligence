@@ -60,6 +60,8 @@ export interface BotMessage {
   steps?: AgentStep[];
   /** For your messages: ids of the photos sent with it (lib/chat-images.ts). */
   images?: string[];
+  /** Why this reply is waiting for you to say continue, when it is. */
+  continueReason?: string;
 }
 
 export interface BotNote {
@@ -257,13 +259,13 @@ export function deleteBot(userId: string, id: string): boolean {
 
 // ------------------------------------------------------------------ chat
 
-type MessageRow = Omit<BotMessage, 'steps' | 'images'> & { steps: string | null; images: string | null };
+type MessageRow = Omit<BotMessage, 'steps' | 'images' | 'continueReason'> & { steps: string | null; images: string | null; continueReason: string | null };
 
 export function listMessages(botId: string, limit = 200): BotMessage[] {
   // Newest `limit` messages, returned oldest-first for display.
   const rows = db
     .prepare(
-      `SELECT id, role, content, createdAt, steps, images FROM UmbraMessage
+      `SELECT id, role, content, createdAt, steps, images, continue_reason AS continueReason FROM UmbraMessage
        WHERE bot_id = ? ORDER BY createdAt DESC, rowid DESC LIMIT ?`,
     )
     .all(botId, limit) as unknown as MessageRow[];
@@ -272,7 +274,10 @@ export function listMessages(botId: string, limit = 200): BotMessage[] {
     try {
       parsed = steps ? JSON.parse(steps) : undefined;
     } catch {}
-    const message: BotMessage = parsed?.length ? { ...m, steps: parsed } : m;
+    const { continueReason: rawReason, ...rest } = m;
+    const reason = typeof rawReason === 'string' ? rawReason.trim() : '';
+    const message: BotMessage = parsed?.length ? { ...rest, steps: parsed } : { ...rest };
+    if (reason) message.continueReason = reason;
     const photos = photoIds(images);
     if (photos.length) message.images = photos;
     return message;
@@ -298,15 +303,18 @@ export function addMessage(
   steps?: AgentStep[],
   /** Ids of photos sent with the message, already saved with savePhotos(). */
   images?: string[],
+  continueReason?: string,
 ): BotMessage {
   const message: BotMessage = { id: crypto.randomUUID(), role, content, createdAt: new Date().toISOString() };
   if (steps?.length) message.steps = steps;
   if (images?.length) message.images = images;
+  const reason = role === 'assistant' && continueReason && continueReason.trim() ? continueReason.trim() : '';
+  if (reason) message.continueReason = reason;
   // A reply keeps a short log of what the Flicker did for it, read back in later turns.
   const workLog = role === 'assistant' && steps?.length ? workLogFromSteps(steps) : '';
-  db.prepare('INSERT INTO UmbraMessage (id, bot_id, role, content, createdAt, steps, images, work_log) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(
+  db.prepare('INSERT INTO UmbraMessage (id, bot_id, role, content, createdAt, steps, images, work_log, continue_reason) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
     message.id, botId, role, content, message.createdAt, steps?.length ? JSON.stringify(steps) : null,
-    images?.length ? JSON.stringify(images) : null, workLog || null,
+    images?.length ? JSON.stringify(images) : null, workLog || null, reason || null,
   );
   db.prepare('UPDATE UmbraBot SET updatedAt = ? WHERE id = ?').run(message.createdAt, botId);
   // A document the Flicker wrote goes to Umbra's artifacts too.

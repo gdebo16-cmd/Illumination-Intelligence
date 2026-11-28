@@ -229,7 +229,7 @@ export function coderAfterRun(r: {
     if (queueRun && q) {
       const stop = (status: QueueStatus, note: string, title: string) => {
         setQueue(r.botId, { status, note });
-        if (!waiting) notifyRunEnd(r.userId, r.botId, title, `${note} ${runSummary(r.steps, r.reply)}`);
+        if (!waiting) notifyRunEnd(r.userId, r.botId, title, `${note} ${runSummary(r.steps, r.reply)}`, status === 'blocked' ? 'approval' : undefined);
       };
       const sendNext = () => {
         // Re-read so a stop during this run takes effect right away (no follow-on run).
@@ -266,7 +266,7 @@ export function coderAfterRun(r: {
     }
     if (waiting) return;
     const title = r.failed ? `${r.botName} stopped with an error` : r.continueReason ? `${r.botName} wants to keep going` : `${r.botName} finished`;
-    notifyRunEnd(r.userId, r.botId, title, runSummary(r.steps, r.reply, r.continueReason));
+    notifyRunEnd(r.userId, r.botId, title, runSummary(r.steps, r.reply, r.continueReason), r.continueReason ? 'continue' : undefined);
   } catch {
     // Never let the end-of-run extras break the run.
   }

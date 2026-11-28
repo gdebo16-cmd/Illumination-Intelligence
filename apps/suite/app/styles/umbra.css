@@ -1119,3 +1119,66 @@ button.umbra-card { font: inherit; cursor: pointer; }
   color: #9aa0b4; }
 .umbra-coder-note.is-error {
   color: #f08c8c; }
+
+.umbra-continue-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.45rem;
+  margin: 0.55rem 0 0.15rem;
+}
+.umbra-continue-note {
+  margin: 0;
+  font-size: 0.85rem;
+  color: #9aa0b4;
+}
+.umbra-continue {
+  min-height: 40px;
+  padding: 0.4rem 1rem;
+  font: inherit;
+  font-weight: 600;
+  color: #0b0b14;
+  background: var(--bot-color, #c9a46c);
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.umbra-continue:active { opacity: 0.85; }
+.umbra-attention {
+  animation: umbra-attention-pulse 1.4s ease-out 2;
+}
+@keyframes umbra-attention-pulse {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--bot-color, #c9a46c) 65%, transparent); }
+  100% { box-shadow: 0 0 0 14px transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .umbra-attention { animation: none; }
+}
+
+/* Jump-to-latest: a bare down arrow above the composer when you've scrolled up. */
+.umbra-chat { position: relative; }
+.umbra-messages { overflow-anchor: none; }
+.umbra-jump-latest {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--bar-h, 5.5rem) + 0.15rem);
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  padding: 0;
+  color: #d5d7ea;
+  background: none;
+  border: none;
+  box-shadow: none;
+  border-radius: 0;
+  transform: translateX(-50%);
+  cursor: pointer;
+}
+.umbra-jump-latest:active { opacity: 0.7; }
+@media (prefers-reduced-motion: reduce) {
+  .umbra-jump-latest { transition: none; }
+}

@@ -24,20 +24,34 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const target = new URL((event.notification.data && event.notification.data.url) || '/umbra', self.location.origin).href;
+  const target = new URL((event.notification.data && event.notification.data.url) || '/umbra', self.location.origin);
+  // Only open our own app, never a URL from a bad payload.
+  if (target.origin !== self.location.origin || !target.pathname.startsWith('/umbra')) {
+    target.pathname = '/umbra';
+    target.search = '';
+    target.hash = '';
+  }
+  const href = target.href;
+  const path = target.pathname + target.search + target.hash;
   event.waitUntil(
     (async () => {
       const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
       for (const client of windows) {
         try {
+          let here;
+          try { here = new URL(client.url); } catch (e) { continue; }
+          if (here.origin !== target.origin) continue;
           await client.focus();
-          if ('navigate' in client) await client.navigate(target);
+          if (client.url !== href && 'navigate' in client) {
+            try { await client.navigate(href); } catch (e) { /* iOS often ignores navigate; postMessage below still opens the link. */ }
+          }
+          if (client.postMessage) client.postMessage({ type: 'umbra-open', url: path });
           return;
         } catch (e) {
           // Try the next window, then fall back to opening a new one.
         }
       }
-      await self.clients.openWindow(target);
+      await self.clients.openWindow(href);
     })(),
   );
 });

@@ -131,6 +131,12 @@ async function sendToUser(userId: string, payload: PushPayload): Promise<number>
   return sent;
 }
 
+/** The Umbra chat for a Flicker, optionally scrolled to Continue or a given approval. */
+export function botChatUrl(botId: string, hash?: string): string {
+  const path = `/umbra/${encodeURIComponent(botId)}`;
+  return hash ? `${path}#${hash}` : path;
+}
+
 /** A test push to this user's devices. Returns how many were reached. */
 export function sendTestPush(userId: string): Promise<number> {
   return sendToUser(userId, { title: 'Umbra notifications are on', body: 'You will be told here when a Flicker needs your OK.', url: '/umbra', tag: 'umbra-test' });
@@ -146,7 +152,7 @@ export function notifyContinue(userId: string, botId: string, reason: string): v
     void sendToUser(userId, {
       title: `${name} wants to keep going`,
       body: scrubForPush(reason),
-      url: `/umbra/${encodeURIComponent(botId)}`,
+      url: botChatUrl(botId, 'continue'),
       tag: `continue-${botId}`,
     }).catch(() => {});
   } catch {
@@ -155,11 +161,11 @@ export function notifyContinue(userId: string, botId: string, reason: string): v
 }
 
 /** One push when a Coder run ends: `title` is the headline, `body` a one-line summary. Never throws. */
-export function notifyRunEnd(userId: string, botId: string, title: string, body: string): void {
+export function notifyRunEnd(userId: string, botId: string, title: string, body: string, hash?: string): void {
   try {
     if (!configure()) return;
     ready();
-    void sendToUser(userId, { title: scrubForPush(title, 60), body: scrubForPush(body, 170), url: `/umbra/${encodeURIComponent(botId)}`, tag: `run-${botId}` }).catch(() => {});
+    void sendToUser(userId, { title: scrubForPush(title, 60), body: scrubForPush(body, 170), url: botChatUrl(botId, hash), tag: `run-${botId}` }).catch(() => {});
   } catch {
     // A notification problem must never stop the reply itself.
   }
@@ -172,7 +178,7 @@ export function notifyApproval(userId: string, botId: string, approvalId: string
     const bot = db.prepare('SELECT name FROM UmbraBot WHERE id = ?').get(botId) as { name?: string } | undefined;
     const name = scrubForPush(bot?.name || 'A Flicker', 40);
     const what = scrubForPush((detail[0] || title).replace(/^Command:\s*/i, ''));
-    void sendToUser(userId, { title: `${name} needs your OK`, body: what, url: `/umbra/${encodeURIComponent(botId)}`, tag: approvalId }).catch(() => {});
+    void sendToUser(userId, { title: `${name} needs your OK`, body: what, url: botChatUrl(botId, `approval-${approvalId}`), tag: approvalId }).catch(() => {});
   } catch {
     // A notification problem must never stop the approval itself.
   }

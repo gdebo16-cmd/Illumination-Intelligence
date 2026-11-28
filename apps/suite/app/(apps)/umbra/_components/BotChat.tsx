@@ -15,6 +15,7 @@ import Flame from './Flame';
 import CoderPanel from './CoderPanel';
 import { useUmbraMode, useUmbraSidebar } from './UmbraShell';
 import { Steps } from './Steps';
+import { useStickToLatest } from './useStickToLatest';
 import type { AgentStep, Bot, BotMessage } from './types';
 
 type HubRepo = {
@@ -68,6 +69,22 @@ export default function BotChat({ botId }: { botId: string }) {
       })
       .catch((err: Error) => setError(err.message));
   }, [botId]);
+
+  // A push opens /umbra/<id>#continue or #approval-<id>. Scroll that control into view once the chat is on screen.
+  useEffect(() => {
+    const show = () => {
+      const hash = window.location.hash.replace(/^#/, '');
+      if (!hash) return;
+      const el = (hash === 'continue' ? document.getElementById('umbra-continue') : document.getElementById(hash))
+        || (hash.startsWith('approval') ? document.querySelector<HTMLElement>('.umbra-approval.is-pending') : null);
+      if (!el) return;
+      el.classList.add('umbra-attention');
+      el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    };
+    const t = window.setTimeout(show, 80);
+    window.addEventListener('hashchange', show);
+    return () => { window.clearTimeout(t); window.removeEventListener('hashchange', show); };
+  }, [messages, thinking, botId]);
 
   useEffect(() => {
     if (!usesWorkshop) return;
@@ -134,22 +151,11 @@ export default function BotChat({ botId }: { botId: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [waiting, botId]);
 
-  useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, thinking, liveSteps]);
+  const { away, jumpToLatest } = useStickToLatest(listRef, [messages, thinking, liveSteps]);
 
   // A step started (new) or finished (replace the running version).
   const applyStep = (step: AgentStep) =>
     setLiveSteps((list) => (list.some((s) => s.id === step.id) ? list.map((s) => (s.id === step.id ? step : s)) : [...list, step]));
-
-  // Tapping to type: jump the newest messages to just above the bar. iOS raises the keyboard over
-  // a few hundred milliseconds, so jump again as it settles.
-  const jumpToLatest = () => {
-    const go = () => { const el = listRef.current; if (el) el.scrollTop = el.scrollHeight; };
-    go();
-    setTimeout(go, 150);
-    setTimeout(go, 400);
-  };
 
   // The box grows with what you type (up to about six lines), then scrolls.
   useEffect(() => {
@@ -216,19 +222,7 @@ export default function BotChat({ botId }: { botId: string }) {
     }
   };
 
-  const send = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const text = input.trim();
-    // A photo can go on its own; otherwise there has to be something written.
-    if (!text && photos.length === 0) return;
-    if (thinking) {
-      const queuedPhotos = takePhotos();
-      setInput('');
-      void queueMessage(text, queuedPhotos);
-      return;
-    }
-    const sending = takePhotos();
-    setInput('');
+  const post = async (text: string, sending: ReturnType<typeof takePhotos> = []) => {
     setError('');
     setLiveSteps([]);
     setThinking(true);
@@ -306,6 +300,27 @@ export default function BotChat({ botId }: { botId: string }) {
       // Also picks up a message queued meanwhile, which starts as soon as this reply is done.
       void syncChat();
     }
+  };
+
+  const send = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const text = input.trim();
+    // A photo can go on its own; otherwise there has to be something written.
+    if (!text && photos.length === 0) return;
+    if (thinking) {
+      const queuedPhotos = takePhotos();
+      setInput('');
+      void queueMessage(text, queuedPhotos);
+      return;
+    }
+    const sending = takePhotos();
+    setInput('');
+    await post(text, sending);
+  };
+
+  const sendContinue = () => {
+    if (thinking) return;
+    void post('continue');
   };
 
   const clearChat = async () => {
@@ -407,7 +422,7 @@ export default function BotChat({ botId }: { botId: string }) {
             </p>
           </div>
         )}
-        {messages.map((m) => (
+        {messages.map((m, i) => (
           <div key={m.id} className={`umbra-message ${m.role}${m.queued ? ' queued' : ''}`}>
             {m.role === 'assistant'}
             {m.queued && <span className="umbra-queued-label">Queued: starts when {bot.name} is free</span>}
@@ -424,6 +439,12 @@ export default function BotChat({ botId }: { botId: string }) {
                 </>
               )}
             </div>
+            {m.role === 'assistant' && m.continueReason && i === messages.length - 1 && !thinking && (
+              <div className="umbra-continue-row">
+                <p className="umbra-continue-note">{m.continueReason}</p>
+                <button type="button" id="umbra-continue" className="umbra-continue" onClick={sendContinue}>Continue</button>
+              </div>
+            )}
           </div>
         ))}
         {thinking && (
@@ -436,6 +457,11 @@ export default function BotChat({ botId }: { botId: string }) {
         {error && <p className="umbra-error" role="alert">{error}</p>}
         <div ref={endRef} />
       </div>
+      {away && (
+        <button type="button" className="umbra-jump-latest" onClick={() => jumpToLatest()} aria-label="Jump to latest">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M12 5v14M5 12l7 7 7-7" /></svg>
+        </button>
+      )}
 
       {/* Your message */}
       <form ref={barRef} className="umbra-input" onSubmit={send}>
@@ -451,7 +477,7 @@ export default function BotChat({ botId }: { botId: string }) {
             aria-label={`Message ${bot.name}`}
             enterKeyHint="enter"
             autoComplete="off"
-            onFocus={jumpToLatest}
+            onFocus={() => jumpToLatest(true)}
             onKeyDown={handleKeyDown}
             onPaste={onPaste}
             maxLength={4000}

@@ -7,8 +7,8 @@ import Flame from './Flame';
 import type { AgentStep, ApprovalRequest, CodeEdit } from './types';
 
 // The work behind a reply, folded into one line above it, the way Claude shows its thinking.
-// While the Flicker works, the line says what it is doing right now (while it thinks, the newest
-// line of its thinking). Afterwards it sums the work up ("Thought for 12s · 4 steps"). Tap it to
+// While the Flicker works, the line is a short status (Thinking…, Searching…, Drawing…). Afterwards
+// it sums the work up ("Thought for 12s · 4 steps"). Tap it to
 // open the timeline: thinking, what the bot said on the way, and each tool, in order.
 // Anything waiting on you (a change to apply, a restart to approve) opens it by itself, and
 // pictures stay in view below it. With `flame`, the Flicker itself sits beside whatever it is
@@ -58,12 +58,21 @@ function deepestRunning(steps: AgentStep[]): AgentStep | undefined {
   return found;
 }
 
-const lastLine = (text: string) => text.trim().split(/\n+/).pop()?.trim() ?? '';
+/** Short live status, the same line Coder already uses: what it's doing, not a cycling thought. */
+const ACTIVITY: Array<[RegExp, string]> = [
+  [/search|research/, 'Searching'],
+  [/^(save_note|recall_memory|host_lesson|project_notes|log_learning)$/, 'Remembering'],
+  [/image|creative_code|list_creations/, 'Drawing'],
+  [/figure|blender/, 'Building'],
+  [/^(read_|host_read|host_list|host_definition|host_summarize|list_folder|refract_list|refract_read|refract_workspaces|recent_changes|check_page)/, 'Reading'],
+  [/write|edit|propose_edit/, 'Writing'],
+  [/^(host_run|host_tests|host_git|refract_run|refract_commit|refract_push|refract_pull|refract_clone|refract_start|refract_snapshot|refract_merge|restart_prod|prod_status|cursor_)/, 'Working'],
+];
 
 function liveTitle(running: AgentStep | undefined): string {
-  if (!running) return 'Thinking…';
-  if (running.tool === 'thinking') return (running.thought && lastLine(running.thought)) || 'Thinking…';
-  return `${running.label}…`;
+  if (!running || running.tool === 'thinking' || running.tool === 'note' || running.tool === 'note_progress' || running.tool === 'resume') return 'Thinking…';
+  const hit = ACTIVITY.find(([re]) => re.test(running.tool));
+  return `${hit ? hit[1] : 'Thinking'}…`;
 }
 
 /** How long a finished "Thinking" step took (older saved steps only have it in their label). */
@@ -243,7 +252,7 @@ function ApprovalCard({ approval: live }: { approval: ApprovalRequest }) {
   }[approval.status];
   const tone = approval.status === 'failed' || approval.outcome === 'failed' ? 'is-failed' : approval.outcome === 'done' ? 'is-applied' : '';
   return (
-    <span className={`umbra-edit umbra-approval is-${approval.status} ${tone}`}>
+    <span id={`approval-${approval.id}`} className={`umbra-edit umbra-approval is-${approval.status} ${tone}`}>
       <span className="umbra-approval-title">{approval.title}</span>
       <span className="umbra-approval-steps">
         {approval.detail.map((line, i) => (

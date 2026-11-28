@@ -383,6 +383,8 @@ addColumn('UmbraMessage', 'images', 'TEXT');
 // A Flicker's reply: the short log of what it did for it (files read, edits made, commands run),
 // read back with the reply in later turns and saved with it for recall (lib/chat-memory.ts).
 addColumn('UmbraMessage', 'work_log', 'TEXT');
+// Why a reply is waiting for the user to say continue (shown as a Continue button in the chat).
+addColumn('UmbraMessage', 'continue_reason', 'TEXT');
 
 // Astra: the fonts each profile makes. `glyphs` will hold the drawn letters as JSON
 // (empty for now; the drawing pad fills it in later).

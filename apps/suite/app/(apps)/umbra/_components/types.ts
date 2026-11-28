@@ -77,6 +77,8 @@ export interface BotMessage {
   images?: string[];
   /** Sent while the Flicker was busy: waiting its turn, starts when the current reply is done. */
   queued?: boolean;
+  /** Why this reply is waiting for you to say continue, when it is. */
+  continueReason?: string;
 }
 
 export interface Task {

@@ -29,8 +29,8 @@ import type { AgentStep, ToolContext, ToolDef } from './types';
 type Priority = 'high' | 'low';
 
 const OLLAMA_URL = process.env.OLLAMA_URL ?? 'http://localhost:11434';
-const MAX_ROUNDS = 10;
-// Working on code takes more looking around (list, search, read, read again…) before answering.
+const MAX_ROUNDS = 28;
+// Everyday Flickers used to stop after 10 tool rounds; they now get the same room as Coder mode.
 const MAX_ROUNDS_CODE = 28;
 // Read/list/search rounds cannot use the whole budget; the last ACTION_RESERVE rounds stay for edits and commands.
 const MAX_READ_ROUNDS = 14;
