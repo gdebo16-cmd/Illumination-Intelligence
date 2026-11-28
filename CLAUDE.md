@@ -31,6 +31,7 @@ Every path in this file is written from the top of the repo, so `apps/suite/lib/
 - `apps/suite/app/api/<app>/`: the server addresses the pages call.
 - `apps/suite/components/`, `apps/suite/hooks/`: shared by more than one app.
 - `apps/suite/config/`: settings that both the browser and the server can read (models, tools, styles).
+- `apps/suite/core/`: what every app plugs into (Project Twilight is moving shared code here). So far: `apps/suite/core/models/ollama.ts`, the one place the app sends work to the local Ollama (address, "stay loaded" setting, time limit, error wording). Never call Ollama's chat or embed addresses with `fetch` anywhere else.
 - `apps/suite/lib/`: server code. `apps/suite/lib/db.ts` makes the SQLite tables (new columns are added with `addColumn`).
 - `apps/suite/data/`: the SQLite databases. Not in git.
 

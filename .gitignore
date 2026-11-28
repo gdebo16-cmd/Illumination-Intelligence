@@ -39,6 +39,8 @@ desktop.ini
 # Generated work and weights. Local models and image outputs stay on disk.
 outputs/
 models/
+# ...but not the app's own code folder for talking to models.
+!apps/suite/core/models/
 **/*.safetensors
 **/*.gguf
 **/*.ckpt

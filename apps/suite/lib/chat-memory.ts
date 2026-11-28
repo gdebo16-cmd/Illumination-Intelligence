@@ -22,10 +22,11 @@
 
 import 'server-only';
 import db from '@/lib/db';
-import { localOnly, thinkSetting } from '@/config/models';
+import { localOnly } from '@/config/models';
 import { chatKey, PHOTO_CONTEXT_CHARS, photoIds } from '@/lib/chat-images';
 import { buildMemoryBlock, embed, EMBED_TAG, fromBlob, hasMemories, keyTerms, matchScore, toBlob } from '@/lib/memory';
-import { gpuQueue, OLLAMA_KEEP_ALIVE, OLLAMA_URL } from '@/lib/queue';
+import { gpuQueue } from '@/lib/queue';
+import { askOllama } from '@/core/models/ollama';
 
 /** Which chat, and where its messages are kept. */
 export interface ChatRef {
@@ -408,24 +409,18 @@ async function foldSummary(chat: ChatRef, model: string, numCtx: number, budget:
       })
       .join('\n\n');
 
-    const res = await fetch(`${OLLAMA_URL}/api/chat`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model,
-        stream: false,
-        // The same window the chat uses: Ollama loads a model again when the size changes.
-        options: { temperature: 0.2, num_ctx: numCtx, num_predict: 600 },
-        keep_alive: OLLAMA_KEEP_ALIVE,
-        ...thinkSetting(model, false),
-        messages: [
-          { role: 'system', content: SUMMARY_SYSTEM },
-          { role: 'user', content: `SUMMARY SO FAR:\n${state.summary || '(none yet)'}\n\nNEXT MESSAGES:\n${transcript}` },
-        ],
-      }),
+    const body = await askOllama({
+      model,
+      // The same window the chat uses: Ollama loads a model again when the size changes.
+      numCtx,
+      temperature: 0.2,
+      numPredict: 600,
+      think: false,
+      messages: [
+        { role: 'system', content: SUMMARY_SYSTEM },
+        { role: 'user', content: `SUMMARY SO FAR:\n${state.summary || '(none yet)'}\n\nNEXT MESSAGES:\n${transcript}` },
+      ],
     });
-    if (!res.ok) throw new Error(`summary failed: ${res.status}`);
-    const body = (await res.json()) as { message?: { content?: string } };
     const summary = (body.message?.content ?? '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
     if (!summary) return; // nothing usable: leave the messages where they are and try again next time
 

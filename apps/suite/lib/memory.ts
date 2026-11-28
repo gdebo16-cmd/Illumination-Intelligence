@@ -10,10 +10,9 @@
 // What a chat itself remembers (its running summary, and recall of past exchanges) is in
 // lib/chat-memory.ts, which uses the embedding helpers here.
 import 'server-only';
-import { localOnly, thinkSetting } from '@/config/models';
-import { OLLAMA_KEEP_ALIVE } from '@/lib/queue';
+import { localOnly } from '@/config/models';
+import { askOllama, ollamaEmbed } from '@/core/models/ollama';
 
-const OLLAMA = process.env.OLLAMA_URL ?? 'http://localhost:11434';
 // The model that reads a chat for things worth remembering. Normally it's the model the chat just
 // used: that one is already on the graphics card, so nothing has to be unloaded and loaded again
 // around every message. Set MEMORY_EXTRACT_MODEL in .env to always use one particular model.
@@ -117,18 +116,12 @@ const OPS_SCHEMA = {
 /** `kind`: 'document' for text being stored, 'query' for text used to search what's stored. */
 export async function embed(texts: string[], kind: 'query' | 'document'): Promise<Float32Array[]> {
   const prefix = USES_TASK_PREFIX ? (kind === 'query' ? 'search_query: ' : 'search_document: ') : '';
-  const res = await fetch(`${OLLAMA}/api/embed`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      model: EMBED_MODEL,
-      input: texts.map((t) => prefix + t),
-      ...(EMBED_ON_GPU ? {} : { options: { num_gpu: 0 } }),
-    }),
+  const embeddings = await ollamaEmbed({
+    model: EMBED_MODEL,
+    input: texts.map((t) => prefix + t),
+    ...(EMBED_ON_GPU ? {} : { options: { num_gpu: 0 } }),
   });
-  if (!res.ok) throw new Error(`embed failed: ${res.status}`);
-  const data = (await res.json()) as { embeddings: number[][] };
-  return data.embeddings.map((e) => Float32Array.from(e));
+  return embeddings.map((e) => Float32Array.from(e));
 }
 
 // node:sqlite takes Uint8Array for BLOBs and returns Uint8Array.
@@ -272,28 +265,21 @@ export async function extractMemories(
       .map((m) => `[${m.id}] (${m.bot_id ? `${botName} only, ` : ''}${m.category}) ${m.fact}`)
       .join('\n') || '(none)';
 
-  const res = await fetch(`${OLLAMA}/api/chat`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      model,
-      stream: false,
-      format: OPS_SCHEMA, // structured output keeps the JSON valid
-      options: { temperature: 0, num_ctx: numCtx },
-      keep_alive: OLLAMA_KEEP_ALIVE, // the same as the chat's, so this doesn't shorten it
-      ...thinkSetting(model, false), // sorting facts needs no long reasoning
-      messages: [
-        { role: 'system', content: EXTRACTION_SYSTEM + (botName ? flickerScopeRule(botName) : '') },
-        { role: 'user', content: `EXISTING MEMORIES:\n${existing}\n\nNEW CONVERSATION:\n${transcript}` },
-      ],
-    }),
+  const body = await askOllama({
+    model,
+    format: OPS_SCHEMA, // structured output keeps the JSON valid
+    numCtx,
+    temperature: 0,
+    think: false, // sorting facts needs no long reasoning
+    messages: [
+      { role: 'system', content: EXTRACTION_SYSTEM + (botName ? flickerScopeRule(botName) : '') },
+      { role: 'user', content: `EXISTING MEMORIES:\n${existing}\n\nNEW CONVERSATION:\n${transcript}` },
+    ],
   });
-  if (!res.ok) throw new Error(`extract failed: ${res.status}`);
-  const body = (await res.json()) as { message: { content: string } };
 
   let ops: Op[] = [];
   try {
-    ops = JSON.parse(body.message.content).operations ?? [];
+    ops = JSON.parse(body.message?.content ?? '').operations ?? [];
   } catch {
     return; // bad JSON: leave the cursor where it is and retry next time
   }

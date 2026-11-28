@@ -7,9 +7,10 @@
 // never a broken one. Anything the model gets wrong is cleaned up or dropped in clean() below.
 
 import 'server-only';
-import { BACKGROUND_MODEL, thinkSetting } from '@/config/models';
+import { BACKGROUND_MODEL } from '@/config/models';
 import { MAX_SECONDS, MIN_SECONDS, MOVES, START_SHAPES, type Pivot } from '@/config/halo';
-import { gpuQueue, OLLAMA_KEEP_ALIVE, OLLAMA_NUM_CTX, OLLAMA_URL } from '@/lib/queue';
+import { gpuQueue, OLLAMA_NUM_CTX } from '@/lib/queue';
+import { askOllama, ModelError } from '@/core/models/ollama';
 import { MAX_INNER_LAYERS, type InnerLayer } from './lottie';
 import { defaultValues, TEMPLATES, type TemplateSetting, type TemplateValues } from './templates';
 
@@ -190,30 +191,23 @@ function clean(raw: unknown): DescribedAnimation {
 export async function describeAnimation(description: string, userId: string): Promise<DescribedAnimation> {
   const model = BACKGROUND_MODEL;
   const reply = await gpuQueue.add(async () => {
-    let res: Response;
     try {
-      res = await fetch(`${OLLAMA_URL}/api/chat`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: AbortSignal.timeout(TIMEOUT_MS),
-        body: JSON.stringify({
-          model,
-          messages: [
-            { role: 'system', content: SYSTEM },
-            { role: 'user', content: description },
-          ],
-          stream: false,
-          format: SCHEMA,
-          options: { num_ctx: OLLAMA_NUM_CTX, temperature: 0.4 }, // same context size as other jobs, so the model isn't reloaded
-          keep_alive: OLLAMA_KEEP_ALIVE,
-          ...thinkSetting(model, false),
-        }),
+      return await askOllama({
+        model,
+        format: SCHEMA,
+        numCtx: OLLAMA_NUM_CTX, // same context size as other jobs, so the model isn't reloaded
+        temperature: 0.4,
+        think: false,
+        timeoutMs: TIMEOUT_MS,
+        messages: [
+          { role: 'system', content: SYSTEM },
+          { role: 'user', content: description },
+        ],
       });
-    } catch {
-      throw new Error('Couldn’t reach Ollama. Is it running?');
+    } catch (err) {
+      if (err instanceof ModelError && err.kind === 'unreachable') throw new Error('Couldn’t reach Ollama. Is it running?');
+      throw err;
     }
-    if (!res.ok) throw new Error(`Ollama answered ${res.status}: ${(await res.text()).slice(0, 300)}`);
-    return (await res.json()) as { message?: { content?: string } };
   }, 'high', 'ollama', { userId, model });
   let parsed: unknown;
   try {

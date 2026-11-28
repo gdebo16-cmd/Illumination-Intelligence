@@ -6,8 +6,8 @@
 // These jobs stay off the Alienware (primary-80b / assist-30b) so a Coder Flicker's run is not slowed.
 
 import { jobModel } from '@/config/job-models';
-import { thinkSetting } from '@/config/models';
-import { gpuQueue, OLLAMA_CHAT_NUM_CTX, OLLAMA_KEEP_ALIVE, OLLAMA_URL } from '@/lib/queue';
+import { gpuQueue, OLLAMA_CHAT_NUM_CTX } from '@/lib/queue';
+import { askOllama } from '@/core/models/ollama';
 import { params, str, type Capability } from './contract';
 
 const FORMATS: Record<string, string> = {
@@ -39,12 +39,14 @@ export const creativeCode: Capability = {
     if (!brief) throw new Error('No brief given.');
     const format = FORMATS[str(a.format)] ? str(a.format) : 'other';
     const model = jobModel(str(a.depth) === 'deep' ? 'code_deep' : 'code_quick', a.model);
-    const reply = await gpuQueue.add(async () => {
-      const res = await fetch(`${OLLAMA_URL}/api/chat`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+    const reply = await gpuQueue.add(
+      () =>
+        askOllama({
           model,
+          numCtx: OLLAMA_CHAT_NUM_CTX,
+          numPredict: 4096,
+          temperature: 0.4,
+          think: false,
           messages: [
             {
               role: 'system',
@@ -54,15 +56,8 @@ export const creativeCode: Capability = {
             },
             { role: 'user', content: brief },
           ],
-          stream: false,
-          ...thinkSetting(model, false),
-          options: { num_ctx: OLLAMA_CHAT_NUM_CTX, num_predict: 4096, temperature: 0.4 },
-          keep_alive: OLLAMA_KEEP_ALIVE,
         }),
-      });
-      if (!res.ok) throw new Error(`Ollama error ${res.status}: ${(await res.text()).slice(0, 300)}`);
-      return (await res.json()) as { message?: { content?: string } };
-    }, ctx.priority ?? 'high', 'ollama', { userId: ctx.userId, model });
+      ctx.priority ?? 'high', 'ollama', { userId: ctx.userId, model });
     const text = (reply.message?.content ?? '').trim();
     if (!text) throw new Error('The model sent nothing back.');
     return { output: text.slice(0, 14000), summary: `${format} from ${model}`, detail: text.slice(0, 14000) };

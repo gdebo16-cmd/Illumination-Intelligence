@@ -4,7 +4,8 @@ import db from '@/lib/db';
 import { extractMemories, extractModelFor } from '@/lib/memory';
 import { calculateUsedHistory, chatContext, fitHistory, historyBudget, lumenChat, maintainChat, recall } from '@/lib/chat-memory';
 import { getCurrentUserId, noProfile } from '@/lib/user';
-import { gpuQueue, OLLAMA_KEEP_ALIVE, OLLAMA_CHAT_NUM_CTX } from '@/lib/queue';
+import { gpuQueue, OLLAMA_CHAT_NUM_CTX } from '@/lib/queue';
+import { ollamaChat } from '@/core/models/ollama';
 import { BASE_SYSTEM_PROMPT, DOCUMENT_SYSTEM_PROMPT } from '@/lib/prompts';
 import { AUTO_MODEL, CLOUD_HISTORY_CHARS, CLOUD_MODEL, canSeeImages, isCloudModel, thinkSetting } from '@/config/models';
 import { resolveAssistantModel } from '@/config/job-models';
@@ -16,7 +17,6 @@ import {
   chatKey, PhotoError, PHOTO_CONTEXT_CHARS, preparePhotos, savePhotos, uploadedPhotos, withPhotos,
 } from '@/lib/chat-images';
 
-const OLLAMA_URL = process.env.OLLAMA_URL ?? 'http://localhost:11434';
 const DEFAULT_MODEL = 'qwen3-coder:30b';
 
 export async function POST(req: Request) {
@@ -149,17 +149,7 @@ export async function POST(req: Request) {
     const ask = async () => {
       const res = viaCloud
         ? await cloudChat({ model: chatModel, messages, stream: false, ...thinkSetting(chatModel, true) })
-        : await fetch(`${OLLAMA_URL}/api/chat`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              model: chatModel,
-              messages,
-              stream: false,
-              options: { num_ctx: OLLAMA_CHAT_NUM_CTX },
-              keep_alive: OLLAMA_KEEP_ALIVE, // stay loaded a while for the next message (lib/queue.ts)
-            }),
-          });
+        : await ollamaChat({ model: chatModel, messages, numCtx: OLLAMA_CHAT_NUM_CTX });
       if (!res.ok) {
         // Ollama puts the real reason in the body; keep it for the server log.
         const detail = (await res.text().catch(() => '')).slice(0, 300);

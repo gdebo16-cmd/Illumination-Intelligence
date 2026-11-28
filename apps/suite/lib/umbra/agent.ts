@@ -11,7 +11,8 @@
 
 import 'server-only';
 import crypto from 'node:crypto';
-import { gpuQueue, OLLAMA_CHAT_NUM_CTX, OLLAMA_KEEP_ALIVE, OLLAMA_NUM_CTX } from '@/lib/queue';
+import { gpuQueue, OLLAMA_CHAT_NUM_CTX, OLLAMA_NUM_CTX, OLLAMA_URL } from '@/lib/queue';
+import { ollamaChat } from '@/core/models/ollama';
 import type { ToolId } from '@/config/umbra';
 import { RECALL_RESERVE_CHARS } from '@/lib/chat-memory';
 import { PHOTO_CONTEXT_CHARS } from '@/lib/chat-images';
@@ -28,7 +29,6 @@ import type { AgentStep, ToolContext, ToolDef } from './types';
 /** 'high' for live chat; 'low' for background tasks, so they never make a chat wait. */
 type Priority = 'high' | 'low';
 
-const OLLAMA_URL = process.env.OLLAMA_URL ?? 'http://localhost:11434';
 const MAX_ROUNDS = 28;
 // Everyday Flickers used to stop after 10 tool rounds; they now get the same room as Coder mode.
 const MAX_ROUNDS_CODE = 28;
@@ -432,19 +432,9 @@ async function askModel(
       ...(tools.length ? { tools } : {}),
     };
     if (cloud) return cloudChat(body);
-    return fetch(`${OLLAMA_URL}/api/chat`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        ...body,
-        options: {
-          num_ctx: numCtx,
-          ...(numPredict ? { num_predict: numPredict } : {}),
-          ...(temperature !== undefined ? { temperature } : {}),
-        },
-        keep_alive: OLLAMA_KEEP_ALIVE, // stay loaded a while for the next message (lib/queue.ts)
-      }),
-    });
+    // The local Ollama: the one shared sender (core/models/ollama.ts) adds the address, the
+    // "stay loaded" setting and a time limit.
+    return ollamaChat({ model, messages: body.messages, tools, think, stream: think, numCtx, numPredict, temperature });
   };
 
   const run = async () => {

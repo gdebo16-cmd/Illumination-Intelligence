@@ -6,8 +6,9 @@
 // reachable, writeFromScan() gives the plainer version the scan can write on its own.
 
 import 'server-only';
-import { PAGE_MODELS, thinkSetting } from '@/config/models';
-import { gpuQueue, OLLAMA_KEEP_ALIVE, OLLAMA_NUM_CTX, OLLAMA_URL } from '@/lib/queue';
+import { PAGE_MODELS } from '@/config/models';
+import { gpuQueue, OLLAMA_NUM_CTX } from '@/lib/queue';
+import { askOllama } from '@/core/models/ollama';
 import type { SuggestionCandidate, WrittenSuggestion } from './types';
 
 const SUGGESTION_MODELS: readonly string[] = PAGE_MODELS.chat.map((m) => m.id);
@@ -100,27 +101,21 @@ function clean(raw: unknown, model: string): WrittenSuggestion {
 /** Ask a local model to write the suggestion. Throws if it can't (no Ollama, unknown model, bad answer). */
 export async function writeWithModel(candidate: SuggestionCandidate, model: string, userId: string): Promise<WrittenSuggestion> {
   if (!SUGGESTION_MODELS.includes(model)) throw new Error(`${model} isn't one of the suite's chat models.`);
-  const reply = await gpuQueue.add(async () => {
-    const res = await fetch(`${OLLAMA_URL}/api/chat`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-      body: JSON.stringify({
+  const reply = await gpuQueue.add(
+    () =>
+      askOllama({
         model,
+        format: SCHEMA,
+        numCtx: OLLAMA_NUM_CTX,
+        temperature: 0.2,
+        think: false,
+        timeoutMs: TIMEOUT_MS,
         messages: [
           { role: 'system', content: SYSTEM },
           { role: 'user', content: describe(candidate) },
         ],
-        stream: false,
-        format: SCHEMA,
-        options: { num_ctx: OLLAMA_NUM_CTX, temperature: 0.2 },
-        keep_alive: OLLAMA_KEEP_ALIVE,
-        ...thinkSetting(model, false),
       }),
-    });
-    if (!res.ok) throw new Error(`Ollama answered ${res.status}: ${(await res.text()).slice(0, 300)}`);
-    return (await res.json()) as { message?: { content?: string } };
-  }, 'high', 'ollama', { userId, model });
+    'high', 'ollama', { userId, model });
   let parsed: unknown;
   try {
     parsed = JSON.parse(reply.message?.content ?? '');
