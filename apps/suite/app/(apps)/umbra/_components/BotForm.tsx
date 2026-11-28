@@ -46,13 +46,13 @@ export default function BotForm({ botId }: { botId?: string }) {
   useEffect(() => {
     if (loaded) setSide(form.mode);
   }, [loaded, form.mode, setSide]);
+  // The looks made with the Flicker template (/umbra/looks/new). Both sides can use them.
   useEffect(() => {
-    if (!isCoder) return;
     fetch('/api/umbra/looks')
       .then((res) => (res.ok ? res.json() : { looks: [] }))
       .then((found: { looks?: string[] }) => setLooks(found.looks ?? []))
       .catch(() => {});
-  }, [isCoder]);
+  }, []);
 
   // "Add to Umbra" in Halo opens /umbra/new?look=halo:<id>#color: start with that look.
   useEffect(() => {
@@ -169,7 +169,7 @@ export default function BotForm({ botId }: { botId?: string }) {
                   <button
                     type="button"
                     role="radio"
-                    aria-checked={isHalo}
+                    aria-checked={form.flame === fromHalo}
                     aria-label="Made in Halo"
                     title="Made in Halo"
                     className="umbra-flame-option"
@@ -178,6 +178,21 @@ export default function BotForm({ botId }: { botId?: string }) {
                     <Flame flame={fromHalo} size={64} />
                   </button>
                 )}
+                {/* Looks you made earlier with the Flicker template. */}
+                {looks.filter((id) => id !== haloLook(fromHalo)).map((id) => makeHaloLook(id, DEFAULT_FLAME_COLOR)).map((look) => (
+                  <button
+                    key={look}
+                    type="button"
+                    role="radio"
+                    aria-checked={form.flame === look}
+                    aria-label="Made with the Flicker template"
+                    title="Made with the Flicker template"
+                    className="umbra-flame-option"
+                    onClick={() => setForm((cur) => ({ ...cur, flame: look }))}
+                  >
+                    <Flame flame={look} size={64} />
+                  </button>
+                ))}
                 {SHAPES.map((s) => (
                   <button
                     key={s.id}
@@ -199,7 +214,7 @@ export default function BotForm({ botId }: { botId?: string }) {
                   <Flame flame={form.flame} size={56} />
                   <span>
                     <span className="umbra-tool-name">Made in Halo</span>
-                    <span className="umbra-tool-description">This Flicker uses the animation you made in Halo. To change how it looks, make a new one in Halo and add it again.</span>
+                    <span className="umbra-tool-description">This Flicker uses an animation made with the Flicker template. To change how it looks, make a new one and pick it here.</span>
                   </span>
                 </div>
               ) : (
@@ -217,6 +232,7 @@ export default function BotForm({ botId }: { botId?: string }) {
                 />
               </label>
               )}
+              <Link href="/umbra/looks/new" className="umbra-muted umbra-hint">Or make your own look with the Flicker template &rarr;</Link>
             </fieldset>
             )}
 

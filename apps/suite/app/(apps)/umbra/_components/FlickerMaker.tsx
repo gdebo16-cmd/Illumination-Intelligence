@@ -1,8 +1,9 @@
 'use client';
 
-// The Flicker template, moved here from Halo: make the animation a coder Flicker looks like. It
-// uses Halo's template engine (lib/halo/templates.ts) and its preview and controls, then saves the
-// animation as a look (POST /api/umbra/looks) and carries on to the Coder "create a Flicker" form.
+// The Flicker template, moved here from Halo: make the animation a Flicker looks like. It uses
+// Halo's template engine (lib/halo/templates.ts) and its preview and controls, then saves the
+// animation as a look (POST /api/umbra/looks) and carries on to the "create a Flicker" form for
+// the side of Umbra you came from: everyday Flickers, or Coders.
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -10,12 +11,18 @@ import { useMemo, useState } from 'react';
 import LottiePreview from '../../halo/_components/LottiePreview';
 import TemplateControls from '../../halo/_components/TemplateControls';
 import { defaultValues, FLICKER_TEMPLATE, type LayerOptions, type TemplateLayers, type TemplateValues } from '@/lib/halo/templates';
+import { useUmbraMode } from './UmbraShell';
 
 const ONLY_FLICKER = [FLICKER_TEMPLATE] as const;
 
 export default function FlickerMaker() {
   const router = useRouter();
-  const [name, setName] = useState('Coder');
+  // Which side of Umbra the look is for (the Helper/Coder switch): it decides where "Use this look" goes.
+  const [mode] = useUmbraMode();
+  const coder = mode === 'coder';
+  // Until you type a name, it follows the side you're on.
+  const [typedName, setName] = useState<string | null>(null);
+  const name = typedName ?? (coder ? 'Coder' : 'Flicker');
   // useMemo/useState so the defaults are one object; a new one each render would restart the preview.
   const [values, setValues] = useState<TemplateValues>(() => defaultValues(FLICKER_TEMPLATE));
   const [layers, setLayers] = useState<TemplateLayers>({});
@@ -39,7 +46,7 @@ export default function FlickerMaker() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? 'Could not save the look.');
-      router.push(`/umbra/new?mode=coder&look=${encodeURIComponent(data.look)}`);
+      router.push(`/umbra/new?${coder ? 'mode=coder&' : ''}look=${encodeURIComponent(data.look)}`);
     } catch (err) {
       setError((err as Error).message);
       setSaving(false);
