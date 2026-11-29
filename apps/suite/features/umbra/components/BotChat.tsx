@@ -287,6 +287,15 @@ export default function BotChat({ botId, threadId = null, startWith = '' }: { bo
     }
   };
 
+  // Stop what the Flicker is doing. Its reply ends with "Stopped." and the steps it had finished.
+  const stop = async () => {
+    const res = await fetch(`/api/umbra/bots/${botId}/run/stop`, { method: 'POST' }).catch(() => null);
+    const data = await res?.json().catch(() => null);
+    if (!res?.ok) setError(data?.error ?? 'Could not stop it.');
+    // A reply this page is reading ends by itself; otherwise look again now.
+    if (!streaming.current) void syncChat();
+  };
+
   const send = async (e: React.FormEvent) => {
     e.preventDefault();
     const text = input.trim();
@@ -504,9 +513,16 @@ export default function BotChat({ botId, threadId = null, startWith = '' }: { bo
           />
           {/* Only for bots whose model can see images */}
           {canSee && <PhotoButton onPick={addPhotos} />}
+          {/* While it works and you have typed nothing, the button stops it. Typing brings Send back (the message waits its turn). */}
+          {thinking && !input.trim() && photos.length === 0 ? (
+            <button type="button" className="umbra-send umbra-stop" aria-label={`Stop ${bot.name}`} title="Stop" onClick={() => void stop()}>
+              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2.5" /></svg>
+            </button>
+          ) : (
           <button type="submit" className="umbra-send" aria-label="Send" disabled={!input.trim() && photos.length === 0}>
             <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M12 19V5M5 12l7-7 7 7" /></svg>
           </button>
+          )}
         </span>
       </form>
       {openDoc && <DocumentPanel {...openDoc} onClose={() => setOpenDoc(null)} />}

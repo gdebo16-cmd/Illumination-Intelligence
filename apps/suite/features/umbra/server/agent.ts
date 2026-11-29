@@ -411,6 +411,8 @@ async function askModel(
   numPredict?: number,
   /** How adventurous the model is; unset keeps the model's own default. */
   temperature?: number,
+  /** The person pressed Stop: a local model stops writing at once. */
+  signal?: AbortSignal,
 ): Promise<OllamaReply> {
   // The Coder side's models run on the Alienware (features/umbra/server/coder-model.ts), not through Ollama or this PC's GPU queue.
   if (isCoderModel(model)) return coderChat(model, messages.map(({ workLog: _workLog, ...m }) => m), tools, numPredict);
@@ -431,7 +433,7 @@ async function askModel(
     if (cloud) return cloudChat(body);
     // The local Ollama: the one shared sender (core/models/ollama.ts) adds the address, the
     // "stay loaded" setting and a time limit.
-    return ollamaChat({ model, messages: body.messages, tools, think, stream: think, numCtx, numPredict, temperature });
+    return ollamaChat({ model, messages: body.messages, tools, think, stream: think, numCtx, numPredict, temperature, signal });
   };
 
   const run = async () => {
@@ -517,6 +519,8 @@ export async function runAgent(options: {
    * everything needed to go on from here if the server stops. `round` is the round in progress.
    */
   onCheckpoint?: (checkpoint: { messages: ChatMessage[]; round: number }) => void;
+  /** Says when the person pressed Stop (features/umbra/server/runs.ts). Checked before each round and each tool. */
+  signal?: AbortSignal;
   /** `model` in the result is the one that answered: for a Flicker set to Auto, the fish Auto chose. */
 }): Promise<{ reply: string; steps: AgentStep[]; model: string; continueReason?: string }> {
   // A Flicker set to Auto: Cloud Fish for hard messages and real work (thinking, code)
@@ -613,7 +617,7 @@ export async function runAgent(options: {
       const chars = totalChars(sent) + (withTools ? schemaChars : 0);
       try {
         const reply = await askModel(
-          model, sent, withTools ? schemas : [], numCtx, priority, options.context.userId, onThinking, numPredict, temperature,
+          model, sent, withTools ? schemas : [], numCtx, priority, options.context.userId, onThinking, numPredict, temperature, options.signal,
         );
         if (!cloud) learnRatio(model, chars, reply.prompt_eval_count);
         return reply;
@@ -643,6 +647,8 @@ export async function runAgent(options: {
   const editFailures = new Map<string, number>();
 
   for (let round = firstRound; round <= cap; round++) {
+    // Stopped by the person: do nothing more.
+    options.signal?.throwIfAborted();
     // On the last round, take the tools away so the bot has to answer with what it has.
     let lastRound = round === cap;
     offerTools(round, lastRound);
@@ -895,6 +901,7 @@ export async function runAgent(options: {
       } else {
         try {
           if (!def) throw new Error(`There is no tool called ${call.name}.`);
+          options.signal?.throwIfAborted(); // stopped: don't start another tool
           const result = await def.run(call.args, {
             ...options.context,
             priority,

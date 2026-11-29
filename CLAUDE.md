@@ -108,7 +108,7 @@ Never add it, or anyone's name, to a commit.
 - `apps/suite/features/umbra/server/bots.ts`: Flickers and their chats. A bot of kind `'tutor'` is a Code tutor project, not a Flicker.
 - `apps/suite/features/umbra/server/tools.ts`: Umbra's own tools, by tool id (`apps/suite/features/umbra/config/umbra.ts` lists the ids), plus the ones other apps plug in (see "How apps share").
 - `apps/suite/features/umbra/server/agent.ts`: the loop that lets a model call tools, round after round, until it answers.
-- `apps/suite/features/umbra/server/runs.ts`: runs a chat reply in the background, so it keeps going if the page closes.
+- `apps/suite/features/umbra/server/runs.ts`: runs a chat reply in the background, so it keeps going if the page closes. `stopRun()` stops one (the square button in a Flicker's chat while it works, `POST /api/umbra/bots/<id>/run/stop`): the reply ends with "Stopped." and the steps it had finished, a local model stops writing, no further tool starts. A tool already running finishes by itself, and a job handed to another Flicker is not stopped.
 - `apps/suite/features/umbra/server/tutor.ts`: the Code tutor: read-only tools, the learning log, and its instructions.
 - `apps/suite/features/umbra/server/code.ts`: the reading tools (and the parked Code helper's edit tool), kept inside one folder.
 - `apps/suite/features/umbra/server/tasks.ts` and `scheduler.ts`: scheduled tasks.
@@ -179,8 +179,18 @@ Never add it, or anyone's name, to a commit.
   2560×300), the icon (`icons/<id>.png`, 192×192, see-through) and the header mark (`cutouts/<id>.png`, about
   1600×700, see-through, symbol and name). Then an entry in `apps/suite/core/shell/apps.ts`.
 - **If nothing can be made and ComfyUI's `/system_stats` answers 500** with "CUDA error: unknown error", ComfyUI
-  has lost the graphics card (seen 2026-11-28). The app then treats this PC's ComfyUI as offline and may say a
-  model "isn't downloaded", which is misleading. Close ComfyUI's window and start `run_nvidia_gpu.bat` again.
+  has lost the graphics card (seen 2026-11-28). The app then treats this PC's ComfyUI as offline. Since 2026-11-29
+  it says so ("ComfyUI on Raider isn't answering", `noWorkerMessage` in `apps/suite/core/queue/gpu/router.ts`); before,
+  with the other PC on, it wrongly said the model files weren't downloaded. Close ComfyUI's window and start
+  `run_nvidia_gpu.bat` again.
+- **Every page sits in the app frame (`AppShell`), or it cannot scroll (2026-11-29).** `html` and `body` never
+  scroll; the frame gives the page a fixed height to scroll inside and the gap below a phone's status bar. The
+  Library was built without it and could not be scrolled at all on a PC (an iPhone scrolled it by a quirk, and
+  stuck). A page that belongs to no single app uses `appId="lumen"` (`SUITE` in `apps/suite/core/shell/apps.ts`):
+  Lumen's mark, not in the launcher. A dialog over such a page goes in AppShell's `overlays`, not inside `main`.
+- **"Hover" looks are for a mouse only.** On a touch screen a hover look sticks to the last thing touched, so
+  lifts and fans go inside `@media (hover: hover)` (or are undone in `@media (hover: none)`), as in
+  `apps/suite/core/assets/library.css` and the end of `apps/suite/core/chat/artifacts.css`.
 - **Eclipse's edits and exports use Blender (2026-11-24).** Blender runs without its window
   (`apps/suite/features/eclipse/server/blender.ts` starts it; `apps/suite/features/eclipse/server/blender/figure_tools.py` does the work).
   An edit makes a NEW figure (`mode = 'edit'`); exports (STL for printing, USDZ, FBX, OBJ zip) live in

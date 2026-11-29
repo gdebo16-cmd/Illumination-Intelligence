@@ -22,8 +22,9 @@ function PrismPreview({ asset, large }: { asset: AssetView; large?: boolean }) {
         autoPlay={large}
         preload="none"
         // A small one only fetches the video when the pointer arrives, so a page of them stays light.
+        // A mouse pointer only: a finger "arrives" every time a drag to scroll starts on a tile.
         onPointerEnter={(e) => {
-          if (large) return;
+          if (large || e.pointerType !== 'mouse') return;
           const video = e.currentTarget;
           if (!video.src) video.src = address;
           void video.play().catch(() => {});

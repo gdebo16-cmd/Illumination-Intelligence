@@ -366,6 +366,26 @@ export function startRun(options: {
   });
 }
 
+// Stop: each run this server is working on has a switch. Pressing Stop flips it; the run ends at once
+// with what it has done so far, a local model stops writing, and no further tool is started. A tool
+// that is already running (a picture being painted) finishes on its own.
+const stoppers = new Map<string, AbortController>();
+class RunStopped extends Error {}
+const STOPPED_REPLY = 'Stopped.';
+
+/**
+ * Stop what this Flicker is working on. 'stopped' when it was; 'idle' when it wasn't working;
+ * 'elsewhere' when the work belongs to the other copy of the app (dev or live), which this one can't reach.
+ */
+export function stopRun(botId: string): 'stopped' | 'idle' | 'elsewhere' {
+  const run = activeRun(botId);
+  if (!run) return 'idle';
+  const stopper = stoppers.get(run.id);
+  if (!stopper) return 'elsewhere';
+  stopper.abort();
+  return 'stopped';
+}
+
 /** Run (or keep running) the agent loop for a row that's already in the table. */
 function launch(run: {
   runId: string;
@@ -391,6 +411,11 @@ function launch(run: {
   const workKey = `bot:${bot.id}`;
   startWork(workKey);
   liveBots.add(bot.id);
+  const stopper = new AbortController();
+  stoppers.set(runId, stopper);
+  // Rejects the moment Stop is pressed, so the run ends without waiting for a slow step.
+  const stopped = new Promise<never>((_, reject) => stopper.signal.addEventListener('abort', () => reject(new RunStopped()), { once: true }));
+  stopped.catch(() => {});
   // Coder runs: remember the repo now, so a run that only makes the typecheck worse can be rolled back.
   if (!run.resumed && bot.mode === 'coder' && run.source === 'chat') startCheckpoint(runId, run.workspaceRoot);
   const queueSend = (message: string, workspace: string | null) => {
@@ -401,11 +426,13 @@ function launch(run: {
   const steps: AgentStep[] = [...run.initialSteps];
   let dirty = false;
   const save = () => {
+    if (stopper.signal.aborted) return; // the run is over; a step still winding down changes nothing
     db.prepare('UPDATE UmbraChatRun SET steps = ?, heartbeatAt = ? WHERE id = ?').run(JSON.stringify(steps), new Date().toISOString(), runId);
     dirty = false;
   };
   // The conversation so far, so a restart can go on from here.
   const checkpoint = ({ messages, round }: { messages: ChatMessage[]; round: number }) => {
+    if (stopper.signal.aborted) return;
     db.prepare('UPDATE UmbraChatRun SET state = ?, steps = ?, heartbeatAt = ? WHERE id = ?').run(
       stateJson(base, messages, round), JSON.stringify(steps), new Date().toISOString(), runId,
     );
@@ -427,6 +454,7 @@ function launch(run: {
   }, HEARTBEAT_MS);
 
   const onStep = (step: AgentStep) => {
+    if (stopper.signal.aborted) return;
     const i = steps.findIndex((s) => s.id === step.id);
     const changed = i < 0 || steps[i].status !== step.status;
     if (i >= 0) steps[i] = step;
@@ -446,7 +474,8 @@ function launch(run: {
   const done = (async (): Promise<RunOutcome> => {
     let outcome: RunOutcome;
     try {
-      const result = await runAgent({
+      const work = runAgent({
+        signal: stopper.signal,
         model: bot.mode === 'coder' ? run.model : resolveAssistantModel(run.model),
         toolIds: run.toolIds,
         think: run.think,
@@ -458,6 +487,8 @@ function launch(run: {
         initialSteps: run.initialSteps.filter((s) => s.status !== 'running'),
         onCheckpoint: checkpoint,
       });
+      work.catch(() => {}); // after a Stop it winds down on its own; its ending is nobody's problem
+      const result = await Promise.race([work, stopped]);
       if (bot.mode === 'coder') result.reply += await rollbackIfWorse(runId);
       const message = addMessage(bot.id, 'assistant', result.reply, result.steps, undefined, result.continueReason, run.threadId ?? null);
       // In the background: save this exchange for recall, and fold old messages into the chat's
@@ -485,6 +516,24 @@ function launch(run: {
       } else if (result.continueReason && !pendingApprovalForRun(runId)) notifyContinue(userId, bot.id, result.continueReason);
       outcome = { status: 'done', reply: result.reply, message, steps: result.steps };
     } catch (err) {
+      if (stopper.signal.aborted) {
+        // Stopped by the person: not a failure. Keep the steps it finished, and say so in the chat.
+        const kept = steps.map((s) => (s.status === 'running' ? { ...s, status: 'error' as const, summary: 'Stopped' } : s));
+        const rolledBack = bot.mode === 'coder' ? await rollbackIfWorse(runId).catch(() => '') : '';
+        const reply = STOPPED_REPLY + rolledBack;
+        const message = addMessage(bot.id, 'assistant', reply, kept, undefined, undefined, run.threadId ?? null);
+        try {
+          db.prepare(`UPDATE UmbraChatRun SET status = 'done', steps = ?, reply = ?, message_id = ?, finishedAt = ?, heartbeatAt = ? WHERE id = ?`).run(
+            JSON.stringify(kept), reply, message.id, message.createdAt, message.createdAt, runId,
+          );
+        } catch {}
+        clearInterval(heartbeat);
+        endWork(workKey);
+        liveBots.delete(bot.id);
+        stoppers.delete(runId);
+        setTimeout(() => drainQueue(bot.id), 250);
+        return { status: 'done', reply, message, steps: kept };
+      }
       console.error('Umbra run error:', (err as Error)?.message ?? err);
       const rolledBack = bot.mode === 'coder' ? await rollbackIfWorse(runId).catch(() => '') : '';
       const error = friendlyRunError(err, bot) + rolledBack;
@@ -503,6 +552,7 @@ function launch(run: {
       clearInterval(heartbeat);
       endWork(workKey);
       liveBots.delete(bot.id);
+      stoppers.delete(runId);
     }
     // A handed-off job picked up after a restart: the Flicker that handed it off lost its wait (or
     // its "post it when done"), so post the result in its chat.

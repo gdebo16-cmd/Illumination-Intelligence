@@ -27,6 +27,8 @@
   backdrop-filter: blur(16px) saturate(140%);
   border: 1px solid rgb(255 255 255 / 0.09); border-radius: 1.35rem;
   cursor: pointer;
+  /* A card is a button: a long press on a phone should not select its words. */
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
   transition: background 0.15s ease, border-color 0.15s ease, transform 0.15s ease; }
 .document-card:hover { background: rgb(22 24 32 / 0.94); border-color: rgb(255 255 255 / 0.16); }
 .document-card:active { transform: scale(0.99); }
@@ -518,6 +520,15 @@ header ~ main.prism:has(.document-panel) { -webkit-mask-image: none; mask-image:
   .artifact-tile .document-card:hover .document-leaf-front, .artifact-tile .document-card:focus-visible .document-leaf-front { transform: none; }
   .artifact-rows .document-card:hover .document-leaf-back, .artifact-rows .document-card:focus-visible .document-leaf-back { transform: rotate(-5deg); }
   .artifact-rows .document-card:hover .document-leaf-front, .artifact-rows .document-card:focus-visible .document-leaf-front { transform: none; } }
+/* On a touch screen "hover" sticks to the last card touched, so its pages stayed fanned out and lifted
+   over the card's edge. There the pages keep still (the same resting places as above). */
+@media (hover: none) {
+  .document-card:hover .document-leaf-back { transform: rotate(-5deg); }
+  .document-card:hover .document-leaf-front { transform: none; }
+  .artifact-tile .document-card:hover .document-leaf-back { transform: rotate(3deg) translateX(8px); }
+  .artifact-tile .document-card:hover .document-leaf-front { transform: none; }
+  .artifact-rows .document-card:hover .document-leaf-back { transform: rotate(-5deg); }
+  .artifact-rows .document-card:hover .document-leaf-front { transform: none; } }
 /* #endregion artifacts */
 
 /* Print / PDF: just the document, dark on white. */

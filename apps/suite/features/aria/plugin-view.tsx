@@ -14,6 +14,14 @@ const onlyOne = (e: React.SyntheticEvent<HTMLAudioElement>) => {
   nowPlaying = e.currentTarget;
 };
 
+// Drawn shapes, not the ▶ character: an iPhone shows that character as a blue emoji square.
+const PlayShape = () => (
+  <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="currentColor"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" /></svg>
+);
+const PauseShape = () => (
+  <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="currentColor"><rect x="6" y="5" width="4.5" height="14" rx="1" /><rect x="13.5" y="5" width="4.5" height="14" rx="1" /></svg>
+);
+
 function AriaPreview({ asset, large }: { asset: AssetView; large?: boolean }) {
   const player = useRef<HTMLAudioElement>(null);
   const [playing, setPlaying] = useState(false);
@@ -47,7 +55,7 @@ function AriaPreview({ asset, large }: { asset: AssetView; large?: boolean }) {
         onClick={toggle}
         onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && toggle(e)}
       >
-        {playing ? '❚❚' : '▶'}
+        {playing ? <PauseShape /> : <PlayShape />}
       </span>
       <audio ref={player} src={address} preload="none" onPlay={(e) => { onlyOne(e); setPlaying(true); }} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} />
     </span>

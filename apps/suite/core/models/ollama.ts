@@ -59,6 +59,8 @@ export interface ChatRequest {
   stream?: boolean;
   /** Stop after this long. Default: CHAT_TIMEOUT_MS. */
   timeoutMs?: number;
+  /** Stop when this says so (the person pressed Stop). Ollama then stops writing and frees the card. */
+  signal?: AbortSignal;
 }
 
 /** A whole (not streamed) reply from Ollama's chat endpoint. */
@@ -80,16 +82,17 @@ const minutes = (ms: number) => {
 };
 
 /** POST to Ollama. Throws a ModelError when it can't be reached or doesn't answer in time. */
-async function post(path: string, body: unknown, timeoutMs: number): Promise<Response> {
+async function post(path: string, body: unknown, timeoutMs: number, stop?: AbortSignal): Promise<Response> {
   try {
     return await fetch(`${OLLAMA_URL}${path}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(timeoutMs),
+      signal: stop ? AbortSignal.any([AbortSignal.timeout(timeoutMs), stop]) : AbortSignal.timeout(timeoutMs),
     });
   } catch (err) {
     const error = err as Error & { cause?: { code?: string } };
+    if (stop?.aborted) throw new ModelError('Stopped.', 'refused');
     if (error.name === 'TimeoutError') {
       throw new ModelError(`Ollama took longer than ${minutes(timeoutMs)} to answer, so the request was stopped.`, 'timeout');
     }
@@ -108,7 +111,7 @@ async function post(path: string, body: unknown, timeoutMs: number): Promise<Res
  * thrown here: the caller reads it (Umbra asks again when a model says it can't think).
  */
 export function ollamaChat(request: ChatRequest): Promise<Response> {
-  const { model, messages, numCtx, think, tools, format, temperature, numPredict, stream = false, timeoutMs = CHAT_TIMEOUT_MS } = request;
+  const { model, messages, numCtx, think, tools, format, temperature, numPredict, stream = false, timeoutMs = CHAT_TIMEOUT_MS, signal } = request;
   return post(
     '/api/chat',
     {
@@ -127,6 +130,7 @@ export function ollamaChat(request: ChatRequest): Promise<Response> {
       keep_alive: OLLAMA_KEEP_ALIVE,
     },
     timeoutMs,
+    signal,
   );
 }
 

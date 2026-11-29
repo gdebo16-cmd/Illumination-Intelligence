@@ -59,6 +59,17 @@ export function noWorkerMessage(needs: GpuNeeds, states: WorkerState[]): string 
   const online = states.filter((s) => s.online);
   if (!online.length) return 'ComfyUI isn’t running on any machine. Start it with run_nvidia_gpu.bat and try again.';
   const missing = needs.files.filter((file) => !online.some((s) => s.files.has(file)));
+  const oneOfMissing = Boolean(needs.oneOf?.length) && !online.some((s) => needs.oneOf!.some((file) => s.files.has(file)));
+  // A machine that is not answering may be the very one that has the model, so its files can't be
+  // called missing. (Seen 2026-11-28: this PC's ComfyUI had lost its graphics card, the other PC was
+  // on, and Eclipse was told its five model files weren't downloaded. They were.) No file names in
+  // this message: the apps' own error wording looks for file names to say "not downloaded".
+  const away = states.filter((s) => !s.online).map((s) => s.worker.name);
+  if ((missing.length || oneOfMissing) && away.length) {
+    const names = away.join(' and ');
+    const others = online.map((s) => s.worker.name).join(' and ');
+    return `${needs.label}: ComfyUI on ${names} isn’t answering, and ${others} can’t do this one. On ${names}, close ComfyUI’s window and start run_nvidia_gpu.bat again, then try once more.`;
+  }
   if (missing.length) {
     return `${needs.label}: the model isn’t downloaded into ComfyUI on any machine yet (missing ${missing.join(', ')}). Pick another model, or add its files first.`;
   }

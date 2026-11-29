@@ -3,7 +3,10 @@
    styles (core/chat/artifacts.css). */
 
 .asset-library-intro { margin: -0.5rem 0 1.25rem; color: #9a9cb8; }
-.asset-library-switch { display: inline-flex; align-items: center; gap: 0.45rem; font-size: 0.9rem; color: #c9cbd6; cursor: pointer; }
+.asset-library-switch { display: inline-flex; align-items: center; gap: 0.45rem; font-size: 0.9rem; color: #c9cbd6; cursor: pointer; white-space: nowrap; }
+/* On a phone the kinds slide sideways on one line, and the switch goes on a line of its own below them. */
+.asset-library .artifact-bar { flex-wrap: wrap; }
+.asset-library .artifact-tabs { max-width: 100%; }
 
 .asset-grid { display: grid; gap: 1.1rem; grid-template-columns: repeat(auto-fill, minmax(11.5rem, 1fr)); }
 .asset-tile {
@@ -12,7 +15,11 @@
   background: rgb(26 27 32 / 0.92);
   border: 1px solid rgb(255 255 255 / 0.1); border-radius: 0.9rem; cursor: pointer;
   transition: transform 0.25s cubic-bezier(0.3, 1.4, 0.5, 1), border-color 0.25s ease, box-shadow 0.25s ease; }
-.asset-tile:hover, .asset-tile:focus-visible { transform: translateY(-3px); border-color: rgb(255 255 255 / 0.26); box-shadow: 0 12px 26px rgb(0 0 0 / 0.4); }
+.asset-tile:focus-visible { transform: translateY(-3px); border-color: rgb(255 255 255 / 0.26); box-shadow: 0 12px 26px rgb(0 0 0 / 0.4); }
+/* The lift under the pointer is for a mouse only. On a touch screen a "hover" look sticks to the last
+   thing touched, so a tile would stay lifted after a tap or a drag. */
+@media (hover: hover) {
+  .asset-tile:hover { transform: translateY(-3px); border-color: rgb(255 255 255 / 0.26); box-shadow: 0 12px 26px rgb(0 0 0 / 0.4); } }
 .asset-tile:focus-visible { outline: 2px solid var(--bot-color, #8f93ff); outline-offset: 2px; }
 /* The square window a preview fills. A soft checkerboard shows where a picture is see-through. */
 .asset-tile-preview {
@@ -41,12 +48,26 @@
 .asset-preview-font-sample { font-family: Georgia, 'Times New Roman', serif; font-size: 2.6rem; line-height: 1; color: #fff; }
 .asset-preview-font-name { font-size: 0.85rem; color: #9a9cab; }
 
-/* One asset opened: shown big on the left, with its chain beside it. */
-.asset-open { position: fixed; inset: 0; z-index: 95; display: grid; place-items: center; padding: max(1rem, env(safe-area-inset-top)) 1rem 1rem; }
-.asset-open-backdrop { position: absolute; inset: 0; border: none; background: rgb(6 6 10 / 0.72); backdrop-filter: blur(6px); cursor: default; }
+/* One asset opened: shown big on the left, with its chain beside it. It keeps clear of a phone's
+   status bar (top) and home bar (bottom). */
+.asset-open {
+  --asset-open-top: max(1rem, var(--safe-top)); --asset-open-bottom: max(1rem, env(safe-area-inset-bottom));
+  position: fixed; inset: 0; z-index: 95; display: grid; place-items: center;
+  padding: var(--asset-open-top) 1rem var(--asset-open-bottom); }
+.asset-open-backdrop { position: absolute; inset: 0; border: none; background: rgb(6 6 10 / 0.72); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); cursor: default; }
+/* The frame is the card's size and does not scroll: it holds the close button on the card's corner. */
+.asset-open-frame { position: relative; display: grid; width: min(70rem, 100%); min-width: 0; }
+.asset-open-close {
+  position: absolute; z-index: 2; top: 0.6rem; right: 0.6rem;
+  display: grid; place-items: center; width: 2.4rem; height: 2.4rem; padding: 0;
+  font: inherit; font-size: 1.5rem; line-height: 1; color: #fff;
+  background: rgb(12 13 17 / 0.78); border: 1px solid rgb(255 255 255 / 0.25); border-radius: 50%; cursor: pointer; }
+.asset-open-close:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .asset-open-card {
   position: relative; display: grid; grid-template-columns: minmax(0, 3fr) minmax(16rem, 2fr);
-  width: min(70rem, 100%); max-height: min(46rem, 100%); overflow: hidden;
+  /* The height is a real length (the screen, less the gaps), not a share of the box around it, so it
+     does not depend on how a browser works out a percentage inside a grid. */
+  width: 100%; max-height: min(46rem, calc(var(--app-height, 100dvh) - var(--asset-open-top) - var(--asset-open-bottom))); overflow: hidden;
   color: #e8e8ee; background: #15161b;
   border: 1px solid rgb(255 255 255 / 0.12); border-radius: 1.1rem;
   box-shadow: 0 24px 60px rgb(0 0 0 / 0.55); }
@@ -54,7 +75,8 @@
 .asset-open-preview .asset-preview-media { max-height: min(46rem, 80vh); }
 .asset-open-preview model-viewer.asset-preview-media { width: 100%; height: min(34rem, 70vh); }
 .asset-open-side { display: flex; flex-direction: column; gap: 0.9rem; padding: 1.25rem; overflow-y: auto; }
-.asset-open-title { margin: 0; font-size: 1.15rem; font-weight: 600; line-height: 1.3; }
+/* (On a wide screen the close button sits beside the title, so the title leaves it room.) */
+.asset-open-title { margin: 0; padding-right: 2.6rem; font-size: 1.15rem; font-weight: 600; line-height: 1.3; }
 .asset-open-meta { margin: 0; font-size: 0.85rem; color: #9a9cab; }
 .asset-open-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .asset-open-actions a, .asset-open-actions button {
@@ -67,7 +89,9 @@
 .asset-open-chain { display: grid; gap: 0.6rem; grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr)); }
 .asset-open-chain .asset-tile-title { font-size: 0.8rem; }
 @media (max-width: 760px) {
-  .asset-open-card { grid-template-columns: 1fr; overflow-y: auto; }
+  .asset-open-card { grid-template-columns: 1fr; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+  .asset-open-preview { min-height: 14rem; }
+  .asset-open-title { padding-right: 0; }
   .asset-open-side { overflow: visible; }
   .asset-grid { grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 0.8rem; } }
 @media (prefers-reduced-motion: reduce) {

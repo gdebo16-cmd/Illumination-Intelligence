@@ -43,7 +43,14 @@ export const APPS: readonly SuiteApp[] = [
 
 ];
 
+/**
+ * Lumen itself, for a page that belongs to no single app (the Library). It is not in the launcher's
+ * list; a page uses it as its appId so it gets the same frame, with Lumen's mark in the corner.
+ */
+export const SUITE: SuiteApp = { ...app('lumen', 'Lumen', 'Your creative AI suite', '#8f93ff', 'live'), href: '/' };
+
 export const getApp = (id: string): SuiteApp => {
+  if (id === SUITE.id) return SUITE;
   const found = APPS.find((a) => a.id === id);
   if (!found) throw new Error(`Unknown app "${id}". Add it to core/shell/apps.ts.`);
   return found;

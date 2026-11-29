@@ -7,10 +7,16 @@
 // how Prism or Eclipse works. By default it shows the latest of each chain: a picture that was
 // edited, enlarged or animated is hidden behind what was made from it. Opening an asset shows it
 // big, with what it was made from and what was made from it, so a chain can be walked either way.
+//
+// The page sits in the same frame as every app (AppShell), under Lumen's own mark. That frame is what
+// gives the list a fixed height to scroll inside and keeps it clear of a phone's status bar; without
+// it the page could not be scrolled at all (found 2026-11-29). The opened asset is one of the frame's
+// `overlays`, outside the scrolling list, because the list's fade at the top would cut into it.
 
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { useCreatorView, type AssetView } from '@/core/creators/views';
+import AppShell from '@/core/shell/AppShell';
 
 interface Relative {
   relation: string;
@@ -82,6 +88,9 @@ function OpenAsset({ detail, onOpen, onClose }: { detail: Detail; onOpen: (a: As
   return (
     <div className="asset-open" role="dialog" aria-modal="true" aria-label={asset.title}>
       <button type="button" className="asset-open-backdrop" aria-label="Close" onClick={onClose} />
+      <div className="asset-open-frame">
+      {/* On the card's corner and outside what scrolls, so it is always on screen however long the card is. */}
+      <button type="button" className="asset-open-close" aria-label="Close" onClick={onClose}>×</button>
       <div className="asset-open-card">
         <div className="asset-open-preview">
           <Preview asset={asset} large />
@@ -113,6 +122,7 @@ function OpenAsset({ detail, onOpen, onClose }: { detail: Detail; onOpen: (a: As
             </section>
           )}
         </div>
+      </div>
       </div>
     </div>
   );
@@ -159,6 +169,7 @@ export default function Library() {
   const close = useCallback(() => setDetail(null), []);
 
   return (
+    <AppShell appId="lumen" overlays={detail && <OpenAsset detail={detail} onOpen={open} onClose={close} />}>
     <main className="umbra">
       <div className="umbra-page asset-library">
         <Link href="/" className="umbra-back">← Home</Link>
@@ -187,7 +198,7 @@ export default function Library() {
           {assets?.map((asset) => <Tile key={asset.id} asset={asset} onOpen={open} />)}
         </div>
       </div>
-      {detail && <OpenAsset detail={detail} onOpen={open} onClose={close} />}
     </main>
+    </AppShell>
   );
 }
