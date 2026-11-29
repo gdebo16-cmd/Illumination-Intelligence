@@ -1,0 +1,56 @@
+/* Aria, the sound creator (features/aria/components/Aria.tsx), and how a sound is shown in the
+   Library (features/aria/plugin-view.tsx). The heading and the kind buttons reuse the Artifacts
+   page's styles (core/chat/artifacts.css). */
+
+.aria-intro { margin: -0.5rem 0 1.25rem; color: #9a9cb8; }
+.aria-form {
+  display: flex; flex-direction: column; gap: 0.8rem;
+  padding: 1rem; margin-bottom: 1.5rem;
+  background: rgb(26 27 32 / 0.9); border: 1px solid rgb(255 255 255 / 0.1); border-radius: 1rem; }
+.aria-prompt {
+  width: 100%; padding: 0.7rem 0.8rem; resize: vertical;
+  font: inherit; color: #fff; background: rgb(255 255 255 / 0.05);
+  border: 1px solid rgb(255 255 255 / 0.14); border-radius: 0.7rem; }
+.aria-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+.aria-length { display: flex; align-items: center; gap: 0.6rem; flex: 1 1 14rem; font-size: 0.9rem; color: #c9cbd6; }
+.aria-length input { flex: 1; accent-color: #4fd1c5; }
+.aria-make {
+  padding: 0.55rem 1.1rem; font: inherit; font-weight: 600; color: #06231f;
+  background: #4fd1c5; border: none; border-radius: 0.7rem; cursor: pointer; }
+.aria-make:disabled { opacity: 0.5; cursor: default; }
+
+.aria-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.7rem; }
+.aria-sound {
+  display: flex; flex-direction: column; gap: 0.55rem; padding: 0.85rem 1rem;
+  background: rgb(26 27 32 / 0.9); border: 1px solid rgb(255 255 255 / 0.1); border-radius: 0.9rem; }
+.aria-sound.is-asked { border-color: #4fd1c5; }
+.aria-sound-text { display: flex; flex-direction: column; gap: 0.15rem; }
+.aria-sound-prompt { font-size: 0.98rem; }
+.aria-sound-meta { font-size: 0.8rem; color: #8b8e99; }
+.aria-sound-state { margin: 0; font-size: 0.88rem; color: #c9cbd6; }
+.aria-sound-state.is-failed { color: #ffb4b4; }
+.aria-player { width: 100%; height: 2.4rem; }
+.aria-sound-actions { display: flex; gap: 0.5rem; }
+.aria-sound-actions a, .aria-sound-actions button {
+  padding: 0.3rem 0.7rem; font: inherit; font-size: 0.8rem; text-decoration: none;
+  color: #e5e7f0; background: transparent;
+  border: 1px solid rgb(255 255 255 / 0.18); border-radius: 0.5rem; cursor: pointer; }
+
+/* A sound in the Library: a teal card with a wave, and a play button. */
+.asset-preview-sound {
+  position: relative; display: grid; place-items: center; width: 100%; height: 100%; min-height: 8rem;
+  background: linear-gradient(160deg, #157a78 0%, #062022 100%); }
+.asset-preview-sound.is-large { gap: 1.25rem; padding: 2rem 1.25rem; align-content: center; }
+.asset-preview-sound.is-large audio { width: min(26rem, 100%); }
+/* The wave: bars of different heights, drawn with one repeating gradient. */
+.asset-preview-sound-waves {
+  width: 70%; height: 38%;
+  background: repeating-linear-gradient(90deg, rgb(126 239 230 / 0.55) 0 4px, transparent 4px 10px);
+  -webkit-mask: radial-gradient(ellipse at center, #000 20%, transparent 72%);
+  mask: radial-gradient(ellipse at center, #000 20%, transparent 72%); }
+.asset-preview-sound-play {
+  position: absolute; display: grid; place-items: center;
+  width: 3rem; height: 3rem; font-size: 1rem; color: #06231f;
+  background: #7eefe6; border-radius: 50%; cursor: pointer;
+  box-shadow: 0 6px 16px rgb(0 0 0 / 0.4); }
+.asset-preview-sound-play:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }

@@ -28,6 +28,7 @@ export const LOADERS: Record<string, string> = {
   'RIFE VFI': 'ckpt_name', // Smooth: RIFE frame interpolation (the names it offers, downloaded or not)
   LoadBackgroundRemovalModel: 'bg_removal_name', // Prism's Remove background button, and Eclipse
   CLIPVisionLoader: 'clip_name', // Eclipse's TRELLIS.2 picture reader (dino_v3)
+  CheckpointLoaderSimple: 'ckpt_name', // an all-in-one model file: Aria's Stable Audio 3
 };
 
 // Load boxes that come from an add-on (custom node) rather than ComfyUI itself. A machine

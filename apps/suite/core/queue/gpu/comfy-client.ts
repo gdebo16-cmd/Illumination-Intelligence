@@ -83,7 +83,7 @@ export interface ImageInfo {
 // (a Save box lists pictures, a "Preview as Text" box lists text).
 export type History = Record<string, {
   status?: { status_str?: string; messages?: [string, { exception_message?: string; node_type?: string }][] };
-  outputs?: Record<string, { images?: ImageInfo[]; text?: string[] }>;
+  outputs?: Record<string, { images?: ImageInfo[]; audio?: ImageInfo[]; text?: string[] }>;
 }>;
 
 /**
@@ -107,7 +107,8 @@ export async function waitFor(url: string, ticket: string, saveBox: string, time
         const problem = job.status.messages?.find(([kind]) => kind === 'execution_error')?.[1];
         throw new Error(`ComfyUI failed in ${problem?.node_type ?? 'a step'}: ${problem?.exception_message ?? 'unknown error'}`);
       }
-      const picture = job.outputs?.[saveBox]?.images?.[0];
+      // A Save box lists what it saved under "images" (pictures, videos) or "audio" (sounds).
+      const picture = job.outputs?.[saveBox]?.images?.[0] ?? job.outputs?.[saveBox]?.audio?.[0];
       if (picture) return picture;
     }
 

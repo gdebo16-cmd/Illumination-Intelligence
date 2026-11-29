@@ -1,0 +1,157 @@
+'use client';
+
+// /aria — Aria, the sound creator: describe a sound, pick what kind and how long, and it is made on
+// this PC with Stable Audio 3 (through ComfyUI, in the same line for the graphics card as Prism).
+// Sound effects, ambience and instrumental music; it does not sing or speak.
+//
+// Making a sound is a background job (features/aria/server/sounds.ts): the page asks for it, then
+// checks every couple of seconds until it is done, so leaving the page loses nothing.
+
+import Link from 'next/link';
+import { useCallback, useEffect, useState } from 'react';
+import { MAX_SECONDS, MIN_SECONDS, PROMPT_LIMIT, SOUND_KINDS, findSoundKind, type SoundKindId } from '@/features/aria/config';
+
+interface Sound {
+  id: string;
+  prompt: string;
+  kind: SoundKindId;
+  seconds: number;
+  status: 'working' | 'done' | 'failed';
+  error: string | null;
+  took: number | null;
+  createdAt: string;
+  url: string | null;
+}
+
+const when = (iso: string) => new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+
+export default function Aria() {
+  const [sounds, setSounds] = useState<Sound[] | null>(null);
+  const [prompt, setPrompt] = useState('');
+  const [kind, setKind] = useState<SoundKindId>('effect');
+  // The length follows the kind until you move the slider yourself.
+  const [chosenSeconds, setChosenSeconds] = useState<number | null>(null);
+  const seconds = chosenSeconds ?? findSoundKind(kind).seconds;
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState('');
+  // Opened on a chosen sound (/aria?asset=<id>, from the Library): that one is marked.
+  const [asked, setAsked] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const res = await fetch('/api/aria/sounds', { cache: 'no-store' });
+      if (res.ok) setSounds((await res.json()) as Sound[]);
+    } catch {
+      // try again on the next check
+    }
+  }, []);
+
+  useEffect(() => {
+    // Read the address once the page is in the browser, then load the list.
+    const id = new URLSearchParams(window.location.search).get('asset');
+    void Promise.resolve().then(() => {
+      setAsked(id);
+      void load();
+    });
+  }, [load]);
+
+  // While anything is still being made, check again every two seconds.
+  const anyWorking = sounds?.some((s) => s.status === 'working') ?? false;
+  useEffect(() => {
+    if (!anyWorking) return;
+    const timer = setInterval(() => void load(), 2000);
+    return () => clearInterval(timer);
+  }, [anyWorking, load]);
+
+  const make = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!prompt.trim() || sending) return;
+    setSending(true);
+    setError('');
+    try {
+      const res = await fetch('/api/aria/sounds', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt, kind, seconds }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? 'Could not start the sound.');
+      setSounds((list) => [data as Sound, ...(list ?? [])]);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const remove = async (sound: Sound) => {
+    if (!window.confirm('Delete this sound? This can’t be undone.')) return;
+    const res = await fetch(`/api/aria/sounds/${sound.id}`, { method: 'DELETE' });
+    if (res.ok) setSounds((list) => (list ?? []).filter((s) => s.id !== sound.id));
+    else setError((await res.json().catch(() => ({}))).error ?? 'Could not delete that sound.');
+  };
+
+  return (
+    <main className="umbra">
+      <div className="umbra-page aria">
+        <Link href="/" className="umbra-back">← Home</Link>
+        <Link href="/library" className="umbra-back artifact-library-link">Library →</Link>
+        <h1 className="artifact-heading">Aria</h1>
+        <p className="aria-intro">Describe a sound and Aria makes it on this PC: sound effects, ambience and instrumental music. It doesn’t sing or speak.</p>
+
+        <form className="aria-form" onSubmit={make}>
+          <div className="artifact-tabs" role="group" aria-label="Kind of sound">
+            {SOUND_KINDS.map((k) => (
+              <button key={k.id} type="button" aria-pressed={kind === k.id} onClick={() => setKind(k.id)}>
+                {k.name}
+              </button>
+            ))}
+          </div>
+          <textarea
+            className="aria-prompt"
+            aria-label="Describe the sound"
+            placeholder={findSoundKind(kind).hint}
+            value={prompt}
+            maxLength={PROMPT_LIMIT}
+            rows={3}
+            onChange={(e) => setPrompt(e.target.value)}
+          />
+          <div className="aria-row">
+            <label className="aria-length">
+              Length: <strong>{seconds} s</strong>
+              <input type="range" min={MIN_SECONDS} max={MAX_SECONDS} value={seconds} onChange={(e) => setChosenSeconds(Number(e.target.value))} />
+            </label>
+            <button type="submit" className="aria-make" disabled={sending || !prompt.trim()}>
+              {sending ? 'Starting…' : 'Make the sound'}
+            </button>
+          </div>
+        </form>
+
+        {error && <p className="umbra-error" role="alert">{error}</p>}
+        {sounds === null && <p className="umbra-muted">Loading…</p>}
+        {sounds?.length === 0 && <p className="umbra-muted">No sounds yet. Describe one above.</p>}
+
+        <ul className="aria-list">
+          {sounds?.map((s) => (
+            <li key={s.id} className={`aria-sound${asked === s.id ? ' is-asked' : ''}`}>
+              <div className="aria-sound-text">
+                <span className="aria-sound-prompt">{s.prompt}</span>
+                <span className="aria-sound-meta">
+                  {findSoundKind(s.kind).name} · {s.seconds} s · {when(s.createdAt)}
+                  {s.took != null && ` · made in ${Math.round(s.took)} s`}
+                </span>
+              </div>
+              {s.status === 'working' && <p className="aria-sound-state">Being made… It waits its turn for the graphics card.</p>}
+              {s.status === 'failed' && <p className="aria-sound-state is-failed">{s.error ?? 'This sound could not be made.'}</p>}
+              {s.status === 'done' && s.url && <audio className="aria-player" src={s.url} controls preload="none" />}
+              <div className="aria-sound-actions">
+                {s.status === 'done' && s.url && <a href={s.url} download={`${s.prompt.slice(0, 40).replace(/[^\w .-]+/g, '_') || 'sound'}.mp3`}>Download</a>}
+                {s.status !== 'working' && <button type="button" onClick={() => void remove(s)}>Delete</button>}
+              </div>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </main>
+  );
+}

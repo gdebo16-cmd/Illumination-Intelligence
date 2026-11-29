@@ -20,6 +20,7 @@ Gabriel is new to coding. Explain in plain words, in small steps, and define ter
 | Aegis | `/aegis` | Scans a repo for messy structure and writes suggestions | `apps/suite/features/aegis/` |
 | Halo | `/halo` | Makes Lottie animations from templates, and saves them | `apps/suite/features/halo/` |
 | Eclipse | `/eclipse` | Turns a picture into a 3D figure (.glb) with ComfyUI (TRELLIS.2) | `apps/suite/features/eclipse/` |
+| Aria | `/aria` | Makes sound from a description with ComfyUI (Stable Audio 3): effects, ambience, instrumental music | `apps/suite/features/aria/` |
 
 The launcher's list of apps is `apps/suite/core/shell/apps.ts`.
 
@@ -150,6 +151,16 @@ Never add it, or anyone's name, to a commit.
   so 3D figures use the same queue and machines as Prism. The recipe (`apps/suite/features/eclipse/server/figure-workflow.json`)
   is ComfyUI's own template, converted by ComfyUI. The 3D viewer is one file in `apps/suite/public/vendor/`.
   Setup and model files: `docs/eclipse.md`.
+- **Aria makes sound with ComfyUI too (2026-11-28, Project Twilight step B3).** Stable Audio 3 medium is built
+  into ComfyUI 0.44, so sounds wait in the same line for the graphics card as pictures. The recipe is
+  `apps/suite/features/aria/server/sound-workflow.json`: ComfyUI's own template, written by hand in the form the
+  app sends (eight boxes), without the template's prompt rewriting. Model files, in ComfyUI's `models` folder:
+  `checkpoints/stable_audio_3_medium.safetensors` and `text_encoders/t5gemma_b_b_ul2.safetensors`
+  (`text_encoders/qwen3.5_2b_bf16.safetensors` is there for prompt rewriting, not used yet). Aria is not in the
+  launcher yet: it needs a banner and an icon picture in `apps/suite/public/brand/`.
+- **If nothing can be made and ComfyUI's `/system_stats` answers 500** with "CUDA error: unknown error", ComfyUI
+  has lost the graphics card (seen 2026-11-28). The app then treats this PC's ComfyUI as offline and may say a
+  model "isn't downloaded", which is misleading. Close ComfyUI's window and start `run_nvidia_gpu.bat` again.
 - **Eclipse's edits and exports use Blender (2026-11-24).** Blender runs without its window
   (`apps/suite/features/eclipse/server/blender.ts` starts it; `apps/suite/features/eclipse/server/blender/figure_tools.py` does the work).
   An edit makes a NEW figure (`mode = 'edit'`); exports (STL for printing, USDZ, FBX, OBJ zip) live in

@@ -8,12 +8,13 @@
 
 import type { ReactNode } from 'react';
 import { CreatorViewsContext, type CreatorView } from '@/core/creators/views';
+import { ariaView } from './aria/plugin-view';
 import { astraView } from './astra/plugin-view';
 import { eclipseView } from './eclipse/plugin-view';
 import { haloView } from './halo/plugin-view';
 import { prismView } from './prism/plugin-view';
 
-const VIEWS: Record<string, CreatorView> = { prism: prismView, eclipse: eclipseView, astra: astraView, halo: haloView };
+const VIEWS: Record<string, CreatorView> = { prism: prismView, eclipse: eclipseView, astra: astraView, halo: haloView, aria: ariaView };
 
 export function CreatorViews({ children }: { children: ReactNode }) {
   return <CreatorViewsContext.Provider value={VIEWS}>{children}</CreatorViewsContext.Provider>;
