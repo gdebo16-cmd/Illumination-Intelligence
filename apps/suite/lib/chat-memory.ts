@@ -174,8 +174,17 @@ const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0
 const EPISODE_MIN_SCORE = 0.5;
 const EPISODE_COUNT = 3;
 
+/**
+ * Recall looks through every conversation with the same Flicker (its main chat and all its threads,
+ * lib/umbra/threads.ts), not only the one being talked in: "we went over this last week" should work
+ * even when last week was another conversation. It never crosses to a different Flicker.
+ */
+const flickerChats = (chat: ChatRef): [string, string] => [chatKey.umbra(chat.id), `${chatKey.umbra(chat.id)}:%`];
+
 function hasEpisodes(chat: ChatRef): boolean {
-  const found = db.prepare('SELECT 1 FROM ChatEpisode WHERE user_id = ? AND chat = ? LIMIT 1').get(chat.userId, chat.key);
+  const found = db
+    .prepare('SELECT 1 FROM ChatEpisode WHERE user_id = ? AND (chat = ? OR chat LIKE ?) LIMIT 1')
+    .get(chat.userId, ...flickerChats(chat));
   return Boolean(found);
 }
 
@@ -183,8 +192,8 @@ function episodeBlock(chat: ChatRef, queries: Float32Array[], terms: string[], v
   type Episode = { chat: string; lastRowId: number; text: string; embedding: Uint8Array; createdAt: string };
   const columns = 'chat, last_row_id AS lastRowId, text, embedding, createdAt';
   const rows = db
-    .prepare(`SELECT ${columns} FROM ChatEpisode WHERE user_id = ? AND embedding_model = ? AND chat = ?`)
-    .all(chat.userId, EMBED_TAG, chat.key) as Episode[];
+    .prepare(`SELECT ${columns} FROM ChatEpisode WHERE user_id = ? AND embedding_model = ? AND (chat = ? OR chat LIKE ?)`)
+    .all(chat.userId, EMBED_TAG, ...flickerChats(chat)) as Episode[];
 
   const best = rows
     // Leave out what the model is about to read anyway (the newest messages of this chat).
