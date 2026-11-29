@@ -5,7 +5,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { flameColor } from '@/config/umbra';
-import { DocumentPanel, ReplyContent, type OpenDocument } from '@/components/documents';
+import { DocumentPanel, ReplyContent, type OpenDocument } from '@/core/chat/documents';
 import Flame from './Flame';
 import { Steps } from './Steps';
 import type { Run } from './types';

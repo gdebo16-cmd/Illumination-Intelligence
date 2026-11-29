@@ -7,7 +7,7 @@
 //   POST /api/umbra/bots/<id>/chat      with "thread": "<thread id>"
 
 import { connection, NextResponse } from 'next/server';
-import { getCurrentUserId, noProfile } from '@/lib/user';
+import { getCurrentUserId, noProfile } from '@/core/db/user';
 import { getBot } from '@/lib/umbra/bots';
 import { createThread, listThreads } from '@/lib/umbra/threads';
 

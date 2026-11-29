@@ -3,7 +3,7 @@
 // the new video, status 'working'; check GET /api/prism/videos until it says 'done'.
 
 import { NextResponse } from 'next/server';
-import { getCurrentUserId, noProfile } from '@/lib/user';
+import { getCurrentUserId, noProfile } from '@/core/db/user';
 import { startSmooth } from '@/features/prism/server/videos';
 
 export async function POST(_req: Request, { params }: { params: Promise<{ id: string }> }) {

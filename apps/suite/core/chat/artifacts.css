@@ -1,0 +1,273 @@
+/* Artifacts: the cards in a chat, the panel beside it, Lumen's sidebar list and Umbra's
+   Artifacts page (core/chat/documents.tsx). */
+
+/* #region documents: cards in the chat and the panel beside it (core/chat/documents.tsx) */
+:root {
+  --doc-panel-w: clamp(420px, 46vw, 780px);
+  --doc-surface: #121318;
+  --doc-raised: #1a1c23;
+  --doc-line: rgb(255 255 255 / 0.09);
+  --doc-text: #e8e8ee;
+  --doc-muted: #9a9cab;
+  --doc-accent: var(--bot-color, #8f93ff);
+}
+.document-card {
+  /* Per-kind tile colors: a vertical gradient, darker at the bottom, and a lighter icon tint. */
+  --doc-tile-top: #1e4d8c;
+  --doc-tile-bottom: #0a1630;
+  --doc-tile-icon: #8eb8f0;
+  --doc-tile-icon-mask: url(/artifact-icons/document.svg);
+  display: flex; align-items: flex-start; gap: 1.15rem;
+  width: 100%; max-width: 32rem; margin: 0.75rem 0;
+  padding: 0.7rem 1.25rem 0 0.7rem;
+  overflow: hidden;
+  font: inherit; text-align: left; color: var(--doc-text);
+  background: rgb(16 18 24 / 0.88);
+  backdrop-filter: blur(16px) saturate(140%);
+  border: 1px solid rgb(255 255 255 / 0.09); border-radius: 1.35rem;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.15s ease; }
+.document-card:hover { background: rgb(22 24 32 / 0.94); border-color: rgb(255 255 255 / 0.16); }
+.document-card:active { transform: scale(0.99); }
+.document-card.is-active { border-color: rgb(255 255 255 / 0.28); background: rgb(24 26 34 / 0.96); }
+.document-card.is-code,
+.artifact-button.is-code {
+  --doc-tile-top: #1a6b45; --doc-tile-bottom: #071a12; --doc-tile-icon: #7ee0a8;
+  --doc-tile-icon-mask: url(/artifact-icons/code.svg); }
+.document-card.is-html,
+.artifact-button.is-html {
+  --doc-tile-top: #b4531a; --doc-tile-bottom: #2a1206; --doc-tile-icon: #ffc089;
+  --doc-tile-icon-mask: url(/artifact-icons/web.svg); }
+.document-card.is-mermaid,
+.artifact-button.is-mermaid {
+  --doc-tile-top: #157a78; --doc-tile-bottom: #062022; --doc-tile-icon: #7eefe6;
+  --doc-tile-icon-mask: url(/artifact-icons/diagram.svg); }
+.document-card.is-react,
+.artifact-button.is-react {
+  --doc-tile-top: #9a2a6e; --doc-tile-bottom: #220817; --doc-tile-icon: #f5a8d4;
+  --doc-tile-icon-mask: url(/artifact-icons/component.svg); }
+.document-card.is-svg,
+.artifact-button.is-svg {
+  --doc-tile-top: #b56a12; --doc-tile-bottom: #261506; --doc-tile-icon: #ffd37a;
+  --doc-tile-icon-mask: url(/artifact-icons/image.svg); }
+.document-card.is-markdown,
+.artifact-button.is-markdown {
+  --doc-tile-top: #1e4d8c; --doc-tile-bottom: #0a1630; --doc-tile-icon: #8eb8f0;
+  --doc-tile-icon-mask: url(/artifact-icons/document.svg); }
+/* Tall 3:4 tile: rounded at the top, runs off the card's bottom edge and is clipped by it. */
+.document-thumb {
+  display: grid; place-items: center; flex-shrink: 0;
+  width: 4.4rem; height: 5.85rem;
+  background: linear-gradient(180deg, var(--doc-tile-top) 0%, var(--doc-tile-bottom) 100%);
+  border-radius: 1rem 1rem 0.7rem 0.7rem;
+  color: var(--doc-tile-icon);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.14); }
+.document-thumb-icon {
+  display: block; width: 24px; height: 24px;
+  background-color: currentColor;
+  -webkit-mask: var(--doc-tile-icon-mask) center / contain no-repeat;
+  mask: var(--doc-tile-icon-mask) center / contain no-repeat; }
+.document-icon { display: block; flex-shrink: 0; }
+.document-card-text {
+  display: flex; flex-direction: column; gap: 0.22rem;
+  min-width: 0; flex: 1;
+  align-self: center;
+  padding-bottom: 0.7rem; }
+.document-card-title {
+  font-weight: 600; font-size: 1.15rem; line-height: 1.25; letter-spacing: -0.01em;
+  color: #f4f5f8;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.document-card-subtitle { font-size: 0.92rem; font-weight: 500; color: #8b8e99; }
+.document-card-origin { font-size: 0.78rem; color: var(--doc-muted); }
+
+.document-panel {
+  position: fixed; top: 0; right: 0; bottom: 0; z-index: 90;
+  isolation: isolate;
+  width: var(--doc-panel-w);
+  display: flex; flex-direction: column;
+  color: var(--doc-text);
+  background: var(--doc-surface);
+  border-left: 1px solid var(--doc-line);
+  box-shadow: -18px 0 40px rgb(0 0 0 / 0.35);
+  animation: doc-panel-in 0.22s ease-out; }
+@keyframes doc-panel-in { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: none; } }
+/* --safe-top is safe-area-inset-top plus the extra --status-gap the rest of the app uses, so
+   the title sits below the status bar and clear of the iOS blur strip under it (standalone
+   and the native app). The header is opaque: no backdrop-filter, so the title stays sharp. */
+.document-panel-header {
+  display: flex; align-items: center; gap: 0.6rem;
+  position: relative; z-index: 1;
+  padding: calc(0.7rem + var(--safe-top)) max(0.9rem, env(safe-area-inset-right)) 0.7rem max(0.9rem, env(safe-area-inset-left));
+  background: var(--doc-surface);
+  border-bottom: 1px solid var(--doc-line);
+  filter: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none; }
+.document-panel-icon { display: grid; place-items: center; flex-shrink: 0; color: var(--doc-muted); }
+.document-panel-heading { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.1rem; }
+.document-panel-title {
+  margin: 0; font-size: 1rem; font-weight: 600; color: #fff;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  filter: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.document-panel-meta { font-size: 0.78rem; color: #c4c6d0; }
+.document-icon-button {
+  display: grid; place-items: center; flex-shrink: 0;
+  width: 2.1rem; height: 2.1rem; padding: 0;
+  color: var(--doc-text); background: transparent;
+  border: none; border-radius: 8px; cursor: pointer; }
+.document-icon-button:hover:not(:disabled) { background: rgb(255 255 255 / 0.08); }
+.document-icon-button:disabled { opacity: 0.3; cursor: default; }
+.document-versions { display: flex; gap: 0.1rem; }
+.document-panel-toolbar {
+  display: flex; align-items: center; justify-content: space-between; gap: 0.6rem;
+  padding: 0.55rem 0.9rem;
+  border-bottom: 1px solid var(--doc-line); }
+.document-toggle { display: inline-flex; padding: 3px; background: rgb(255 255 255 / 0.05); border: 1px solid var(--doc-line); border-radius: 10px; }
+.document-toggle button {
+  padding: 0.3rem 0.8rem; font: inherit; font-size: 0.82rem;
+  color: var(--doc-muted); background: transparent;
+  border: none; border-radius: 7px; cursor: pointer; }
+.document-toggle button[aria-selected="true"] { color: var(--doc-text); background: var(--doc-raised); box-shadow: 0 1px 2px rgb(0 0 0 / 0.4); }
+.document-panel-actions { display: flex; align-items: center; gap: 0.4rem; }
+.document-action {
+  display: inline-flex; align-items: center; gap: 0.3rem;
+  padding: 0.35rem 0.75rem; font: inherit; font-size: 0.82rem;
+  color: var(--doc-text); background: transparent;
+  border: 1px solid rgb(255 255 255 / 0.16); border-radius: 8px; cursor: pointer; }
+.document-action:hover { background: rgb(255 255 255 / 0.07); }
+.document-menu { position: relative; }
+.document-menu-list {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 2;
+  min-width: 11rem; padding: 0.3rem;
+  display: flex; flex-direction: column;
+  background: var(--doc-raised);
+  border: 1px solid rgb(255 255 255 / 0.12); border-radius: 10px;
+  box-shadow: 0 12px 30px rgb(0 0 0 / 0.45); }
+.document-menu-list button {
+  padding: 0.5rem 0.65rem; font: inherit; font-size: 0.85rem; text-align: left;
+  color: var(--doc-text); background: transparent;
+  border: none; border-radius: 7px; cursor: pointer; }
+.document-menu-list button:hover { background: rgb(255 255 255 / 0.08); }
+.document-panel-body { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: env(safe-area-inset-bottom); }
+.document-page { max-width: 46rem; margin: 0 auto; padding: 2rem 2.25rem 3rem; font-size: 1rem; line-height: 1.7; }
+.document-page .markdown h1 { font-size: 1.75rem; line-height: 1.25; margin: 0 0 1rem; }
+.document-page .markdown h2 { font-size: 1.3rem; margin: 2rem 0 0.6rem; padding-bottom: 0.3rem; border-bottom: 1px solid var(--doc-line); }
+.document-page .markdown h3 { font-size: 1.08rem; margin: 1.5rem 0 0.4rem; }
+.document-page .markdown p { line-height: 1.7; }
+.document-page .markdown li { margin: 0.25rem 0; }
+.document-page .markdown hr { border: none; border-top: 1px solid var(--doc-line); margin: 1.75rem 0; }
+.document-page .markdown blockquote { margin: 1rem 0; padding: 0.2rem 1rem; color: var(--doc-muted); border-left: 3px solid color-mix(in srgb, var(--doc-accent) 60%, transparent); }
+.document-panel-language { font-size: 0.82rem; color: var(--doc-muted); padding: 0.3rem 0.2rem; }
+/* A web page runs in a sandboxed frame that fills the panel. */
+.document-panel.is-html .document-panel-body,
+.document-panel.is-svg .document-panel-body,
+.document-panel.is-mermaid .document-panel-body,
+.document-panel.is-react .document-panel-body { display: flex; flex-direction: column; }
+.document-frame { flex: 1; width: 100%; min-height: 0; border: none; background: #fff; }
+.document-image {
+  flex: 1; display: grid; place-items: center; padding: 1.5rem;
+  background-color: #f4f4f6;
+  background-image: conic-gradient(#e9e9ed 25%, transparent 0 50%, #e9e9ed 0 75%, transparent 0);
+  background-size: 20px 20px; }
+.document-image img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.document-code { min-height: 100%; background: #0d1117; }
+/* In the panel the code fills the space: no chat-style frame, label or second Copy button. */
+.document-code .code-block { margin: 0; border: none; border-radius: 0; }
+.document-code .code-block-header { display: none; }
+.document-code .code-block-pre { padding: 1.1rem 1.25rem 3rem; font-size: 0.84rem; line-height: 1.6; }
+.document-source {
+  margin: 0; padding: 1.25rem 1.5rem 3rem;
+  font: 0.85rem/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: #d6d8e4; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* Wide screens: the panel sits beside the chat, which narrows to make room. */
+@media (min-width: 1024px) {
+  body:has(.document-panel) .site-container { width: calc(100dvw - var(--doc-panel-w)); }
+  body:has(.document-panel) .content-area { flex: 1; }
+  body:has(.document-panel) .content-area main { width: 100%; } }
+/* Phones and small tablets: the panel takes the whole screen. */
+@media (max-width: 1023px) {
+  .document-panel { width: 100vw; border-left: none; box-shadow: none; animation-name: doc-panel-up; }
+  /* The panel is inside a scrolling main (e.g. .umbra). On iOS, position:fixed inside
+     overflow:auto is trapped, so the floating glass site header (z-index 60) would paint
+     over the title and blur it. Hide that stacking and untrap fixed while the panel is open. */
+  body:has(.document-panel) header { z-index: 0; }
+  body:has(.document-panel) .app-launcher--dock { visibility: hidden; pointer-events: none; }
+  main:has(.document-panel),
+  .umbra:has(.document-panel) { overflow: hidden; }
+  .document-panel-toolbar {
+    flex-wrap: wrap; align-items: stretch; gap: 0.4rem;
+    padding: 0.45rem max(0.65rem, env(safe-area-inset-right)) 0.45rem max(0.65rem, env(safe-area-inset-left)); }
+  .document-toggle { flex: 1 1 auto; min-width: 0; max-width: 100%; }
+  .document-toggle button { flex: 1; padding: 0.25rem 0.45rem; font-size: 0.75rem; }
+  .document-panel-actions { flex: 0 1 auto; flex-wrap: wrap; gap: 0.3rem; margin-left: auto; }
+  .document-action { padding: 0.25rem 0.5rem; font-size: 0.75rem; white-space: nowrap; }
+  .document-page { padding: 1.25rem 1.1rem 2.5rem; }
+  .document-page .markdown h1 { font-size: 1.45rem; } }
+@keyframes doc-panel-up { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+/* #endregion documents */
+
+/* #region artifacts — Lumen's sidebar list and Umbra's Artifacts page (core/chat/documents.tsx) */
+/* Grow to show every card in full. Do not shrink or use a max-height that
+   would clip a card mid-way; the sidebar itself scrolls when the list is long. */
+.sidebar > .chat-list.artifact-list {
+  flex: 0 0 auto;
+  height: auto;
+  max-height: none;
+  min-height: 0;
+  overflow: visible; }
+/* Compact version of the chat artifact card, sized for the sidebar. */
+.sidebar .artifact-list .artifact-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.15rem;
+  flex-shrink: 0; }
+.sidebar .artifact-list .document-card {
+  width: auto; max-width: none; margin: 0;
+  flex: 1; min-width: 0;
+  gap: 0.65rem;
+  padding: 0.4rem 0.5rem 0 0.4rem;
+  border-radius: 0.9rem; }
+.sidebar .artifact-list .document-thumb {
+  width: 2.4rem; height: 3.2rem;
+  border-radius: 0.6rem 0.6rem 0.4rem 0.4rem; }
+.sidebar .artifact-list .document-thumb-icon { width: 16px; height: 16px; }
+.sidebar .artifact-list .document-card-text { padding-bottom: 0.4rem; gap: 0.1rem; }
+.sidebar .artifact-list .document-card-title { font-size: 0.9rem; }
+.sidebar .artifact-list .document-card-subtitle {
+  font-size: 0.72rem;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.artifact-empty {
+  margin: 0;
+  padding: 0.25rem 0.75rem;
+  font-size: 0.8rem;
+  color: #9a9cb8;
+  white-space: normal; }
+/* Umbra's Artifacts page: the same tile card as in chat, full width, with actions under the text. */
+.umbra-inbox > .umbra-artifact {
+  background: none;
+  border: none;
+  border-radius: 0;
+  overflow: visible; }
+.umbra-inbox .document-card { max-width: none; margin: 0; }
+.umbra-artifact-actions {
+  margin-top: 0;
+  padding: 0.4rem 1.25rem 0.15rem 6.25rem; }
+.umbra-chat-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis; }
+@media (max-width: 768px) {
+  .umbra-artifact-actions { padding-left: 1rem; } }
+/* #endregion artifacts */
+
+/* Print / PDF: just the document, dark on white. */
+@media print {
+  html, body { overflow: visible !important; height: auto !important; background: #fff !important; }
+  body * { visibility: hidden; }
+  .document-page, .document-page * { visibility: visible; }
+  .document-panel { position: absolute; inset: 0 auto auto 0; width: 100%; height: auto; background: #fff; border: none; box-shadow: none; animation: none; }
+  .document-panel-body { overflow: visible; }
+  .document-page { position: absolute; left: 0; top: 0; max-width: none; padding: 0; color: #111; }
+  .document-page .markdown h2, .document-page .markdown hr { border-color: #ccc; }
+  .document-page .markdown code:not(pre code) { background: #f0f0f0; } }

@@ -6,7 +6,7 @@
 
 import assert from 'node:assert/strict';
 import sharp from 'sharp';
-import { noWorkerMessage, rankWorkers } from '../lib/gpu/router.ts';
+import { noWorkerMessage, rankWorkers } from '../core/queue/gpu/router.ts';
 import { buildUpscaleWorkflow, filesIn, needsForPlan, pictureForUpscale } from '../features/prism/server/upscale.ts';
 import {
   SEEDVR_INPUT_MEGAPIXELS,

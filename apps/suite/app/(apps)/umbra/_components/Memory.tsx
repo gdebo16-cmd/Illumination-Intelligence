@@ -5,8 +5,8 @@
 //   - each Flicker's own notes
 //   - what each chat remembers of itself: its running summary, how many exchanges are saved for
 //     recall, and what was recalled for its latest message (handy for seeing why it said something)
-// Everything can be corrected, added to or forgotten here. The code behind it: lib/memory.ts and
-// lib/chat-memory.ts.
+// Everything can be corrected, added to or forgotten here. The code behind it: core/chat/memory.ts and
+// core/chat/chat-memory.ts.
 
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';

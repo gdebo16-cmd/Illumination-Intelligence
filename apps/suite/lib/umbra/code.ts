@@ -16,8 +16,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import db from '@/lib/db';
-import { locate } from '@/lib/text-match';
+import db from '@/core/db/db';
+import { locate } from '@/core/chat/text-match';
 import { COPY_HINT, type CodeEditView, type ToolDef, type ToolResult } from './types';
 
 const READ_CHAR_LIMIT = 16_000; // characters of one file handed to the model at a time
@@ -318,7 +318,7 @@ const proposeEdit: ToolDef = {
       diff = makeDiff(rel, '', '', replace);
     } else {
       const before = readText(file).replace(/\r\n/g, '\n');
-      // Close isn't a miss: spacing slips and copied line numbers still find their place (lib/text-match.ts).
+      // Close isn't a miss: spacing slips and copied line numbers still find their place (core/chat/text-match.ts).
       const found = locate(before, find);
       const count = found.count;
       if (count === 0) throw new Error('The find text isn’t in the file. Read the file again and copy the text exactly.');

@@ -3,7 +3,7 @@
 // Each project is a tutor bot with its own chat, at /umbra/<id> (lib/umbra/tutor.ts).
 
 import { NextResponse } from 'next/server';
-import { getCurrentUserId, noProfile } from '@/lib/user';
+import { getCurrentUserId, noProfile } from '@/core/db/user';
 import { createTutor, listTutors } from '@/lib/umbra/bots';
 import { validateTutor } from '@/lib/umbra/tutor';
 

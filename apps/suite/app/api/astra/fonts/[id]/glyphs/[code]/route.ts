@@ -5,7 +5,7 @@
 //     Sending neither erases that character.
 
 import { NextResponse } from 'next/server';
-import { getCurrentUserId, noProfile } from '@/lib/user';
+import { getCurrentUserId, noProfile } from '@/core/db/user';
 import { cleanGlyph, saveGlyph } from '@/features/astra/server/fonts';
 import { isCharacter } from '@/features/astra/config/astra';
 

@@ -2,7 +2,7 @@
 // POST /api/umbra/bots/<id>/tasks — add one: { title, instructions, schedule }
 
 import { NextResponse } from 'next/server';
-import { getCurrentUserId, noProfile } from '@/lib/user';
+import { getCurrentUserId, noProfile } from '@/core/db/user';
 import { getBot } from '@/lib/umbra/bots';
 import { createTask, listTasks, validateTask } from '@/lib/umbra/tasks';
 

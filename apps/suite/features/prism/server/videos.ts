@@ -12,10 +12,10 @@ import 'server-only';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import db from '@/lib/db';
-import { gpuQueue } from '@/lib/queue';
-import { checkWorkers } from '../../../lib/gpu/health.ts';
-import { GPU_WORKERS } from '../../../config/gpu-workers.ts';
+import db from '@/core/db/db';
+import { gpuQueue } from '@/core/queue/queue';
+import { checkWorkers } from '../../../core/queue/gpu/health.ts';
+import { GPU_WORKERS } from '../../../core/queue/gpu-workers.ts';
 import {
   PRISM_VIDEO_MODELS, VIDEO_LENGTHS, findVideoModel, framesFor, isCloudVideo, lengthSeconds,
   type VideoLengthId, type VideoModelId,
@@ -117,7 +117,7 @@ export function startVideo(
   ).run(id, userId, options.imageId, options.prompt, model.id, mode, length.id, frames, size.width, size.height, createdAt);
 
   // Not awaited on purpose: this keeps going after the page gets its answer.
-  // The GPU queue picks a machine that has the video model's files (see lib/gpu/router.ts).
+  // The GPU queue picks a machine that has the video model's files (see core/queue/gpu/router.ts).
   const modelId = model.id;
   const from = picture ? { picture } : { size: { width: size.width, height: size.height } };
   // A Cloud Movies model is made online (features/prism/server/cloud.ts): it needs no graphics card here, so

@@ -1,7 +1,7 @@
 // DELETE /api/eclipse/figures/<id> — delete a figure and its files for good.
 
 import { NextResponse } from 'next/server';
-import { getCurrentUserId, noProfile } from '@/lib/user';
+import { getCurrentUserId, noProfile } from '@/core/db/user';
 import { deleteFigure } from '@/features/eclipse/server/figures';
 import { deleteExportsFor } from '@/features/eclipse/server/exports';
 

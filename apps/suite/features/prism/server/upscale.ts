@@ -10,9 +10,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import sharp, { type Metadata } from 'sharp';
-import { LOCAL_WORKER, type GpuWorker } from '../../../config/gpu-workers.ts';
-import type { GpuNeeds } from '../../../lib/gpu/router.ts';
-import { filesOffered } from '../../../lib/gpu/health.ts';
+import { LOCAL_WORKER, type GpuWorker } from '../../../core/queue/gpu-workers.ts';
+import type { GpuNeeds } from '../../../core/queue/gpu/router.ts';
+import { filesOffered } from '../../../core/queue/gpu/health.ts';
 import { freeMemory, modelFiles, order, pickUp, ranOutOfMemory, upload, waitFor, type Workflow } from './comfy.ts';
 import {
   FAST_MAX_LONG_EDGE,

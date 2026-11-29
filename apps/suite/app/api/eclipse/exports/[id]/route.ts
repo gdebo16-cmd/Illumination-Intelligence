@@ -2,7 +2,7 @@
 // Add ?view=1 to open it in place instead (used for AR on iPhone with the USDZ).
 
 import { NextResponse } from 'next/server';
-import { getCurrentUserId, noProfile } from '@/lib/user';
+import { getCurrentUserId, noProfile } from '@/core/db/user';
 import { readExport } from '@/features/eclipse/server/exports';
 
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {

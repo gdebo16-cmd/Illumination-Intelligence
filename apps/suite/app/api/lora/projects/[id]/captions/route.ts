@@ -2,7 +2,7 @@
 // (The captions are the .txt files next to the pictures, which is what AI Toolkit trains from.)
 
 import { NextResponse } from 'next/server';
-import { getCurrentUserId, noProfile } from '@/lib/user';
+import { getCurrentUserId, noProfile } from '@/core/db/user';
 import { getProject, saveCaption } from '@/features/prism/server/lora/projects';
 import { readJobFile } from '@/features/prism/server/lora/running';
 

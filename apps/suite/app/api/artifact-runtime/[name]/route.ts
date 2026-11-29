@@ -1,5 +1,5 @@
 // GET /api/artifact-runtime/<name> — the browser scripts that diagrams and React artifacts run
-// with, inside their sandboxed frame (components/documents.tsx). Only the files below can be
+// with, inside their sandboxed frame (core/chat/documents.tsx). Only the files below can be
 // fetched. No profile is needed: the frame is sandboxed, so it never sends the app's cookies,
 // and these are the same public libraries anyone can download.
 

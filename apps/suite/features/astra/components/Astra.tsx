@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import AppShell from "@/components/AppShell";
-import useSidebar from "@/hooks/use-sidebar";
+import AppShell from "@/core/shell/AppShell";
+import useSidebar from "@/core/shell/hooks/use-sidebar";
 import GlyphPad, { GlyphArt } from "./GlyphPad";
 import FontPreview from "./FontPreview";
 import SheetImport, { type SheetLetter } from "./SheetImport";

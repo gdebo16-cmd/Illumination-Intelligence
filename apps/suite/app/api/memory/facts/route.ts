@@ -2,9 +2,9 @@
 // Without botId it is shared (Lumen and every Flicker with Memory on); with one, that Flicker's own note.
 
 import { NextResponse } from 'next/server';
-import db from '@/lib/db';
-import { getCurrentUserId, noProfile } from '@/lib/user';
-import { addMemory, FACT_MAX_CHARS, isCategory } from '@/lib/memory';
+import db from '@/core/db/db';
+import { getCurrentUserId, noProfile } from '@/core/db/user';
+import { addMemory, FACT_MAX_CHARS, isCategory } from '@/core/chat/memory';
 import { getBot } from '@/lib/umbra/bots';
 
 export async function POST(req: Request) {

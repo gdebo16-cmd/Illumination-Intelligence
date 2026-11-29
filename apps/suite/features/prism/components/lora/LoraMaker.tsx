@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import AppShell from '@/components/AppShell';
+import AppShell from '@/core/shell/AppShell';
 import { LORA_BASES } from '@/features/prism/config/lora-bases';
 import type { LoraProject } from '@/features/prism/server/lora/projects';
 import type { GpuStatus } from '@/features/prism/server/lora/jobs';

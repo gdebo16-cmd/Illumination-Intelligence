@@ -23,7 +23,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { locate } from '@/lib/text-match';
+import { locate } from '@/core/chat/text-match';
 import { currentApproval, requestApproval, setApprovalOutcome } from './prod-control';
 import { COPY_HINT, type ApprovalView, type ToolContext, type ToolDef, type ToolResult } from './types';
 import { isInsideWorkspace } from './workspace-root';

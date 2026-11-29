@@ -4,7 +4,7 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { isCloudModel } from '@/config/models';
+import { isCloudModel } from '@/core/models/catalog';
 import { flameColor } from '@/config/umbra';
 import Flame from './Flame';
 import { useUmbraMode, useUmbraSidebar } from './UmbraShell';

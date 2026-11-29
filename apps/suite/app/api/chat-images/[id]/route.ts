@@ -1,8 +1,8 @@
 // GET /api/chat-images/<id> — a photo that was attached to a chat message, only for the profile that sent it.
 
 import { NextResponse } from 'next/server';
-import { getCurrentUserId, noProfile } from '@/lib/user';
-import { readPhoto } from '@/lib/chat-images';
+import { getCurrentUserId, noProfile } from '@/core/db/user';
+import { readPhoto } from '@/core/chat/chat-images';
 
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const userId = await getCurrentUserId();

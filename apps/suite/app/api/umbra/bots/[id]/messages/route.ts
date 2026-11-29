@@ -5,7 +5,7 @@
 // (lib/umbra/threads.ts).
 
 import { NextResponse } from 'next/server';
-import { getCurrentUserId, noProfile } from '@/lib/user';
+import { getCurrentUserId, noProfile } from '@/core/db/user';
 import { clearMessages, getBot, listMessages } from '@/lib/umbra/bots';
 import { workHeaders } from '@/lib/umbra/busy';
 import { activeRun, chatBusy, queuedFor } from '@/lib/umbra/runs';

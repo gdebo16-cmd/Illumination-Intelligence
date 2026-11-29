@@ -2,7 +2,7 @@
 // POST /api/astra/fonts — make a new font: { name }
 
 import { connection, NextResponse } from 'next/server';
-import { getCurrentUserId, noProfile } from '@/lib/user';
+import { getCurrentUserId, noProfile } from '@/core/db/user';
 import { cleanName, createFont, listFonts } from '@/features/astra/server/fonts';
 
 export async function GET() {

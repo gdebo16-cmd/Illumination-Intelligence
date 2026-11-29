@@ -2,7 +2,7 @@
 // DELETE /api/umbra/tutors/<id> — remove the project and its chat (the project's files are untouched)
 
 import { NextResponse } from 'next/server';
-import { getCurrentUserId, noProfile } from '@/lib/user';
+import { getCurrentUserId, noProfile } from '@/core/db/user';
 import { deleteBot, getBot, updateTutor } from '@/lib/umbra/bots';
 import { validateTutor } from '@/lib/umbra/tutor';
 

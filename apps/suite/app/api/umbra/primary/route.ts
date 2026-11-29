@@ -3,7 +3,7 @@
 // the profile's older Lumen chats into it (lib/umbra/lumen-import.ts): { botId, imported }.
 
 import { connection, NextResponse } from 'next/server';
-import { getCurrentUserId, noProfile } from '@/lib/user';
+import { getCurrentUserId, noProfile } from '@/core/db/user';
 import { clearPrimaryFlicker, getPrimaryFlicker, importLumenToPrimary, setPrimaryFlicker } from '@/lib/umbra/primary';
 
 export async function GET() {

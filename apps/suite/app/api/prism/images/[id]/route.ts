@@ -1,7 +1,7 @@
 // GET /api/prism/images/<id> — the picture file itself, only for the profile that made it.
 
 import { NextResponse } from 'next/server';
-import { getCurrentUserId, noProfile } from '@/lib/user';
+import { getCurrentUserId, noProfile } from '@/core/db/user';
 import { deleteImage, readImageFile } from '@/features/prism/server/images';
 
 // DELETE /api/prism/images/<id> — delete that picture for good (the ✕ on its thumbnail).

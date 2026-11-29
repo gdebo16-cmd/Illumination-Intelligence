@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import AppShell from '@/components/AppShell';
+import AppShell from '@/core/shell/AppShell';
 import { buildPrompt } from '@/features/aegis/server/report';
 import type { Finding, ScanReport, Severity, WrittenSuggestion } from '@/features/aegis/server/types';
 import Suggestions from './Suggestions';

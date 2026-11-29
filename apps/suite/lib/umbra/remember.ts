@@ -1,10 +1,10 @@
 // lib/umbra/remember.ts — after a Flicker replies, pick up facts from the chat in the
-// background (lib/memory.ts), the way Lumen does. Only for a Flicker with Memory turned on.
+// background (core/chat/memory.ts), the way Lumen does. Only for a Flicker with Memory turned on.
 
 import 'server-only';
-import db from '@/lib/db';
-import { extractMemories, extractModelFor, type ExtractSource } from '@/lib/memory';
-import { gpuQueue } from '@/lib/queue';
+import db from '@/core/db/db';
+import { extractMemories, extractModelFor, type ExtractSource } from '@/core/chat/memory';
+import { gpuQueue } from '@/core/queue/queue';
 import { numCtxFor } from './agent';
 import type { Bot } from './bots';
 

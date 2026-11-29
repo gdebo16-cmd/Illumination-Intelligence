@@ -1,10 +1,10 @@
 // Next.js runs register() once when the server starts. We use it to start Umbra's task scheduler,
-// the timer that frees idle graphics cards (lib/gpu/idle.ts), and picks up Flicker runs a restart cut off (lib/umbra/runs.ts).
+// the timer that frees idle graphics cards (core/queue/gpu/idle.ts), and picks up Flicker runs a restart cut off (lib/umbra/runs.ts).
 export async function register() {
   if (process.env.NEXT_RUNTIME === 'nodejs') {
     const { startScheduler } = await import('./lib/umbra/scheduler');
     startScheduler();
-    const { startIdleUnloader } = await import('./lib/gpu/idle');
+    const { startIdleUnloader } = await import('./core/queue/gpu/idle');
     startIdleUnloader();
     // Flicker replies that were in progress when the last server stopped carry on from where they
     // were (lib/umbra/runs.ts). Checked a few times: a run is only picked up once its old heartbeat

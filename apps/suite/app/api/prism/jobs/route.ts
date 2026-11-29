@@ -4,7 +4,7 @@
 // (POST /api/prism/generate and /api/prism/upscale start the jobs; see features/prism/server/imageJobs.ts.)
 
 import { connection, NextResponse } from 'next/server';
-import { getCurrentUserId, noProfile } from '@/lib/user';
+import { getCurrentUserId, noProfile } from '@/core/db/user';
 import { listImageJobs } from '@/features/prism/server/imageJobs';
 
 export async function GET() {

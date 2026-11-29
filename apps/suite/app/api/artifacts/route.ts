@@ -1,6 +1,6 @@
 import { connection, NextResponse } from 'next/server';
-import { getCurrentUserId, noProfile } from '@/lib/user';
-import { listArtifacts, type ArtifactApp } from '@/lib/artifacts';
+import { getCurrentUserId, noProfile } from '@/core/db/user';
+import { listArtifacts, type ArtifactApp } from '@/core/chat/artifacts';
 
 const APPS: ArtifactApp[] = ['lumen', 'umbra'];
 

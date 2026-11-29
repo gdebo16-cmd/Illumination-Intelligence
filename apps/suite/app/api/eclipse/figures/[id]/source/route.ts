@@ -1,7 +1,7 @@
 // GET /api/eclipse/figures/<id>/source — the picture a figure was made from.
 
 import { NextResponse } from 'next/server';
-import { getCurrentUserId, noProfile } from '@/lib/user';
+import { getCurrentUserId, noProfile } from '@/core/db/user';
 import { readFigureFile } from '@/features/eclipse/server/figures';
 
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {

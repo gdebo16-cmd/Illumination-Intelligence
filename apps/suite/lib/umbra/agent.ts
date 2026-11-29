@@ -11,15 +11,15 @@
 
 import 'server-only';
 import crypto from 'node:crypto';
-import { gpuQueue, OLLAMA_CHAT_NUM_CTX, OLLAMA_NUM_CTX, OLLAMA_URL } from '@/lib/queue';
+import { gpuQueue, OLLAMA_CHAT_NUM_CTX, OLLAMA_NUM_CTX, OLLAMA_URL } from '@/core/queue/queue';
 import { ollamaChat } from '@/core/models/ollama';
 import type { ToolId } from '@/config/umbra';
-import { RECALL_RESERVE_CHARS } from '@/lib/chat-memory';
-import { PHOTO_CONTEXT_CHARS } from '@/lib/chat-images';
-import { AUTO_MODEL, CLOUD_MODEL, canThink, isClaudeModel, isCloudModel, thinkSetting } from '@/config/models';
+import { RECALL_RESERVE_CHARS } from '@/core/chat/chat-memory';
+import { PHOTO_CONTEXT_CHARS } from '@/core/chat/chat-images';
+import { AUTO_MODEL, CLOUD_MODEL, canThink, isClaudeModel, isCloudModel, thinkSetting } from '@/core/models/catalog';
 import { claudeChat } from '@/core/models/claude';
-import { chooseLocalModel } from '@/lib/auto-model';
-import { autoCloudModel, cloudChat, pickCloudModel } from '@/lib/cloud-model';
+import { chooseLocalModel } from '@/core/models/auto-model';
+import { autoCloudModel, cloudChat, pickCloudModel } from '@/core/models/cloud-model';
 import { isCoderModel } from '@/config/umbra';
 import { coderChat } from './coder-model';
 import { toolsFor } from './tools';
@@ -93,7 +93,7 @@ const READING_TOOLS: ToolId[] = ['web_search', 'research', 'read_webpage', 'code
 /**
  * A Flicker that works on code gets a bigger window on a model small enough to leave room for it
  * on the 16 GB card. Before any Ollama job runs here the GPU queue clears ComfyUI's models off the
- * card (lib/queue.ts), so the card is free; what decides it is the model's own size. Bigger
+ * card (core/queue/queue.ts), so the card is free; what decides it is the model's own size. Bigger
  * models (Devstral, gpt-oss, qwen3-coder) already fill the card and stay at OLLAMA_NUM_CTX.
  * Set OLLAMA_CODE_NUM_CTX in apps/suite/.env to change it (OLLAMA_CODE_NUM_CTX=16384 turns it off).
  */
@@ -374,7 +374,7 @@ interface ChatMessage {
   content: string;
   tool_calls?: { function: { name: string; arguments: Record<string, unknown> } }[];
   tool_name?: string;
-  /** Photos for a model that can see: the pictures themselves, as base64 text (lib/chat-images.ts). */
+  /** Photos for a model that can see: the pictures themselves, as base64 text (core/chat/chat-images.ts). */
   images?: string[];
   /** The model's own reasoning, handed back to it while it is still working on the same message. */
   thinking?: string;
@@ -414,7 +414,7 @@ async function askModel(
 ): Promise<OllamaReply> {
   // The Coder side's models run on the Alienware (lib/umbra/coder-model.ts), not through Ollama or this PC's GPU queue.
   if (isCoderModel(model)) return coderChat(model, messages.map(({ workLog: _workLog, ...m }) => m), tools, numPredict);
-  // A cloud model (lib/cloud-model.ts) takes the same request, sent to Ollama's servers. It uses
+  // A cloud model (core/models/cloud-model.ts) takes the same request, sent to Ollama's servers. It uses
   // no graphics memory here, so it doesn't wait in the GPU queue.
   const cloud = isCloudModel(model);
   const ask = (think: boolean) => {
@@ -520,8 +520,8 @@ export async function runAgent(options: {
   /** `model` in the result is the one that answered: for a Flicker set to Auto, the fish Auto chose. */
 }): Promise<{ reply: string; steps: AgentStep[]; model: string; continueReason?: string }> {
   // A Flicker set to Auto: Cloud Fish for hard messages and real work (thinking, code)
-  // while that's on pace for the month (lib/cloud-model.ts, autoCloudModel); otherwise the rules
-  // in lib/auto-model.ts choose a local model. One set to Cloud Fish: lib/cloud-model.ts chooses
+  // while that's on pace for the month (core/models/cloud-model.ts, autoCloudModel); otherwise the rules
+  // in core/models/auto-model.ts choose a local model. One set to Cloud Fish: core/models/cloud-model.ts chooses
   // between the cloud models the same way.
   const lastAsked = options.messages.findLast((m) => m.role === 'user')?.content ?? '';
   const cloudJob = {

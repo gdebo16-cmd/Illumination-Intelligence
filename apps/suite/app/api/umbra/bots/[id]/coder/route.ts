@@ -6,7 +6,7 @@
 //   POST { action: 'stop' }                          -> stop immediately: no new run after the current one (pending queue messages are dropped)
 
 import { NextResponse } from 'next/server';
-import { getCurrentUserId, noProfile } from '@/lib/user';
+import { getCurrentUserId, noProfile } from '@/core/db/user';
 import { getBot } from '@/lib/umbra/bots';
 import { drainQueue, enqueueChat } from '@/lib/umbra/runs';
 import { getQueue, setTestFirst, startQueue, stopQueue, testFirstOn } from '@/lib/umbra/coder-queue';

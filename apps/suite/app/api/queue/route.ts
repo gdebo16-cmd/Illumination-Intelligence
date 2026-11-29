@@ -1,6 +1,6 @@
 ﻿import { NextResponse } from 'next/server';
-import { gpuQueue } from '@/lib/queue';
-import { getCurrentUserId } from '@/lib/user';
+import { gpuQueue } from '@/core/queue/queue';
+import { getCurrentUserId } from '@/core/db/user';
 
 
 /** Where the current user's live request is in the GPU line. Polled by <QueueNotice>. */

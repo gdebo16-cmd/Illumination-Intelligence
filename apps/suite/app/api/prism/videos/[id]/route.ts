@@ -6,7 +6,7 @@
 
 import fs from 'node:fs';
 import { NextResponse } from 'next/server';
-import { getCurrentUserId, noProfile } from '@/lib/user';
+import { getCurrentUserId, noProfile } from '@/core/db/user';
 import { deleteVideo, videoFilePath } from '@/features/prism/server/videos';
 
 // DELETE /api/prism/videos/<id> — delete that video for good (the ✕ on its thumbnail).

@@ -1,10 +1,10 @@
 import type { Metadata, Viewport } from "next";
 import { Suspense } from "react";
-import HomeIconLink from "@/components/HomeIconLink";
-import ViewportSync from "@/components/ViewportSync";
-import NativeShell from "@/components/NativeShell";
-import ThemeSync from "@/components/ThemeSync";
-import { THEME_SCRIPT } from "@/lib/theme";
+import HomeIconLink from "@/core/shell/HomeIconLink";
+import ViewportSync from "@/core/shell/ViewportSync";
+import NativeShell from "@/core/shell/NativeShell";
+import ThemeSync from "@/core/shell/ThemeSync";
+import { THEME_SCRIPT } from "@/core/shell/theme";
 import "./globals.css";
 
 export const metadata: Metadata = {

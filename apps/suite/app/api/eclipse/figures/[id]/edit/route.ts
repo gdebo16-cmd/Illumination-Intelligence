@@ -5,7 +5,7 @@
 // status 'working'; the original is kept. See startEditedFigure in features/eclipse/server/figures.ts.
 
 import { NextResponse } from 'next/server';
-import { getCurrentUserId, noProfile } from '@/lib/user';
+import { getCurrentUserId, noProfile } from '@/core/db/user';
 import { startEditedFigure } from '@/features/eclipse/server/figures';
 import { BLENDER_MISSING, findBlender } from '@/features/eclipse/server/blender';
 import { cleanEdits, hasEdits } from '@/features/eclipse/config';

@@ -9,7 +9,7 @@
 
 import { NextResponse } from 'next/server';
 import sharp from 'sharp';
-import { getCurrentUserId, noProfile } from '@/lib/user';
+import { getCurrentUserId, noProfile } from '@/core/db/user';
 import { cutoutImage, cutoutNeeds } from '@/features/prism/server/cutout';
 import { startImageJob } from '@/features/prism/server/imageJobs';
 import { getImage, readImageFile, saveImage } from '@/features/prism/server/images';

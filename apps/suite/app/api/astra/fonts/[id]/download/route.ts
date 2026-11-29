@@ -1,7 +1,7 @@
 // GET /api/astra/fonts/<id>/download — the font as a .ttf file you can install (features/astra/server/font-file.ts)
 
 import { NextResponse } from 'next/server';
-import { getCurrentUserId, noProfile } from '@/lib/user';
+import { getCurrentUserId, noProfile } from '@/core/db/user';
 import { getFont } from '@/features/astra/server/fonts';
 import { buildFontFile } from '@/features/astra/server/font-file';
 

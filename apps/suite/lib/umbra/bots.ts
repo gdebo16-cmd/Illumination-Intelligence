@@ -2,14 +2,14 @@
 //
 // A bot is a flame avatar + a name + a personality + a purpose + a model + the tools it may use.
 // Each bot has one ongoing chat with the profile that made it. With Memory on, it remembers things
-// about them: its own notes, and the facts it shares with Lumen and the other Flickers (lib/memory.ts).
+// about them: its own notes, and the facts it shares with Lumen and the other Flickers (core/chat/memory.ts).
 
 import 'server-only';
 import crypto from 'node:crypto';
-import db from '@/lib/db';
+import db from '@/core/db/db';
 import { tutorPrompt } from './tutor';
 import { BOT_LIMITS, BOT_MODELS, BOT_TOOLS, CODER_MODELS, CODER_TOOL_IDS, DEFAULT_TOOL_IDS, PARKED_TOOL_IDS, TUTOR_FLAME, TUTOR_TOOL_IDS, flameWords, haloLook, isBotMode, isBotModel, isCoderChoice, isCoderModel, isFlame, isToolId, type BotMode, type ToolId } from '@/config/umbra';
-import { resolveAssistantModel } from '@/config/job-models';
+import { resolveAssistantModel } from '@/core/models/job-models';
 import { coderPrompt } from './coder-model';
 import { projectMemorySection } from './workspace-root';
 import { repoMapSection } from './repo-map';
@@ -17,15 +17,15 @@ import { TEST_FIRST_PROMPT, testFirstOn } from './coder-queue';
 import { checkCodeFolder, editStatuses } from './code';
 import os from 'node:os';
 import { approvalStatuses } from './prod-control';
-import { chatKey, deletePhotos, photoIds } from '@/lib/chat-images';
-import { forgetChat } from '@/lib/chat-memory';
-import { deleteBotNotes, forgetMemory, listBotNotes, listSharedFacts, memoryFor, type Memory } from '@/lib/memory';
-import { canThink } from '@/config/models';
+import { chatKey, deletePhotos, photoIds } from '@/core/chat/chat-images';
+import { forgetChat } from '@/core/chat/chat-memory';
+import { deleteBotNotes, forgetMemory, listBotNotes, listSharedFacts, memoryFor, type Memory } from '@/core/chat/memory';
+import { canThink } from '@/core/models/catalog';
 import type { AgentStep } from './types';
 import { JOB_NOTE_TOOL, notesFromSteps } from './job-notes';
-import { renameArtifactSource, saveDocumentArtifacts } from '@/lib/artifacts';
-import { DOCUMENT_SYSTEM_PROMPT } from '@/lib/prompts';
-import { mayHoldDocument } from '@/lib/document-blocks';
+import { renameArtifactSource, saveDocumentArtifacts } from '@/core/chat/artifacts';
+import { DOCUMENT_SYSTEM_PROMPT } from '@/core/chat/prompts';
+import { mayHoldDocument } from '@/core/chat/document-blocks';
 
 export interface Bot {
   id: string;
@@ -58,7 +58,7 @@ export interface BotMessage {
   createdAt: string;
   /** For bot replies: the tools it used along the way. */
   steps?: AgentStep[];
-  /** For your messages: ids of the photos sent with it (lib/chat-images.ts). */
+  /** For your messages: ids of the photos sent with it (core/chat/chat-images.ts). */
   images?: string[];
   /** Why this reply is waiting for you to say continue, when it is. */
   continueReason?: string;
@@ -474,7 +474,7 @@ function assistantPrompt(bot: Bot, userName: string): string {
 
 /**
  * The bot's "character sheet": instructions the model reads before every reply. `memory` is what
- * it remembers about the person this time (botMemory, or recall in lib/chat-memory.ts).
+ * it remembers about the person this time (botMemory, or recall in core/chat/chat-memory.ts).
  */
 export function systemPrompt(
   bot: Bot,

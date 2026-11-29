@@ -4,7 +4,7 @@
 // another Flicker handed this one a job), so it can show the steps so far. lib/umbra/runs.ts
 
 import { NextResponse } from 'next/server';
-import { getCurrentUserId } from '@/lib/user';
+import { getCurrentUserId } from '@/core/db/user';
 import { getBot } from '@/lib/umbra/bots';
 import { latestRun } from '@/lib/umbra/runs';
 

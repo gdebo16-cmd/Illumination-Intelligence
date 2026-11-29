@@ -30,16 +30,16 @@
 
 import 'server-only';
 import crypto from 'node:crypto';
-import db from '@/lib/db';
-import { USERS, type UserId } from '@/lib/profiles';
-import { resolveAssistantModel } from '@/config/job-models';
+import db from '@/core/db/db';
+import { USERS, type UserId } from '@/core/db/profiles';
+import { resolveAssistantModel } from '@/core/models/job-models';
 import type { ToolId } from '@/config/umbra';
 import { botHistoryBudget, numCtxFor, runAgent, type ChatMessage } from './agent';
 import { notifyContinue } from './push';
 import { coderAfterRun, rollbackIfWorse, startCheckpoint } from './coder-queue';
-import { chatContext, fitHistory, maintainChat, recall, umbraChat } from '@/lib/chat-memory';
-import { chatKey, withPhotos } from '@/lib/chat-images';
-import { canSeeImages } from '@/config/models';
+import { chatContext, fitHistory, maintainChat, recall, umbraChat } from '@/core/chat/chat-memory';
+import { chatKey, withPhotos } from '@/core/chat/chat-images';
+import { canSeeImages } from '@/core/models/catalog';
 import { rememberFromChat } from './remember';
 import { addMessage, getBot, listBots, systemPrompt, type Bot, type BotMessage } from './bots';
 import { deriveWorkspaceRoot } from './workspace-root';
@@ -475,7 +475,7 @@ function launch(run: {
       if (bot.mode === 'coder') result.reply += await rollbackIfWorse(runId);
       const message = addMessage(bot.id, 'assistant', result.reply, result.steps, undefined, result.continueReason, run.threadId ?? null);
       // In the background: save this exchange for recall, and fold old messages into the chat's
-      // summary once it has grown (lib/chat-memory.ts).
+      // summary once it has grown (core/chat/chat-memory.ts).
       maintainChat(
         umbraChat(userId, bot.id, run.threadId), result.model, numCtxFor(run.toolIds, result.model),
         botHistoryBudget(run.toolIds, run.messages[0]?.role === 'system' ? run.messages[0].content.length : 0, run.think, {

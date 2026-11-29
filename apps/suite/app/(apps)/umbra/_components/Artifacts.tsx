@@ -5,8 +5,8 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { ArtifactThumb, DocumentPanel, useArtifacts, type ArtifactSummary, type OpenDocument } from '@/components/documents';
-import { formatArtifactSize, formatLabel } from '@/lib/document-blocks';
+import { ArtifactThumb, DocumentPanel, useArtifacts, type ArtifactSummary, type OpenDocument } from '@/core/chat/documents';
+import { formatArtifactSize, formatLabel } from '@/core/chat/document-blocks';
 import type { Bot } from './types';
 
 const when = (iso: string) =>

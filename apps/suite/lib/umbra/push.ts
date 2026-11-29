@@ -12,7 +12,7 @@
 
 import 'server-only';
 import { sendNotification, setVapidDetails } from 'web-push';
-import db from '@/lib/db';
+import db from '@/core/db/db';
 
 export interface PushSubscriptionInput {
   endpoint: string;

@@ -23,9 +23,9 @@ import {
   DEFAULT_VIDEO_MODEL, VIDEO_SHAPES, type VideoModelId, type VideoShapeId,
 } from '@/features/prism/config/video-models';
 import type { EnlargeChoice } from '@/features/prism/server/upscale-plan';
-import AppShell from '@/components/AppShell';
-import useSidebar from '@/hooks/use-sidebar';
-import QueueNotice from '@/components/QueueNotice';
+import AppShell from '@/core/shell/AppShell';
+import useSidebar from '@/core/shell/hooks/use-sidebar';
+import QueueNotice from '@/core/shell/QueueNotice';
 import EnlargeButtons from './EnlargeButtons';
 import usePictureSize from './use-picture-size';
 import Gallery from './Gallery';
@@ -82,7 +82,7 @@ const Prism = () => {
   const uploadSize = usePictureSize(source?.kind === 'upload' ? source.preview : null);
   const promptBox = useRef<HTMLTextAreaElement>(null);
 
-  // The side panel (settings and your pictures); see hooks/use-sidebar.ts for how it behaves.
+  // The side panel (settings and your pictures); see core/shell/hooks/use-sidebar.ts for how it behaves.
   const panel = useSidebar();
   /** Show a picture or video big. On a phone that also closes the panel, which would cover it. */
   const show = (next: Shown) => {

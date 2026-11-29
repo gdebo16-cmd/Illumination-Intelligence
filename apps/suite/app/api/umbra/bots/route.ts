@@ -2,7 +2,7 @@
 // POST /api/umbra/bots — create a bot: { name, flame, personality, purpose, model }
 
 import { connection, NextResponse } from 'next/server';
-import { getCurrentUserId, noProfile } from '@/lib/user';
+import { getCurrentUserId, noProfile } from '@/core/db/user';
 import { createBot, listBots, validateBot } from '@/lib/umbra/bots';
 import { isBotMode } from '@/config/umbra';
 

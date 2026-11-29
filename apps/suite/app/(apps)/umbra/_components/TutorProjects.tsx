@@ -7,7 +7,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { BOT_MODELS, TUTOR_FLAME } from '@/config/umbra';
-import { canThink } from '@/config/models';
+import { canThink } from '@/core/models/catalog';
 import Flame from './Flame';
 import { useUmbraSidebar } from './UmbraShell';
 import type { Bot } from './types';

@@ -6,13 +6,13 @@
 
 import 'server-only';
 import crypto from 'node:crypto';
-import db from '@/lib/db';
-import { USERS, type UserId } from '@/lib/profiles';
+import db from '@/core/db/db';
+import { USERS, type UserId } from '@/core/db/profiles';
 import { nextRun, parseSchedule, type Schedule } from '@/config/umbra-schedule';
 import { runAgent } from './agent';
 import type { AgentStep } from './types';
 import { botMemory, getBot, systemPrompt } from './bots';
-import { saveDocumentArtifacts } from '@/lib/artifacts';
+import { saveDocumentArtifacts } from '@/core/chat/artifacts';
 
 const TASK_LIMITS = { title: 80, instructions: 2000 };
 

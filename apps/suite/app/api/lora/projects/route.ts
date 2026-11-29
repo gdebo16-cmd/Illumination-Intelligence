@@ -6,7 +6,7 @@
 // The whole LoRA Maker (this folder) needs a selected profile, like every other suite API.
 
 import { connection, NextResponse } from 'next/server';
-import { getCurrentUserId, noProfile } from '@/lib/user';
+import { getCurrentUserId, noProfile } from '@/core/db/user';
 import { LORA_BASES } from '@/features/prism/config/lora-bases';
 import { createProject, listProjects } from '@/features/prism/server/lora/projects';
 import { gpuStatus } from '@/features/prism/server/lora/jobs';

@@ -15,9 +15,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { freeMemory, modelFiles, order, pickUp, upload, waitFor, type Workflow } from './comfy.ts';
-import { LOCAL_WORKER, type GpuWorker } from '../../../config/gpu-workers.ts';
+import { LOCAL_WORKER, type GpuWorker } from '../../../core/queue/gpu-workers.ts';
 import { findVideoModel, type LocalVideoModelId } from '../config/video-models.ts';
-import type { GpuNeeds } from '../../../lib/gpu/router.ts';
+import type { GpuNeeds } from '../../../core/queue/gpu/router.ts';
 
 /** A video made from a picture, or from words only. */
 export type VideoMode = 'image' | 'text';

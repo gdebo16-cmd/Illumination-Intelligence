@@ -9,7 +9,7 @@
 // Starting frees ComfyUI's graphics memory first. See features/prism/server/lora/jobs.ts.
 
 import { NextResponse } from 'next/server';
-import { getCurrentUserId, noProfile } from '@/lib/user';
+import { getCurrentUserId, noProfile } from '@/core/db/user';
 import { LoraError, cancelJob, startJob } from '@/features/prism/server/lora/jobs';
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {

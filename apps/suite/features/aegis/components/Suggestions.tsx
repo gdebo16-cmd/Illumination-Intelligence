@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { AEGIS_DEFAULT_MODEL, PAGE_MODELS } from '@/config/models';
+import { AEGIS_DEFAULT_MODEL, PAGE_MODELS } from '@/core/models/catalog';
 import type { SuggestionCandidate, WrittenSuggestion } from '@/features/aegis/server/types';
 
 // The Suggestions section: code that does the same job in several files. The scan finds each one

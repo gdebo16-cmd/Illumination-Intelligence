@@ -127,15 +127,15 @@ export const BOT_MODELS = [
   { id: 'gpt-oss:20b', name: 'Big City Fish: multi-task (Heavy)' },
   { id: 'devstral-small-2:24b', name: 'Harbor Fish: project code (Heavy)' },
   { id: 'qwen3-coder:30b', name: 'Deep Sea Fish: tough code (Heavy, Slow)' },
-  // Not a model: the app picks one of the fish above for each message (lib/auto-model.ts).
+  // Not a model: the app picks one of the fish above for each message (core/models/auto-model.ts).
   // Last in the list so new Flickers still start on the first model.
   { id: 'auto', name: 'Auto: picks a fish for each message' },
-  // Runs on Ollama's servers, not here (lib/cloud-model.ts): the chat leaves the house and costs a little.
+  // Runs on Ollama's servers, not here (core/models/cloud-model.ts): the chat leaves the house and costs a little.
   { id: 'cloud', name: 'Cloud Fish: huge models, online (costs a little)' },
-  // The biggest cloud model, only ever used by a Flicker set to it here (config/models.ts, KIMI_MODEL).
+  // The biggest cloud model, only ever used by a Flicker set to it here (core/models/catalog.ts, KIMI_MODEL).
   { id: 'kimi-k3.1-pro', name: 'Kimi Fish: the biggest brain, online (pricier, only when picked)' },
-  // Claude (core/models/claude.ts; the same two as CLAUDE_MODELS in config/models.ts): online, paid from
-  // the Claude plan's monthly API credit, with its own monthly limit (lib/cloud-budget.ts, "claude").
+  // Claude (core/models/claude.ts; the same two as CLAUDE_MODELS in core/models/catalog.ts): online, paid from
+  // the Claude plan's monthly API credit, with its own monthly limit (core/models/cloud-budget.ts, "claude").
   { id: 'claude-sonnet-5-5', name: 'Claude Sonnet: sharpest, online (uses your Claude credit)' },
   { id: 'claude-haiku-5-5', name: 'Claude Haiku: quick and cheap, online (uses your Claude credit)' },
 ] as const;
@@ -143,7 +143,7 @@ export const BOT_MODELS = [
 export const isBotModel = (id: unknown): boolean => BOT_MODELS.some((m) => m.id === id);
 
 // Models that used to be in the list, and the one that took each one's place. A Flicker still set
-// to an old model is moved to the new one when the app starts (lib/db.ts), so it keeps working
+// to an old model is moved to the new one when the app starts (core/db/db.ts), so it keeps working
 // and its settings can still be saved.
 export const RETIRED_BOT_MODELS: Record<string, string> = {
   'qwen3:14b': 'gemma4:12b', // the old Big Brain Fish

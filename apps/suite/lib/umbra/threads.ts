@@ -6,14 +6,14 @@
 // Flicker take over from Lumen chat, which keeps many separate conversations (Project Twilight).
 //
 // Where a thread shows up in other files: a message's thread_id (lib/umbra/bots.ts), the chat key
-// "umbra:<bot id>:<thread id>" (lib/chat-images.ts), and a run's thread (lib/umbra/runs.ts).
+// "umbra:<bot id>:<thread id>" (core/chat/chat-images.ts), and a run's thread (lib/umbra/runs.ts).
 // A Flicker still works on one message at a time, whichever thread it is in.
 
 import 'server-only';
 import crypto from 'node:crypto';
-import db from '@/lib/db';
-import { chatKey, deletePhotos } from '@/lib/chat-images';
-import { forgetChat } from '@/lib/chat-memory';
+import db from '@/core/db/db';
+import { chatKey, deletePhotos } from '@/core/chat/chat-images';
+import { forgetChat } from '@/core/chat/chat-memory';
 import { getBot } from './bots';
 
 export interface Thread {

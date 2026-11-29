@@ -3,7 +3,7 @@
 // DELETE /api/umbra/tasks/<taskId> — delete (its past reports stay in the inbox)
 
 import { NextResponse } from 'next/server';
-import { getCurrentUserId, noProfile } from '@/lib/user';
+import { getCurrentUserId, noProfile } from '@/core/db/user';
 import { deleteTask, setTaskEnabled, updateTask, validateTask } from '@/lib/umbra/tasks';
 
 type Params = { params: Promise<{ taskId: string }> };

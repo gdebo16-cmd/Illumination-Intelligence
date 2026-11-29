@@ -17,8 +17,8 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { LOCAL_WORKER, type GpuWorker } from '@/config/gpu-workers';
-import type { GpuNeeds } from '@/lib/gpu/router';
+import { LOCAL_WORKER, type GpuWorker } from '@/core/queue/gpu-workers';
+import type { GpuNeeds } from '@/core/queue/gpu/router';
 import { freeMemory, modelFiles, order, pickUp, ranOutOfMemory, upload, type ImageInfo, type Workflow } from '@/features/prism/server/comfy';
 import type { EclipseQuality } from '@/features/eclipse/config';
 

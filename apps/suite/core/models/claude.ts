@@ -1,7 +1,7 @@
 // core/models/claude.ts - Claude (Anthropic's models), as a paid online model for Flickers.
 //
 // Paid from the $100 of Claude API credit that comes with Gabriel's Claude plan each month. The
-// app keeps its own tally (lib/cloud-budget.ts, the "claude" pot) and refuses new requests once
+// app keeps its own tally (core/models/cloud-budget.ts, the "claude" pot) and refuses new requests once
 // the month's limit is reached, so a Flicker stuck in a loop can't use the credit up. When the
 // real credit runs out Anthropic refuses requests too; nothing is ever billed beyond it.
 //
@@ -20,9 +20,9 @@
 // claudeThinking() below.
 
 import 'server-only';
-import { CLAUDE_PRICES } from '@/config/cloud-prices';
-import { CLAUDE_WORKSPACE_ID } from '@/config/models';
-import { limitProblem, record } from '@/lib/cloud-budget';
+import { CLAUDE_PRICES } from '@/core/models/cloud-prices';
+import { CLAUDE_WORKSPACE_ID } from '@/core/models/catalog';
+import { limitProblem, record } from '@/core/models/cloud-budget';
 
 const API_URL = (process.env.ANTHROPIC_API_URL ?? 'https://api.anthropic.com').replace(/\/+$/, '');
 const API_VERSION = '2023-06-01';
@@ -33,7 +33,7 @@ const TIMEOUT_MS = 15 * 60_000;
 
 const NOT_SET_UP = 'Claude isn’t set up yet. Add ANTHROPIC_API_KEY to apps/suite/.env and restart, or pick a local fish.';
 const claudeKey = () => process.env.ANTHROPIC_API_KEY?.trim() || null;
-/** The Console workspace to bill, for a key that isn't tied to one (config/models.ts). */
+/** The Console workspace to bill, for a key that isn't tied to one (core/models/catalog.ts). */
 const claudeWorkspace = () => process.env.ANTHROPIC_WORKSPACE_ID?.trim() || CLAUDE_WORKSPACE_ID;
 /** Why Claude can't be used right now, or null when it can: no key, or the monthly limit is used up. */
 export const claudeProblem = () => (claudeKey() ? limitProblem('claude') : NOT_SET_UP);
@@ -381,7 +381,7 @@ async function* readClaude(body: ReadableStream<Uint8Array>, model: string): Asy
   };
 }
 
-/** Write down what a reply cost (lib/cloud-budget.ts). Reused prompt text is cheaper; saving it for reuse costs a little more. */
+/** Write down what a reply cost (core/models/cloud-budget.ts). Reused prompt text is cheaper; saving it for reuse costs a little more. */
 function recordCost(model: string, usage: Required<ClaudeUsage>): void {
   try {
     const promptTokens = usage.input_tokens + usage.cache_creation_input_tokens + usage.cache_read_input_tokens;

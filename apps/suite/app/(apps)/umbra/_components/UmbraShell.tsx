@@ -1,6 +1,6 @@
 'use client';
 
-// Umbra's frame: the banner header and the side panel (components/AppShell.tsx).
+// Umbra's frame: the banner header and the side panel (core/shell/AppShell.tsx).
 //
 // What's in the panel depends on the page, so each page says what it wants with useUmbraSidebar():
 //
@@ -17,9 +17,9 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import AppShell from '@/components/AppShell';
+import AppShell from '@/core/shell/AppShell';
 import PushToggle from './PushToggle';
-import useSidebar from '@/hooks/use-sidebar';
+import useSidebar from '@/core/shell/hooks/use-sidebar';
 import type { BotMode } from '@/config/umbra';
 
 export interface UmbraSideItem {

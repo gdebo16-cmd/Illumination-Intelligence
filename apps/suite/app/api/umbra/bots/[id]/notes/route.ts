@@ -3,7 +3,7 @@
 // DELETE /api/umbra/bots/<id>/notes?note=<id>  — forget one (a shared fact is forgotten everywhere)
 
 import { NextResponse } from 'next/server';
-import { getCurrentUserId, noProfile } from '@/lib/user';
+import { getCurrentUserId, noProfile } from '@/core/db/user';
 import { deleteNote, getBot, listNotes } from '@/lib/umbra/bots';
 
 type Params = { params: Promise<{ id: string }> };

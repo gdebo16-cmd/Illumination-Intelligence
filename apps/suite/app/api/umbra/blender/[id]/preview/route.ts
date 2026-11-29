@@ -1,7 +1,7 @@
 // GET /api/umbra/blender/<id>/preview — the preview PNG from a blender_run job.
 
 import { NextResponse } from 'next/server';
-import { getCurrentUserId, noProfile } from '@/lib/user';
+import { getCurrentUserId, noProfile } from '@/core/db/user';
 import { readBlenderJobFile } from '@/lib/umbra/eclipse-tools';
 
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {

@@ -18,7 +18,7 @@
 // An edit keeps the shape of the picture you started from, so width/height are ignored.
 
 import { NextResponse } from 'next/server';
-import { getCurrentUserId, noProfile } from '@/lib/user';
+import { getCurrentUserId, noProfile } from '@/core/db/user';
 import { generateImage, imageNeeds, type ImageRequest } from '@/features/prism/server/comfy';
 import { startImageJob } from '@/features/prism/server/imageJobs';
 import { readImageFile, saveImage } from '@/features/prism/server/images';
@@ -84,7 +84,7 @@ export async function POST(req: Request) {
     return bad((err as Error).message || 'Couldn’t read that picture.');
   }
 
-  // 4. Order it. The GPU queue picks a machine that has this model (see lib/gpu/router.ts), and
+  // 4. Order it. The GPU queue picks a machine that has this model (see core/queue/gpu/router.ts), and
   //    unloads Lumen's chat model first if the job runs on this machine's card. The answer goes
   //    back straight away; the picture is made and saved (step 5) even if the page is gone.
   const request: ImageRequest = {

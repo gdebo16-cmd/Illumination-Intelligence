@@ -9,7 +9,7 @@ import 'server-only';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import db from '@/lib/db';
+import db from '@/core/db/db';
 import { cleanPrint, findEclipseFormat, type EclipseFormat, type EclipsePrintOptions } from '@/features/eclipse/config';
 import { FIGURE_FOLDER, figureFile, getFigure } from './figures';
 import { runBlender } from './blender';

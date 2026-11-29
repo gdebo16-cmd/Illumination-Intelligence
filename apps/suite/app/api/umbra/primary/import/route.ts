@@ -3,7 +3,7 @@
 // copies only conversations that are new since. See lib/umbra/lumen-import.ts.
 
 import { NextResponse } from 'next/server';
-import { getCurrentUserId, noProfile } from '@/lib/user';
+import { getCurrentUserId, noProfile } from '@/core/db/user';
 import { importLumenToPrimary } from '@/lib/umbra/primary';
 
 export async function POST() {

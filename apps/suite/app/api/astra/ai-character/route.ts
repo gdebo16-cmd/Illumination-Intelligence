@@ -3,14 +3,14 @@
 // so the picture itself isn't kept anywhere.
 //
 // One character per picture, because AI painters are good at drawing a single big letter but often
-// misspell a whole alphabet. It goes through the same GPU queue as Prism (lib/queue.ts), so it waits
+// misspell a whole alphabet. It goes through the same GPU queue as Prism (core/queue/queue.ts), so it waits
 // its turn and Lumen's chat model is moved out of the way first.
 
 import { NextResponse } from 'next/server';
-import { getCurrentUserId, noProfile } from '@/lib/user';
+import { getCurrentUserId, noProfile } from '@/core/db/user';
 import { generateImage, imageNeeds, type ImageRequest } from '@/features/prism/server/comfy';
 import { friendlyImageError } from '@/features/prism/server/imageJobs';
-import { gpuQueue } from '@/lib/queue';
+import { gpuQueue } from '@/core/queue/queue';
 import { characterName, isCharacter } from '@/features/astra/config/astra';
 import { DEFAULT_PRISM_MODEL, findPrismModel } from '@/features/prism/config/models';
 

@@ -6,7 +6,7 @@
 //       Answers straight away (202) with the export, status 'working' (or the one already made).
 
 import { connection, NextResponse } from 'next/server';
-import { getCurrentUserId, noProfile } from '@/lib/user';
+import { getCurrentUserId, noProfile } from '@/core/db/user';
 import { listExports, startExport } from '@/features/eclipse/server/exports';
 import { BLENDER_MISSING, findBlender } from '@/features/eclipse/server/blender';
 import { findEclipseFormat } from '@/features/eclipse/config';

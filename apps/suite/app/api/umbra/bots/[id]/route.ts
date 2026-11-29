@@ -3,7 +3,7 @@
 // DELETE /api/umbra/bots/<id> — delete it and its chat
 
 import { NextResponse } from 'next/server';
-import { getCurrentUserId, noProfile } from '@/lib/user';
+import { getCurrentUserId, noProfile } from '@/core/db/user';
 import { deleteBot, getBot, updateBot, validateBot } from '@/lib/umbra/bots';
 
 type Params = { params: Promise<{ id: string }> };

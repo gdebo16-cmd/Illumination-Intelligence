@@ -1,12 +1,12 @@
 /* Every stylesheet, in cascade order: later files override earlier ones, so keep this order. */
-@import './theme.css';
-@import './styles/base.css';
+@import '../core/shell/styles/theme.css';
+@import '../core/shell/styles/base.css';
 @import '../features/prism/prism.css';
 @import './styles/umbra.css';
-@import './styles/shell.css';
+@import '../core/shell/styles/shell.css';
 @import '../features/astra/astra.css';
 @import '../features/halo/halo.css';
 @import '../features/eclipse/eclipse.css';
-@import './styles/landing.css';
-@import './styles/artifacts.css';
-@import './styles/glass.css';
+@import '../core/shell/styles/landing.css';
+@import '../core/chat/artifacts.css';
+@import '../core/shell/styles/glass.css';

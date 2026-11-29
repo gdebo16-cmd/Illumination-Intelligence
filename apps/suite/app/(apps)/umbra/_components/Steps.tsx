@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { flameColor } from '@/config/umbra';
-import { MessageContent } from '@/components/MessageContent';
+import { MessageContent } from '@/core/chat/MessageContent';
 import Flame from './Flame';
 import type { AgentStep, ApprovalRequest, CodeEdit } from './types';
 

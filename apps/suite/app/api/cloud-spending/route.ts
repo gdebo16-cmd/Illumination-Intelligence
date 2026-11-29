@@ -1,5 +1,5 @@
 // GET /api/cloud-spending — this month's cloud spending, for everyone in the house together, in
-// two pots (lib/cloud-budget.ts):
+// two pots (core/models/cloud-budget.ts):
 //   { month: '2026-11', resets: 'December 1', monthGone: 0.5,
 //     pots: { chat:  { name: 'Cloud Fish', spentUsd: 3.42, limitUsd: 60, leftUsd: 56.58, onPace: true },
 //             prism: { name: 'Prism’s cloud models', spentUsd: 0, limitUsd: 0, leftUsd: 0, onPace: false } },
@@ -7,8 +7,8 @@
 // PUT /api/cloud-spending with { pot: 'chat' | 'prism' | 'claude', limitUsd: 60 } — change one pot's monthly limit.
 
 import { connection, NextResponse } from 'next/server';
-import { getCurrentUserId } from '@/lib/user';
-import { isCloudPot, setMonthlyLimit, spendingSummary } from '@/lib/cloud-budget';
+import { getCurrentUserId } from '@/core/db/user';
+import { isCloudPot, setMonthlyLimit, spendingSummary } from '@/core/models/cloud-budget';
 
 const signedOut = () => NextResponse.json({ error: 'Please select a user profile first.' }, { status: 401 });
 

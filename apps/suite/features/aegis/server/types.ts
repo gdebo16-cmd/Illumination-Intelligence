@@ -55,7 +55,7 @@ export interface SuggestionCandidate {
   summary: string;
   /** What each file does, one line each. */
   evidence: string[];
-  /** Pieces that are already shared (components, hooks), with where they live. */
+  /** Pieces that are already shared (components, core/shell/hooks), with where they live. */
   shared: { name: string; path: string }[];
   /** The code the model reads: the relevant part of each file, and of each shared piece. */
   excerpts: { path: string; code: string }[];

@@ -2,7 +2,7 @@
 // trained in the LoRA Maker (they come from <lora-datasets>\registry.json, see features/prism/server/lora/registry.ts).
 
 import { connection, NextResponse } from 'next/server';
-import { getCurrentUserId, noProfile } from '@/lib/user';
+import { getCurrentUserId, noProfile } from '@/core/db/user';
 import { PRISM_STYLES } from '@/features/prism/config/styles';
 import { customStyles } from '@/features/prism/server/lora/registry';
 

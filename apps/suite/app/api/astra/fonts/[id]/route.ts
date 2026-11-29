@@ -2,7 +2,7 @@
 // DELETE /api/astra/fonts/<id> — delete it
 
 import { NextResponse } from 'next/server';
-import { getCurrentUserId, noProfile } from '@/lib/user';
+import { getCurrentUserId, noProfile } from '@/core/db/user';
 import { cleanName, cleanPenWidth, deleteFont, updateFont } from '@/features/astra/server/fonts';
 
 type Params = { params: Promise<{ id: string }> };

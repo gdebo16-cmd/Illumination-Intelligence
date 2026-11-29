@@ -2,7 +2,7 @@
 //   ?count=1  just the unread count (cheap; used for the badge)
 
 import { connection, NextResponse } from 'next/server';
-import { getCurrentUserId, noProfile } from '@/lib/user';
+import { getCurrentUserId, noProfile } from '@/core/db/user';
 import { listBots } from '@/lib/umbra/bots';
 import { listRuns, unreadCount } from '@/lib/umbra/tasks';
 

@@ -2,7 +2,7 @@
 // DELETE /api/umbra/tutors/<id>/learning — forget one entry: { entryId }
 
 import { NextResponse } from 'next/server';
-import { getCurrentUserId, noProfile } from '@/lib/user';
+import { getCurrentUserId, noProfile } from '@/core/db/user';
 import { getBot } from '@/lib/umbra/bots';
 import { forgetLearning, listLearning } from '@/lib/umbra/tutor';
 

@@ -2,9 +2,9 @@
 // DELETE /api/memory/facts/<id> — forget it (a shared fact is forgotten by Lumen and every Flicker)
 
 import { NextResponse } from 'next/server';
-import db from '@/lib/db';
-import { getCurrentUserId, noProfile } from '@/lib/user';
-import { editMemory, FACT_MAX_CHARS, forgetMemory, isCategory } from '@/lib/memory';
+import db from '@/core/db/db';
+import { getCurrentUserId, noProfile } from '@/core/db/user';
+import { editMemory, FACT_MAX_CHARS, forgetMemory, isCategory } from '@/core/chat/memory';
 
 type Params = { params: Promise<{ id: string }> };
 

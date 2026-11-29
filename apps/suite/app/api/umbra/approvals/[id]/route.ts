@@ -3,7 +3,7 @@
 // Body: { approve: true } starts the fixed pull, build and restart sequence; { approve: false } does nothing.
 
 import { NextResponse } from 'next/server';
-import { getCurrentUserId } from '@/lib/user';
+import { getCurrentUserId } from '@/core/db/user';
 import { decideApproval } from '@/lib/umbra/prod-control';
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {

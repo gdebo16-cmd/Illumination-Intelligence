@@ -1,6 +1,6 @@
 
 import { NextRequest, NextResponse } from 'next/server';
-import { USERS, UserId } from '@/lib/profiles';
+import { USERS, UserId } from '@/core/db/profiles';
 
 export async function POST(request: NextRequest) {
   try {

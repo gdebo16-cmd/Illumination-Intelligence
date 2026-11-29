@@ -25,7 +25,7 @@ export interface SqlDb {
   };
 }
 
-/** How chats are named in the memory tables (lib/chat-images.ts chatKey). */
+/** How chats are named in the memory tables (core/chat/chat-images.ts chatKey). */
 export interface ChatKeys {
   lumen(conversationId: string): string;
   thread(botId: string, threadId: string): string;

@@ -240,7 +240,7 @@ function componentSources(sf: ts.SourceFile, file: string, graph: ImportGraph): 
 const REACT_HOOKS = new Set(['useState', 'useEffect', 'useRef', 'useMemo', 'useCallback', 'useSyncExternalStore', 'useContext', 'useReducer', 'useId', 'useTransition', 'useDeferredValue', 'useLayoutEffect', 'useImperativeHandle', 'useOptimistic', 'useActionState']);
 
 /**
- * When the frame's state comes from the project's own hooks (const { open } = usePanel()), the
+ * When the frame's state comes from the project's own core/shell/hooks (const { open } = usePanel()), the
  * lines in the hook's file that make those values, and one hook further (usePanel → useToggle).
  */
 function followHooks(decls: string[], file: string, sources: Map<string, string>, files: RepoFile[], graph: ImportGraph): SuggestionCandidate['excerpts'] {
@@ -400,7 +400,7 @@ function normalizedTokens(f: RepoFile): Tok[] {
     const raw = scanner.getTokenText();
     let norm: string;
     if (kind === ts.SyntaxKind.Identifier) {
-      // Keep property names, hooks, components/types and well-known globals; blank local names.
+      // Keep property names, core/shell/hooks, components/types and well-known globals; blank local names.
       norm = prev === '.' || /^use[A-Z]/.test(raw) || /^[A-Z]/.test(raw) || KEEP.has(raw) ? raw : 'ID';
     } else if (kind === ts.SyntaxKind.StringLiteral || kind === ts.SyntaxKind.NoSubstitutionTemplateLiteral || kind === ts.SyntaxKind.TemplateHead) {
       norm = 'STR';

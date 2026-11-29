@@ -14,7 +14,7 @@
 
 import { connection, NextResponse } from 'next/server';
 import sharp from 'sharp';
-import { getCurrentUserId, noProfile } from '@/lib/user';
+import { getCurrentUserId, noProfile } from '@/core/db/user';
 import { listFigures, startFigure } from '@/features/eclipse/server/figures';
 import { getImage, readImageFile } from '@/features/prism/server/images';
 import { findEclipseQuality } from '@/features/eclipse/config';

@@ -7,8 +7,8 @@
 //   3. PICK UP:  download the finished picture
 //
 // ComfyUI must be running (run_nvidia_gpu.bat). There can be more than one: every machine in
-// config/gpu-workers.ts runs its own copy. So each step below takes `url`, the address of the
-// ComfyUI the GPU queue picked for this job (lib/queue.ts and lib/gpu/router.ts decide).
+// core/queue/gpu-workers.ts runs its own copy. So each step below takes `url`, the address of the
+// ComfyUI the GPU queue picked for this job (core/queue/queue.ts and core/queue/gpu/router.ts decide).
 // The finished picture always comes back over the network (step 3), so it doesn't matter
 // which machine painted it: it's saved on this one, the same as always.
 
@@ -17,9 +17,9 @@ import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { applyStyle, styleLora } from '../config/styles.ts';
 import { PRISM_MODELS, findPrismModel, isCloudPainting, type LocalPrismModelId, type PrismModelId } from '../config/models.ts';
-import { GPU_WORKERS, LOCAL_WORKER, type GpuWorker } from '../../../config/gpu-workers.ts';
-import { LOADERS, checkWorkers } from '../../../lib/gpu/health.ts';
-import type { GpuNeeds } from '../../../lib/gpu/router.ts';
+import { GPU_WORKERS, LOCAL_WORKER, type GpuWorker } from '../../../core/queue/gpu-workers.ts';
+import { LOADERS, checkWorkers } from '../../../core/queue/gpu/health.ts';
+import type { GpuNeeds } from '../../../core/queue/gpu/router.ts';
 import { customStyles } from './lora/registry.ts';
 import { runningLoraJob } from './lora/running.ts';
 
@@ -247,7 +247,7 @@ function buildWorkflow(
   return { workflow, seed, width, height, model, expanding };
 }
 
-/** Every model file a recipe loads, read from its Load boxes (LOADERS is in lib/gpu/health.ts). */
+/** Every model file a recipe loads, read from its Load boxes (LOADERS is in core/queue/gpu/health.ts). */
 export function modelFiles(workflow: Workflow): string[] {
   return Object.values(workflow)
     .filter((box) => LOADERS[box.class_type])

@@ -2,7 +2,7 @@
 // Add ?download=1 to save it as a file instead of showing it.
 
 import { NextResponse } from 'next/server';
-import { getCurrentUserId, noProfile } from '@/lib/user';
+import { getCurrentUserId, noProfile } from '@/core/db/user';
 import { getFigure, readFigureFile } from '@/features/eclipse/server/figures';
 
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {

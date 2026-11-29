@@ -22,7 +22,7 @@ import {
   writeJson,
 } from './projects.ts';
 import { isAlive, jobFile, readJobFile, runningLoraJob, type JobState } from './running.ts';
-import { unloadOllama } from '../../../../lib/queue.ts';
+import { unloadOllama } from '../../../../core/queue/queue.ts';
 import { buildCaptionYaml, buildTrainYaml, clampSettings, runName, CAPTION_MODEL, type TrainSettings } from './yaml.ts';
 import { checkLora } from './safetensors.ts';
 import { register, styleIdFor } from './registry.ts';
@@ -344,7 +344,7 @@ export async function startJob(id: string, opts: StartOptions): Promise<JobState
   const lock = await gpuStatus();
   if (!lock.ok) throw new LoraError('The graphics card is busy.', 409, lock.reasons);
   await freeComfy();
-  // Training needs the whole card: drop Ollama models the same way a Prism job does (lib/queue.ts).
+  // Training needs the whole card: drop Ollama models the same way a Prism job does (core/queue/queue.ts).
   if (opts.kind === 'train') await unloadOllama({ all: true }).catch(() => undefined);
 
   const settings: TrainSettings = clampSettings(project.base, { rank: opts.rank, steps: opts.steps });

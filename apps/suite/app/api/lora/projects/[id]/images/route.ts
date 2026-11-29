@@ -5,7 +5,7 @@
 import { NextResponse } from 'next/server';
 import sharp from 'sharp';
 import fs from 'node:fs';
-import { getCurrentUserId, noProfile } from '@/lib/user';
+import { getCurrentUserId, noProfile } from '@/core/db/user';
 import { MAX_IMAGES, getProject, imagePath, listImages, safeImageName, saveImage } from '@/features/prism/server/lora/projects';
 import { readJobFile } from '@/features/prism/server/lora/running';
 

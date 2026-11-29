@@ -2,24 +2,24 @@
 //
 // Every chat, summary, memory job and creator that asks a local model goes through here, so they
 // all get the same address, the same "stay loaded" setting, the same time limit and the same
-// error wording. Callers still decide WHEN a request runs (the GPU queue, lib/queue.ts); this
+// error wording. Callers still decide WHEN a request runs (the GPU queue, core/queue/queue.ts); this
 // file only sends it.
 //
 //   askOllama(...)    send a request and get the whole reply back. Throws if anything goes wrong.
 //   ollamaChat(...)   the same request, but hands back the raw response, for callers that read the
 //                     reply a piece at a time (Umbra's live thinking, lib/umbra/agent.ts) or want
 //                     to read a failure's text themselves.
-//   ollamaEmbed(...)  turn texts into embeddings (lib/memory.ts).
+//   ollamaEmbed(...)  turn texts into embeddings (core/chat/memory.ts).
 //
-// Cloud models do not come through here: see lib/cloud-model.ts.
+// Cloud models do not come through here: see core/models/cloud-model.ts.
 
 import 'server-only';
-import { thinkSetting } from '@/config/models';
-import { OLLAMA_KEEP_ALIVE, OLLAMA_URL } from '@/lib/queue';
+import { thinkSetting } from '@/core/models/catalog';
+import { OLLAMA_KEEP_ALIVE, OLLAMA_URL } from '@/core/queue/queue';
 
 /**
  * How long one request may take before it is stopped. Without a limit, a request Ollama never
- * answers would hold the graphics-card line (lib/queue.ts) forever, and every job behind it with
+ * answers would hold the graphics-card line (core/queue/queue.ts) forever, and every job behind it with
  * it. Set OLLAMA_TIMEOUT_MS in apps/suite/.env to change it.
  */
 export const CHAT_TIMEOUT_MS = Number(process.env.OLLAMA_TIMEOUT_MS) || 15 * 60_000;
@@ -45,7 +45,7 @@ export interface ChatRequest {
   numCtx: number;
   /**
    * Think before answering? true or false is turned into what this model understands
-   * (thinkSetting in config/models.ts). Leave it out to say nothing and keep the model's default.
+   * (thinkSetting in core/models/catalog.ts). Leave it out to say nothing and keep the model's default.
    */
   think?: boolean;
   /** Tools the model may call (Ollama's "function" format). */
@@ -123,7 +123,7 @@ export function ollamaChat(request: ChatRequest): Promise<Response> {
         ...(numPredict ? { num_predict: numPredict } : {}),
         ...(temperature === undefined ? {} : { temperature }),
       },
-      // Stay loaded a while for the next message (lib/queue.ts).
+      // Stay loaded a while for the next message (core/queue/queue.ts).
       keep_alive: OLLAMA_KEEP_ALIVE,
     },
     timeoutMs,

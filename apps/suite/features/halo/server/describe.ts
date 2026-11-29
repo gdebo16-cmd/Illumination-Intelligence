@@ -7,9 +7,9 @@
 // never a broken one. Anything the model gets wrong is cleaned up or dropped in clean() below.
 
 import 'server-only';
-import { BACKGROUND_MODEL } from '@/config/models';
+import { BACKGROUND_MODEL } from '@/core/models/catalog';
 import { MAX_SECONDS, MIN_SECONDS, MOVES, START_SHAPES, type Pivot } from '@/features/halo/config';
-import { gpuQueue, OLLAMA_NUM_CTX } from '@/lib/queue';
+import { gpuQueue, OLLAMA_NUM_CTX } from '@/core/queue/queue';
 import { askOllama, ModelError } from '@/core/models/ollama';
 import { MAX_INNER_LAYERS, type InnerLayer } from './lottie';
 import { defaultValues, TEMPLATES, type TemplateSetting, type TemplateValues } from './templates';

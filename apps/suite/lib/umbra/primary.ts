@@ -9,8 +9,8 @@
 // or moved to the Coder side, the profile simply has no primary until another is picked.
 
 import 'server-only';
-import db from '@/lib/db';
-import { chatKey } from '@/lib/chat-images';
+import db from '@/core/db/db';
+import { chatKey } from '@/core/chat/chat-images';
 import { getBot, type Bot } from './bots';
 import { importLumenChats, moveLumenArtifacts, type LumenImportResult, type SqlDb } from './lumen-import';
 

@@ -6,7 +6,7 @@
 // sends the job to the model maker's servers and waits for the result. So:
 //   - it costs money: prepaid Comfy credits, taken from the account the key below belongs to;
 //   - your prompt (and starting picture) leave the house;
-//   - it needs no graphics memory, so these jobs skip the GPU queue (lib/queue.ts).
+//   - it needs no graphics memory, so these jobs skip the GPU queue (core/queue/queue.ts).
 // Because of the first two, nothing here ever runs unless someone picks a Cloud model by hand in
 // Prism's dropdowns. Flickers, Astra and every default keep using the local models.
 //
@@ -20,11 +20,11 @@ import 'server-only';
 import { applyStyle } from '../config/styles.ts';
 import { CLOUD_PAINTING } from '../config/models.ts';
 import type { CloudVideoModelId } from '../config/video-models.ts';
-import { GPU_WORKERS, LOCAL_WORKER, type GpuWorker } from '../../../config/gpu-workers.ts';
+import { GPU_WORKERS, LOCAL_WORKER, type GpuWorker } from '../../../core/queue/gpu-workers.ts';
 import { order, pickUp, upload, waitFor, type ImageRequest, type ImageResult, type Workflow } from './comfy.ts';
 import type { VideoResult } from './video-workflow.ts';
-import { COMFY_CREDITS, COMFY_CREDITS_PER_DOLLAR } from '../../../config/cloud-prices.ts';
-import { LIMIT_MESSAGE_START, limitProblem, release, reserve } from '../../../lib/cloud-budget.ts';
+import { COMFY_CREDITS, COMFY_CREDITS_PER_DOLLAR } from '../../../core/models/cloud-prices.ts';
+import { LIMIT_MESSAGE_START, limitProblem, release, reserve } from '../../../core/models/cloud-budget.ts';
 
 const KEY_NAME = 'COMFY_ORG_API_KEY';
 const cloudKey = () => process.env[KEY_NAME]?.trim() || null;

@@ -27,7 +27,7 @@ interface PrismModel {
   expands: boolean;
   /**
    * About how much graphics-card memory (VRAM) it needs, in GB. The GPU queue uses this to pick
-   * a machine (lib/gpu/router.ts): a model that fits in 8 GB prefers the Alienware.
+   * a machine (core/queue/gpu/router.ts): a model that fits in 8 GB prefers the Alienware.
    */
   vramGB: number;
   /** True for a model that runs online, not on these machines (features/prism/server/cloud.ts). */

@@ -2,7 +2,7 @@
 // DELETE /api/umbra/inbox/<runId> — delete the report
 
 import { NextResponse } from 'next/server';
-import { getCurrentUserId, noProfile } from '@/lib/user';
+import { getCurrentUserId, noProfile } from '@/core/db/user';
 import { deleteRun, markRunRead } from '@/lib/umbra/tasks';
 
 type Params = { params: Promise<{ runId: string }> };

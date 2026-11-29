@@ -13,7 +13,7 @@
 //   From words only (JSON):                  shape: 'landscape' | 'portrait' | 'square'
 
 import { connection, NextResponse } from 'next/server';
-import { getCurrentUserId, noProfile } from '@/lib/user';
+import { getCurrentUserId, noProfile } from '@/core/db/user';
 import { readImageFile } from '@/features/prism/server/images';
 import { MAX_SOURCE_BYTES, prepareSource, type PreparedSource } from '@/features/prism/server/source';
 import { findLength, findVideoModel, findVideoShape, isCloudVideo, videoSize } from '@/features/prism/config/video-models';

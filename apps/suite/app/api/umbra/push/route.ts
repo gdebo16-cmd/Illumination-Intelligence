@@ -5,7 +5,7 @@
 //   DELETE { endpoint }      -> forget this device
 
 import { NextResponse } from 'next/server';
-import { getCurrentUserId, noProfile } from '@/lib/user';
+import { getCurrentUserId, noProfile } from '@/core/db/user';
 import { isPushEndpoint, pushPublicKey, pushSubCount, removePushSub, savePushSub, sendTestPush } from '@/lib/umbra/push';
 
 export async function GET() {

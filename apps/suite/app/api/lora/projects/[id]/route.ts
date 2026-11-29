@@ -4,7 +4,7 @@
 // job that has ended (see features/prism/server/lora/jobs.ts).
 
 import { connection, NextResponse } from 'next/server';
-import { getCurrentUserId, noProfile } from '@/lib/user';
+import { getCurrentUserId, noProfile } from '@/core/db/user';
 import { projectState } from '@/features/prism/server/lora/state';
 
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {

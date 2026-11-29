@@ -22,7 +22,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import db from '@/lib/db';
+import db from '@/core/db/db';
 import { notifyApproval } from './push';
 import type { ApprovalKind, ApprovalStatus, ApprovalView, ToolContext, ToolDef, ToolResult } from './types';
 

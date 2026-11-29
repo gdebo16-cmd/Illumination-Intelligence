@@ -2,7 +2,7 @@
 // DELETE /api/umbra/bots/<id>/threads/<thread id> — delete it and its messages (the Flicker stays)
 
 import { NextResponse } from 'next/server';
-import { getCurrentUserId, noProfile } from '@/lib/user';
+import { getCurrentUserId, noProfile } from '@/core/db/user';
 import { activeRun } from '@/lib/umbra/runs';
 import { deleteThread, getThread, renameThread } from '@/lib/umbra/threads';
 

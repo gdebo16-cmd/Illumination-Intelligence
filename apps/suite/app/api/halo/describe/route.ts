@@ -2,7 +2,7 @@
 // for it (features/halo/server/describe.ts). The Halo page puts them into its controls; nothing is saved here.
 
 import { NextResponse } from 'next/server';
-import { getCurrentUserId, noProfile } from '@/lib/user';
+import { getCurrentUserId, noProfile } from '@/core/db/user';
 import { describeAnimation, MAX_DESCRIPTION } from '@/features/halo/server/describe';
 
 export async function POST(req: Request) {

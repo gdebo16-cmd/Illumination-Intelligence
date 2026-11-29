@@ -3,8 +3,8 @@
 // model could write it (note says why). A model can take a minute or two.
 
 import { NextResponse } from 'next/server';
-import { getCurrentUserId, noProfile } from '@/lib/user';
-import { AEGIS_DEFAULT_MODEL } from '@/config/models';
+import { getCurrentUserId, noProfile } from '@/core/db/user';
+import { AEGIS_DEFAULT_MODEL } from '@/core/models/catalog';
 import { writeFromScan, writeWithModel } from '@/features/aegis/server/advise';
 import type { SuggestionCandidate } from '@/features/aegis/server/types';
 

@@ -14,13 +14,13 @@
 // when the current reply is done, instead of a second, colliding loop. { queue: true } always queues.
 
 import { NextResponse } from 'next/server';
-import { getCurrentUserId, noProfile } from '@/lib/user';
-import { USERS } from '@/lib/profiles';
+import { getCurrentUserId, noProfile } from '@/core/db/user';
+import { USERS } from '@/core/db/profiles';
 import { getBot } from '@/lib/umbra/bots';
 import { chatBusy, drainQueue, enqueueChat, startChatTurn } from '@/lib/umbra/runs';
 import { clearWorkError } from '@/lib/umbra/busy';
-import { canSeeImages } from '@/config/models';
-import { chatKey, PhotoError, preparePhotos, savePhotos, uploadedPhotos } from '@/lib/chat-images';
+import { canSeeImages } from '@/core/models/catalog';
+import { chatKey, PhotoError, preparePhotos, savePhotos, uploadedPhotos } from '@/core/chat/chat-images';
 import { getThread, NEW_THREAD_TITLE, renameThread } from '@/lib/umbra/threads';
 
 const MAX_MESSAGE = 4000;
@@ -84,7 +84,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   }
 
   // 3. What the model reads (lib/umbra/runs.ts startChatTurn): the bot's character sheet, what it
-  // remembers (lib/chat-memory.ts), the newest messages word for word, and the new message.
+  // remembers (core/chat/chat-memory.ts), the newest messages word for word, and the new message.
   // 4. Start the work in the background, then stream each event to the page as it happens.
   // If you leave the app, the phone drops this stream. The run doesn't depend on it: it keeps going
   // and is saved, and the chat page picks it up (with its steps so far) when you come back.

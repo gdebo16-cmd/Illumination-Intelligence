@@ -2,7 +2,7 @@
 // Body: { apply: true } writes the change to the file; { apply: false } leaves the file alone.
 
 import { NextResponse } from 'next/server';
-import { getCurrentUserId, noProfile } from '@/lib/user';
+import { getCurrentUserId, noProfile } from '@/core/db/user';
 import { decideEdit } from '@/lib/umbra/code';
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {

@@ -6,8 +6,8 @@
 // reachable, writeFromScan() gives the plainer version the scan can write on its own.
 
 import 'server-only';
-import { PAGE_MODELS } from '@/config/models';
-import { gpuQueue, OLLAMA_NUM_CTX } from '@/lib/queue';
+import { PAGE_MODELS } from '@/core/models/catalog';
+import { gpuQueue, OLLAMA_NUM_CTX } from '@/core/queue/queue';
 import { askOllama } from '@/core/models/ollama';
 import type { SuggestionCandidate, WrittenSuggestion } from './types';
 
@@ -20,20 +20,20 @@ const SYSTEM = `You review a codebase for code that does the same job in several
 What to write:
 - title: one line naming what could be unified, e.g. "Centralize the delete-confirm dialogs".
 - summary: two or three sentences: what is repeated, and the problem it causes (for example: the copies behave differently, or every change has to be made N times).
-- alreadyShared: what the files already share (components, hooks, helpers), each as "Name (path): what it does". Empty if nothing.
+- alreadyShared: what the files already share (components, core/shell/hooks, helpers), each as "Name (path): what it does". Empty if nothing.
 - repeated: one entry per file in the scan: what that file writes out itself, and exactly how its copy behaves, in plain words taken from the code (for example "starts closed; closes itself when the window is resized wider than 1024px", not "uses a hook"). Say when two files do the same thing.
-- plan: 3 to 6 steps. Name the new files with paths next to similar existing ones (hooks next to hooks, components next to components). If the copies behave differently, pick the one behavior to keep, say why, and say which pages will change. Say which files switch to the new piece, including files that only use part of it.
+- plan: 3 to 6 steps. Name the new files with paths next to similar existing ones (core/shell/hooks next to core/shell/hooks, components next to components). If the copies behave differently, pick the one behavior to keep, say why, and say which pages will change. Say which files switch to the new piece, including files that only use part of it.
 - sketch: a short TypeScript/TSX sketch (at most 30 lines) of the new piece's interface and one page using it. Real prop and file names from the code. No full implementation.
 - payoff: one or two sentences: what disappears, and what becomes a single change.
 
 Rules:
 - Only describe code that is in the excerpts. Don't invent files, props or behavior. New files you propose are fine.
-- Use the real names from the code (components, props, hooks, CSS classes, paths).
+- Use the real names from the code (components, props, core/shell/hooks, CSS classes, paths).
 - Plain English, short sentences, no filler or marketing words.
 - Answer with JSON only, in the given shape.
 
 An example of the expected quality (a different codebase):
-{"title":"Centralize the delete-confirm dialogs","summary":"Three pages each build their own \\"Are you sure?\\" dialog around the shared Modal, with their own open state and button wiring. They've drifted: one confirms with Enter, one closes when you click outside, one does neither.","alreadyShared":["Modal (components/Modal.tsx): the overlay, the box and the close button"],"repeated":[{"file":"app/notes/NotesList.tsx","what":"useState(false) for the dialog, a Delete button that opens it, Cancel and Delete buttons; Enter confirms"},{"file":"app/tasks/TaskRow.tsx","what":"the same, but clicking outside also closes it; no Enter key"},{"file":"app/files/FileCard.tsx","what":"the same as TaskRow, with the title text hard-coded"}],"plan":["Add components/ConfirmDialog.tsx: Modal plus a message, a Cancel button and a red confirm button, taking title, message, confirmLabel and onConfirm.","Add hooks/use-confirm.ts returning { ask, dialog }: ask(options) opens the dialog and resolves true or false.","Standardize on: Enter confirms, Escape and clicking outside cancel. NotesList already behaves this way; TaskRow and FileCard gain Enter.","Replace the dialog code in NotesList, TaskRow and FileCard with const { ask, dialog } = useConfirm() and render {dialog} once."],"sketch":"// hooks/use-confirm.ts\\nexport function useConfirm(): {\\n  ask: (o: { title: string; message: string; confirmLabel?: string }) => Promise<boolean>;\\n  dialog: React.ReactNode;\\n}\\n\\n// app/tasks/TaskRow.tsx\\nconst { ask, dialog } = useConfirm();\\nconst remove = async () => {\\n  if (await ask({ title: 'Delete task?', message: task.name })) await deleteTask(task.id);\\n};\\nreturn <>{/* … */}{dialog}</>;","payoff":"About 70 lines of dialog code go, the three dialogs behave the same, and the next page that needs a confirmation gets one in two lines."}`;
+{"title":"Centralize the delete-confirm dialogs","summary":"Three pages each build their own \\"Are you sure?\\" dialog around the shared Modal, with their own open state and button wiring. They've drifted: one confirms with Enter, one closes when you click outside, one does neither.","alreadyShared":["Modal (components/Modal.tsx): the overlay, the box and the close button"],"repeated":[{"file":"app/notes/NotesList.tsx","what":"useState(false) for the dialog, a Delete button that opens it, Cancel and Delete buttons; Enter confirms"},{"file":"app/tasks/TaskRow.tsx","what":"the same, but clicking outside also closes it; no Enter key"},{"file":"app/files/FileCard.tsx","what":"the same as TaskRow, with the title text hard-coded"}],"plan":["Add components/ConfirmDialog.tsx: Modal plus a message, a Cancel button and a red confirm button, taking title, message, confirmLabel and onConfirm.","Add core/shell/hooks/use-confirm.ts returning { ask, dialog }: ask(options) opens the dialog and resolves true or false.","Standardize on: Enter confirms, Escape and clicking outside cancel. NotesList already behaves this way; TaskRow and FileCard gain Enter.","Replace the dialog code in NotesList, TaskRow and FileCard with const { ask, dialog } = useConfirm() and render {dialog} once."],"sketch":"// core/shell/hooks/use-confirm.ts\\nexport function useConfirm(): {\\n  ask: (o: { title: string; message: string; confirmLabel?: string }) => Promise<boolean>;\\n  dialog: React.ReactNode;\\n}\\n\\n// app/tasks/TaskRow.tsx\\nconst { ask, dialog } = useConfirm();\\nconst remove = async () => {\\n  if (await ask({ title: 'Delete task?', message: task.name })) await deleteTask(task.id);\\n};\\nreturn <>{/* … */}{dialog}</>;","payoff":"About 70 lines of dialog code go, the three dialogs behave the same, and the next page that needs a confirmation gets one in two lines."}`;
 
 const SCHEMA = {
   type: 'object',

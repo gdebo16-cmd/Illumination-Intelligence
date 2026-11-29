@@ -8,7 +8,7 @@
 //     everything is done. One run at a time per Flicker (the chat queue in runs.ts).
 
 import 'server-only';
-import db from '@/lib/db';
+import db from '@/core/db/db';
 import type { AgentStep } from './types';
 import { pendingApprovalForRun } from './prod-control';
 import { notifyRunEnd } from './push';

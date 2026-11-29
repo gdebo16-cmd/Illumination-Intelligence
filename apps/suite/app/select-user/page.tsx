@@ -4,7 +4,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 
-import { USERS } from '@/lib/profiles';
+import { USERS } from '@/core/db/profiles';
 
 const users = Object.entries(USERS).map(([id, name]) => ({
   id,

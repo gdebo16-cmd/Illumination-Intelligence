@@ -8,7 +8,7 @@ import 'server-only';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import db from '@/lib/db';
+import db from '@/core/db/db';
 import type { ImageResult } from './comfy';
 
 const IMAGE_DIR = path.join(process.cwd(), 'data', 'prism', 'images');

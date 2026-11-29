@@ -3,7 +3,7 @@
 // a link is copied in for the scan and deleted afterwards.
 
 import { NextResponse } from 'next/server';
-import { getCurrentUserId, noProfile } from '@/lib/user';
+import { getCurrentUserId, noProfile } from '@/core/db/user';
 import { RepoError } from '@/features/aegis/server/repo';
 import { scanRepo } from '@/features/aegis/server/scan';
 

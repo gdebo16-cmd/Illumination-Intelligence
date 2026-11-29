@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { BOT_LIMITS, BOT_MODELS, CODER_MODELS, CODER_MODEL_CHOICES, CODER_TOOL_IDS, EVERYDAY_TOOLS, DEFAULT_FLAME_COLOR, DEFAULT_TOOL_IDS, SHAPES, flameColor, flameShape, haloLook, isFlame, makeFlame, makeHaloLook, type BotMode } from '@/config/umbra';
-import { canThink } from '@/config/models';
+import { canThink } from '@/core/models/catalog';
 import Flame from './Flame';
 import type { Bot, BotNote } from './types';
 import { useUmbraMode } from './UmbraShell';

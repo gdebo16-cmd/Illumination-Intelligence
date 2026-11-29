@@ -1,6 +1,6 @@
 import { Suspense, type ReactNode } from 'react';
 import { redirect } from 'next/navigation';
-import { getCurrentUserId } from '@/lib/user';
+import { getCurrentUserId } from '@/core/db/user';
 
 // Every product in the suite needs a selected profile.
 async function UserGate({ children }: { children: ReactNode }) {

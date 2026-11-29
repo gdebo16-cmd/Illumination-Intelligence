@@ -3,7 +3,7 @@
 
 import 'server-only';
 import crypto from 'node:crypto';
-import db from '@/lib/db';
+import db from '@/core/db/db';
 import {
   DEFAULT_PEN_WIDTH,
   GLYPH_SIZE,

@@ -2,7 +2,7 @@
 // background and its report appears in the inbox when it's done.
 
 import { after, NextResponse } from 'next/server';
-import { getCurrentUserId, noProfile } from '@/lib/user';
+import { getCurrentUserId, noProfile } from '@/core/db/user';
 import { getTask, runTaskNow } from '@/lib/umbra/tasks';
 
 export async function POST(_req: Request, { params }: { params: Promise<{ taskId: string }> }) {

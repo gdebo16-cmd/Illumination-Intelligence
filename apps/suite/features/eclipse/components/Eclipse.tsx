@@ -5,7 +5,7 @@
 // leave the app; it shows up in "Your figures" when it's done, ready to spin, view in AR or download.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import AppShell from "@/components/AppShell";
+import AppShell from "@/core/shell/AppShell";
 import FigureViewer from "./FigureViewer";
 import FigureTools from "./FigureTools";
 import { DEFAULT_ECLIPSE_QUALITY, ECLIPSE_QUALITIES, type EclipseEdits, type EclipseQualityId } from "@/features/eclipse/config";

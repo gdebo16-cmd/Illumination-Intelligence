@@ -12,10 +12,10 @@
 
 import 'server-only';
 import crypto from 'node:crypto';
-import db from '@/lib/db';
-import { gpuQueue } from '@/lib/queue';
-import { LOCAL_WORKER, type GpuWorker } from '@/config/gpu-workers';
-import type { GpuNeeds } from '@/lib/gpu/router';
+import db from '@/core/db/db';
+import { gpuQueue } from '@/core/queue/queue';
+import { LOCAL_WORKER, type GpuWorker } from '@/core/queue/gpu-workers';
+import type { GpuNeeds } from '@/core/queue/gpu/router';
 import { ranOutOfMemory } from './comfy';
 import { friendlyCloudError } from './cloud';
 

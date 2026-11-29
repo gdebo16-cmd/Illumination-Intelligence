@@ -4,7 +4,7 @@
 // one loop lasts, and download the .json. The preview plays the real file as you change things.
 
 import { useMemo, useRef, useState } from "react";
-import AppShell from "@/components/AppShell";
+import AppShell from "@/core/shell/AppShell";
 import LottiePreview from "./LottiePreview";
 import { readSvg } from "./svg-file";
 import {

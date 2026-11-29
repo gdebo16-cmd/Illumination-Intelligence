@@ -12,9 +12,9 @@
 import 'server-only';
 import dns from 'node:dns/promises';
 import net from 'node:net';
-import db from '@/lib/db';
-import { addBotNote, keyTerms, listBotNotes, listSharedFacts, termHits } from '@/lib/memory';
-import { CREATOR_TOOLS, PAINT_TOOLS } from '@/lib/creators';
+import db from '@/core/db/db';
+import { addBotNote, keyTerms, listBotNotes, listSharedFacts, termHits } from '@/core/chat/memory';
+import { CREATOR_TOOLS, PAINT_TOOLS } from '@/core/creators';
 import type { ToolId } from '@/config/umbra';
 import { calculate } from './calculator';
 import { CODE_TOOLS } from './code';
@@ -356,7 +356,7 @@ const TOOLS_BY_ID: Record<ToolId, ToolDef[]> = {
   web_search: [webSearch],
   read_webpage: [readWebpage],
   research: [research],
-  // One shared contract for creator actions (lib/creators): paint here, edit / library / creative code under "creator".
+  // One shared contract for creator actions (core/creators): paint here, edit / library / creative code under "creator".
   make_image: PAINT_TOOLS,
   creator: CREATOR_TOOLS,
   eclipse: ECLIPSE_TOOLS,

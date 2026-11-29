@@ -1,6 +1,6 @@
 import { connection, NextResponse } from 'next/server';
-import { getCurrentUserId, noProfile } from '@/lib/user';
-import { deleteArtifact, getArtifact } from '@/lib/artifacts';
+import { getCurrentUserId, noProfile } from '@/core/db/user';
+import { deleteArtifact, getArtifact } from '@/core/chat/artifacts';
 
 // GET /api/artifacts/<id> — one artifact with its full text, only if it belongs to the signed-in profile.
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {

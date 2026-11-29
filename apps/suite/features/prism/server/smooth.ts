@@ -15,8 +15,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { order, pickUp, waitFor, type Workflow } from './comfy.ts';
-import { LOCAL_WORKER, type GpuWorker } from '../../../config/gpu-workers.ts';
-import type { GpuNeeds } from '../../../lib/gpu/router.ts';
+import { LOCAL_WORKER, type GpuWorker } from '../../../core/queue/gpu-workers.ts';
+import type { GpuNeeds } from '../../../core/queue/gpu/router.ts';
 
 const RECIPE = path.join(process.cwd(), 'features', 'prism', 'server', 'smooth-workflow.json');
 const readRecipe = () => JSON.parse(fs.readFileSync(RECIPE, 'utf8')) as Workflow;

@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { APPS } from '@/config/apps';
+import { APPS } from '@/core/shell/apps';
 
 export const metadata: Metadata = { title: 'Lumen' };
 

@@ -2,7 +2,7 @@
 // Answers { id, look }: `look` is what to save as the new Flicker's look ("halo:<id>#color").
 
 import { NextResponse } from 'next/server';
-import { getCurrentUserId, noProfile } from '@/lib/user';
+import { getCurrentUserId, noProfile } from '@/core/db/user';
 import { listLooks, saveLook } from '@/lib/umbra/looks';
 
 export async function POST(req: Request) {
