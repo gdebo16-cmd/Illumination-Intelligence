@@ -65,8 +65,6 @@ export interface ToolContext {
   priority?: 'high' | 'low';
   /** Show progress on this tool's step while it is still running. */
   progress?: (update: Partial<Pick<AgentStep, 'summary' | 'children' | 'bot' | 'approval'>>) => void;
-  /** A GitHub repo this run is about. Nothing sets it today (see workshopPrompt in runs.ts). */
-  workshop?: { name: string; url: string };
   /** The chat run this tool is part of (features/umbra/server/runs.ts), when there is one. */
   runId?: string;
   /** 0 for a run started from the chat, 1 for a job handed over by another Flicker. */

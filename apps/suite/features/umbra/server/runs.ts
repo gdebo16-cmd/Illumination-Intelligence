@@ -13,7 +13,7 @@
 //
 // Surviving a restart: each run also saves a checkpoint (column `state`) every time its conversation
 // grows: the messages so far (system prompt, tool requests and tool results), the round it's on, and
-// the model, tools, think switch and repo it runs with. Photos are saved once (`base_images`), not
+// the model, tools and think switch it runs with. Photos are saved once (`base_images`), not
 // with every checkpoint. When the server comes back (instrumentation.ts calls resumeOrphanedRuns),
 // any run still marked working whose heartbeat stopped is claimed and picked up where it left off:
 // a tool that was in the middle of running is recorded as interrupted (the model is told it may or
@@ -103,7 +103,6 @@ interface RunState {
   model: string;
   toolIds: ToolId[];
   think: boolean;
-  workshop?: { name: string; url: string };
   /** Project folder host_ tools must stay inside, when one was set for this chat. */
   workspaceRoot?: string;
   /** The thread this turn is in (features/umbra/server/threads.ts); left out for the Flicker's main chat. */
@@ -298,17 +297,6 @@ export function friendlyRunError(err: unknown, bot: Bot): string {
   return text || 'Something went wrong.';
 }
 
-/**
- * The extra instructions for a run that was given a GitHub repo to work on. Nothing picks one today
- * (the repo dropdown went away with Refract, 2026-11-28); the plumbing is kept for Cursor agents.
- */
-export function workshopPrompt(repo: { name: string; url: string } | undefined): string {
-  if (!repo) return '';
-  return `
-
-This job is about the GitHub repo ${repo.name} (${repo.url}).`;
-}
-
 const userNameOf = (userId: string) => USERS[userId as UserId] ?? 'the user';
 
 /** The messages without photos (those are saved once, separately), for a checkpoint. */
@@ -333,7 +321,6 @@ export function startRun(options: {
   userId: string;
   bot: Bot;
   messages: ChatMessage[];
-  workshop?: { name: string; url: string };
   workspaceRoot?: string;
   source: 'chat' | 'delegate';
   depth: number;
@@ -363,7 +350,7 @@ export function startRun(options: {
   const now = new Date().toISOString();
   // Helper Flickers stay on Raider (or Cloud Fish when picked); Coder Flickers keep the Alienware models.
   const model = bot.mode === 'coder' ? bot.model : resolveAssistantModel(bot.model);
-  const base = { model, toolIds: bot.tools, think: Boolean(bot.think), workshop: options.workshop, workspaceRoot: options.workspaceRoot, threadId: options.threadId };
+  const base = { model, toolIds: bot.tools, think: Boolean(bot.think), workspaceRoot: options.workspaceRoot, threadId: options.threadId };
   const images = messages.flatMap((m, i) => (m.images?.length ? [{ i, images: m.images }] : []));
   db.prepare(
     `INSERT INTO UmbraChatRun (id, bot_id, user_id, source, parent_bot_id, parent_run_id, depth, request, status, steps, startedAt, heartbeatAt, state, base_images, resumes, thread_id)
@@ -391,7 +378,6 @@ function launch(run: {
   model: string;
   toolIds: ToolId[];
   think: boolean;
-  workshop?: { name: string; url: string };
   workspaceRoot?: string;
   threadId?: string;
   messages: ChatMessage[];
@@ -401,7 +387,7 @@ function launch(run: {
   onStep?: (step: AgentStep) => void;
 }): { runId: string; done: Promise<RunOutcome> } {
   const { runId, userId, bot } = run;
-  const base = { model: run.model, toolIds: run.toolIds, think: run.think, workshop: run.workshop, workspaceRoot: run.workspaceRoot, threadId: run.threadId };
+  const base = { model: run.model, toolIds: run.toolIds, think: run.think, workspaceRoot: run.workspaceRoot, threadId: run.threadId };
   const workKey = `bot:${bot.id}`;
   startWork(workKey);
   liveBots.add(bot.id);
@@ -466,7 +452,7 @@ function launch(run: {
         think: run.think,
         extraTools,
         messages: run.messages,
-        context: { userId, botId: bot.id, workshop: run.workshop, workspaceRoot: run.workspaceRoot, runId, depth: run.depth },
+        context: { userId, botId: bot.id, workspaceRoot: run.workspaceRoot, runId, depth: run.depth },
         onStep,
         startRound: run.startRound,
         initialSteps: run.initialSteps.filter((s) => s.status !== 'running'),
@@ -521,7 +507,7 @@ function launch(run: {
     // A handed-off job picked up after a restart: the Flicker that handed it off lost its wait (or
     // its "post it when done"), so post the result in its chat.
     if (run.resumed && run.source === 'delegate' && run.parentBotId) {
-      postJobResult(userId, run.parentBotId, bot, run.request, outcome, run.workshop);
+      postJobResult(userId, run.parentBotId, bot, run.request, outcome);
     }
     // Anything that waited for this Flicker to be free (a message sent mid-run, a job's result) goes next.
     setTimeout(() => drainQueue(bot.id), 250);
@@ -675,7 +661,6 @@ function resumeRow(row: ResumeRow, orphanMs: number): boolean {
       model: state.model,
       toolIds: state.toolIds,
       think: state.think,
-      workshop: state.workshop,
       workspaceRoot: state.workspaceRoot,
       threadId: state.threadId,
       messages,
@@ -731,7 +716,6 @@ function postJobResult(
   target: Bot,
   task: string,
   outcome: RunOutcome,
-  workshop?: { name: string; url: string },
 ): void {
   try {
     if (!getBot(userId, parentBotId)) return;
@@ -753,7 +737,7 @@ function postJobResult(
           'Only hand work off again if it is truly needed.'
         : `(Automatic message, not from ${userName}) ${target.name} couldn't finish the job you handed off (see your message just above). ` +
           `Decide what to do: try another way, do it yourself, or tell ${userName} plainly what went wrong.`;
-    enqueueTurn({ userId, botId: parentBotId, kind: 'job', message, repo: workshop, extra: { text, steps } });
+    enqueueTurn({ userId, botId: parentBotId, kind: 'job', message, extra: { text, steps } });
     drainQueue(parentBotId);
   } catch (err) {
     console.error('[umbra-runs] could not post a finished job', (err as Error).message);
@@ -762,7 +746,6 @@ function postJobResult(
 
 // ------------------------------------------------------------------ chat turns and the queue
 
-type Repo = { name: string; url: string };
 
 const gq = globalThis as unknown as { umbraDraining?: Set<string> };
 /** Flickers whose next queued message is being started right now. */
@@ -806,7 +789,6 @@ function enqueueTurn(item: {
   botId: string;
   kind: 'message' | 'job';
   message: string;
-  repo?: Repo;
   workspace?: string;
   images?: string[];
   extra?: unknown;
@@ -821,7 +803,7 @@ function enqueueTurn(item: {
   db.prepare(
     'INSERT INTO UmbraChatQueue (id, bot_id, user_id, kind, message, repo, images, extra, saved, createdAt, thread_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
   ).run(
-    queued.id, item.botId, item.userId, item.kind, item.message, item.repo ? JSON.stringify(item.repo) : null,
+    queued.id, item.botId, item.userId, item.kind, item.message, null, // repo: a column left from the Refract repo dropdown; always empty now
     item.images?.length ? JSON.stringify(item.images) : null, extra === undefined ? null : JSON.stringify(extra),
     item.saved ? 1 : 0, queued.createdAt, item.threadId ?? null,
   );
@@ -829,8 +811,8 @@ function enqueueTurn(item: {
 }
 
 /** Queue a message for a busy Flicker; it starts when the current reply is done. */
-export function enqueueChat(options: { userId: string; bot: Bot; message: string; repo?: Repo; workspace?: string; images?: string[]; threadId?: string }): QueuedMessage {
-  return enqueueTurn({ userId: options.userId, botId: options.bot.id, kind: 'message', message: options.message, repo: options.repo, workspace: options.workspace, images: options.images, threadId: options.threadId });
+export function enqueueChat(options: { userId: string; bot: Bot; message: string; workspace?: string; images?: string[]; threadId?: string }): QueuedMessage {
+  return enqueueTurn({ userId: options.userId, botId: options.bot.id, kind: 'message', message: options.message, workspace: options.workspace, images: options.images, threadId: options.threadId });
 }
 
 /**
@@ -844,7 +826,6 @@ export async function startChatTurn(options: {
   bot: Bot;
   message: string;
   images?: string[];
-  repo?: Repo;
   /** Optional project folder host_ tools must stay inside; otherwise derived from the message. */
   workspace?: string;
   saveUser?: boolean;
@@ -852,14 +833,14 @@ export async function startChatTurn(options: {
   threadId?: string;
   onStep?: (step: AgentStep) => void;
 }): Promise<{ runId: string; done: Promise<RunOutcome>; sent?: BotMessage } | { queued: QueuedMessage; sent?: BotMessage }> {
-  const { userId, bot, message, repo } = options;
+  const { userId, bot, message } = options;
   const userName = userNameOf(userId);
   const { threadId } = options;
   const chat = umbraChat(userId, bot.id, threadId);
   const { summary, history } = chatContext(chat);
   const sent = options.saveUser === false ? undefined : addMessage(bot.id, 'user', message, undefined, options.images, undefined, threadId ?? null);
   const workspaceRoot = bot.tools.includes('host') ? deriveWorkspaceRoot(message, options.workspace) : undefined;
-  const sheet = systemPrompt(bot, userName, '', { workspaceRoot }) + workshopPrompt(repo);
+  const sheet = systemPrompt(bot, userName, '', { workspaceRoot });
   const budget = botHistoryBudget(bot.tools, sheet.length, bot.think, { model: bot.model });
   const recent = fitHistory(history, Math.max(2000, budget - message.length));
   const remembered = await recall(chat, {
@@ -875,12 +856,12 @@ export async function startChatTurn(options: {
     ),
   ];
   try {
-    const started = startRun({ userId, bot, messages, workshop: repo, workspaceRoot, source: 'chat', depth: 0, request: message, threadId, onStep: options.onStep });
+    const started = startRun({ userId, bot, messages, workspaceRoot, source: 'chat', depth: 0, request: message, threadId, onStep: options.onStep });
     return { ...started, sent };
   } catch (err) {
     if (!(err instanceof RunBusyError)) throw err;
     // Busy after all (two messages at once): it waits its turn, already in the chat.
-    return { queued: enqueueTurn({ userId, botId: bot.id, kind: 'message', message, repo, images: options.images, saved: true, threadId }), sent };
+    return { queued: enqueueTurn({ userId, botId: bot.id, kind: 'message', message, images: options.images, saved: true, threadId }), sent };
   }
 }
 
@@ -915,7 +896,6 @@ export function drainQueue(botId: string): void {
         bot,
         message: row.message,
         images: parse<string[]>(row.images),
-        repo: parse<Repo>(row.repo),
         workspace: parse<{ workspace?: string }>(row.extra)?.workspace,
         saveUser: row.kind === 'message' && !row.saved,
         threadId: row.thread_id ?? undefined,
@@ -1013,8 +993,6 @@ function delegationTools(userId: string, bot: Bot, userName: string): ToolDef[] 
       if (!task) throw new Error('Say what the job is.');
       if (task.length > 4000) throw new Error('Keep the job under 4000 characters.');
 
-      const workshop = ctx.workshop;
-      const repoNote = '';
       if (activeRun(target.id)) {
         throw new Error(`${target.name} is busy with another job right now. Try again later, or hand it to someone else.`);
       }
@@ -1026,7 +1004,7 @@ function delegationTools(userId: string, bot: Bot, userName: string): ToolDef[] 
         summary: '', recent: [], message: task, log: false,
         facts: target.tools.includes('notes') ? { botId: target.id, userName } : false,
       });
-      const prompt = systemPrompt(target, userName, memory) + workshopPrompt(workshop) + delegatedBrief(bot, userName);
+      const prompt = systemPrompt(target, userName, memory) + delegatedBrief(bot, userName);
       const who = { id: target.id, name: target.name, flame: target.flame };
       const children: AgentStep[] = [];
       let watching = true; // stop updating this step once this tool has handed back its result
@@ -1040,7 +1018,6 @@ function delegationTools(userId: string, bot: Bot, userName: string): ToolDef[] 
           userId,
           bot: target,
           messages: [{ role: 'system', content: prompt }, { role: 'user', content }],
-          workshop,
           source: 'delegate',
           depth: (ctx.depth ?? 0) + 1,
           request: task,
@@ -1065,10 +1042,10 @@ function delegationTools(userId: string, bot: Bot, userName: string): ToolDef[] 
 
       // Still working: when it's done, post the result in this Flicker's chat (after any reply it's
       // in the middle of, so the chat stays in order).
-      void started.done.then((outcome) => postJobResult(userId, bot.id, target, task, outcome, ctx.workshop));
+      void started.done.then((outcome) => postJobResult(userId, bot.id, target, task, outcome));
       return {
         output:
-          `${target.name} is still working on the job (job id ${started.runId}).${repoNote} ` +
+          `${target.name} is still working on the job (job id ${started.runId}). ` +
           'When they finish, their result is posted in this chat and you are started again to carry on with it, so you can end this reply now; you can also check with check_flicker_job.',
         summary: `${target.name} is still working`,
         bot: who,

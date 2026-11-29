@@ -17,7 +17,7 @@ const NineDots = () => (
 // dock pins it to the bottom-left corner, for pages with no message box to sit beside.
 // Pages whose message box has its own switcher: a Flicker's chat.
 const hasMessageBar = (path: string) =>
-  /^\/umbra\/(?!new$|inbox$)[^/]+$/.test(path);
+  /^\/umbra\/(?!new$|inbox$|memory$|artifacts$|tutor$|spending$)[^/]+$/.test(path);
 
 const AppLauncher = ({ placement = 'down', dock = false }: { placement?: 'down' | 'up'; dock?: boolean }) => {
   const [open, setOpen] = useState(false);

@@ -2,7 +2,7 @@
 
 Eclipse turns one picture into a 3D figure: a `.glb` file that holds the shape and its painted textures. You can spin it in the app, open it in AR on an iPhone, or download it for Blender, a game engine or a 3D printer's slicer.
 
-It runs on **ComfyUI**, the same as Prism, using Microsoft's **TRELLIS.2** model (ComfyUI supports it natively since version 0.34). Jobs wait their turn in the shared GPU queue (`apps/suite/lib/queue.ts`), so a figure never fights a Lumen chat or a Prism picture for the graphics card.
+It runs on **ComfyUI**, the same as Prism, using Microsoft's **TRELLIS.2** model (ComfyUI supports it natively since version 0.34). Jobs wait their turn in the shared GPU queue (`apps/suite/core/queue/queue.ts`), so a figure never fights a Lumen chat or a Prism picture for the graphics card.
 
 ## Model files to download
 
@@ -22,12 +22,12 @@ After copying files in, restart ComfyUI (or press "Refresh" in its page). The ap
 
 ## How it works
 
-- `apps/suite/lib/eclipse/figure-workflow.json`: the recipe. It is ComfyUI's "Pixal3D / TRELLIS.2 image to model" template, set to TRELLIS.2, converted by ComfyUI itself into the format the app sends, with the Pixal3D half and the preview boxes removed. It ends in one Save GLB box (`400`).
-- `apps/suite/lib/eclipse/figure.ts`: fills in the recipe (your picture, quality, background switch, seed), sends it to ComfyUI and picks up the `.glb`.
-- `apps/suite/lib/eclipse/figures.ts`: the `EclipseFigure` table and the files in `apps/suite/data/eclipse/` (`<id>.glb` and `<id>-source.png`). Figures are made in the background like Prism pictures, so leaving the app doesn't stop them.
+- `apps/suite/features/eclipse/server/figure-workflow.json`: the recipe. It is ComfyUI's "Pixal3D / TRELLIS.2 image to model" template, set to TRELLIS.2, converted by ComfyUI itself into the format the app sends, with the Pixal3D half and the preview boxes removed. It ends in one Save GLB box (`400`).
+- `apps/suite/features/eclipse/server/figure.ts`: fills in the recipe (your picture, quality, background switch, seed), sends it to ComfyUI and picks up the `.glb`.
+- `apps/suite/features/eclipse/server/figures.ts`: the `EclipseFigure` table and the files in `apps/suite/data/eclipse/` (`<id>.glb` and `<id>-source.png`). Figures are made in the background like Prism pictures, so leaving the app doesn't stop them.
 - `apps/suite/app/api/eclipse/figures/`: start a figure (POST), list them (GET), delete one, and serve its `.glb` and its source picture.
-- `apps/suite/app/(apps)/eclipse/_components/`: the page. The 3D viewer is Google's `<model-viewer>`; its single file (three.js built in) is kept in `apps/suite/public/vendor/`.
-- `apps/suite/config/eclipse.ts`: the Quick / Standard / Best qualities (texture size and triangle count).
+- `apps/suite/features/eclipse/components/`: the page. The 3D viewer is Google's `<model-viewer>`; its single file (three.js built in) is kept in `apps/suite/public/vendor/`.
+- `apps/suite/features/eclipse/config.ts`: the Quick / Standard / Best qualities (texture size and triangle count).
 
 ## Edit and Download as… (Blender)
 
@@ -42,7 +42,7 @@ Under a finished figure there are two more panels. Both use **Blender** on the P
 
 Exports are saved in `apps/suite/data/eclipse/exports/`, so asking for the same one again is instant.
 
-Code: `apps/suite/lib/eclipse/blender.ts` starts Blender; `apps/suite/lib/eclipse/blender/figure_tools.py` is the Blender script (it says what each option does); `apps/suite/lib/eclipse/exports.ts` keeps track of exports; `apps/suite/app/(apps)/eclipse/_components/FigureTools.tsx` is the panel.
+Code: `apps/suite/features/eclipse/server/blender.ts` starts Blender; `apps/suite/features/eclipse/server/blender/figure_tools.py` is the Blender script (it says what each option does); `apps/suite/features/eclipse/server/exports.ts` keeps track of exports; `apps/suite/features/eclipse/components/FigureTools.tsx` is the panel.
 
 ## Tips
 

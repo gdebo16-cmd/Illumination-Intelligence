@@ -72,8 +72,8 @@ The job is marked failed, with a reason. It does not sit on “working” waitin
 
 ## Recipes in the repo
 
-- `apps/suite/lib/prism/upscale-workflow.json` — Fast 4× / Photo 4× (the model name is filled in when you press the button)
-- `apps/suite/lib/prism/enhance-upscale-workflow.json` — SeedVR2, plus the 2× pass. A 4K job takes that 2× pass out before it runs.
+- `apps/suite/features/prism/server/upscale-workflow.json` — Fast 4× / Photo 4× (the model name is filled in when you press the button)
+- `apps/suite/features/prism/server/enhance-upscale-workflow.json` — SeedVR2, plus the 2× pass. A 4K job takes that 2× pass out before it runs.
 
 ## Check without a graphics card
 

@@ -201,7 +201,7 @@ const cursorLaunch: ToolDef = {
     const task = str(a.task);
     if (!task) throw new Error('The task was empty. Write the full brief for the Cursor agent.');
     if (task.length > TASK_LIMIT) throw new Error(`The task is too long (${task.length} characters; keep it under ${TASK_LIMIT}).`);
-    const rawRepo = str(a.repo) || ctx.workshop?.url || '';
+    const rawRepo = str(a.repo);
     if (!rawRepo) throw new Error('Say which repo: pass repo, e.g. "https://github.com/owner/repo".');
     const repo = repoUrl(rawRepo);
     if (!repo) throw new Error(`"${rawRepo.slice(0, 200)}" isn't a repo address Cursor can use. Pass an https URL like https://github.com/owner/repo.`);

@@ -936,6 +936,56 @@ main.umbra > .umbra-form { flex-shrink: 0; overflow: visible; }
 .umbra-conversation-act:hover { background: rgb(255 255 255 / 0.08); }
 .umbra-conversation-act.is-danger { color: #ffb4b4; border-color: rgb(255 120 120 / 0.35); }
 
+/* Online spending (/umbra/spending) */
+.umbra-spending h1 { margin: 0.5rem 0 0.25rem; font-size: 1.4rem; }
+.umbra-spend-pots {
+  list-style: none;
+  margin: 1.25rem 0 2rem;
+  padding: 0;
+  display: grid;
+  gap: 0.9rem;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); }
+.umbra-spend-pot {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 1rem 1.1rem;
+  background: rgb(255 255 255 / 0.04);
+  border: 1px solid rgb(255 255 255 / 0.08);
+  border-radius: 12px; }
+.umbra-spend-pot p { margin: 0; font-size: 0.85rem; flex: 1; }
+.umbra-spend-top { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; }
+.umbra-spend-top h2 { margin: 0; font-size: 1.05rem; font-weight: 600; }
+.umbra-spend-amount { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.umbra-spend-bar {
+  position: relative;
+  height: 8px;
+  background: rgb(255 255 255 / 0.1);
+  border-radius: 999px; }
+.umbra-spend-bar span {
+  display: block;
+  height: 100%;
+  min-width: 2px;
+  background: #9b6bff;
+  border-radius: 999px; }
+.umbra-spend-bar span.is-full { background: #ff8a8a; }
+.umbra-spend-bar i {
+  position: absolute;
+  top: -3px;
+  width: 2px;
+  height: 14px;
+  background: rgb(255 255 255 / 0.55); }
+.umbra-spend-foot { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; font-size: 0.85rem; }
+.umbra-spend-recent h2 { margin: 0 0 0.5rem; font-size: 1.05rem; font-weight: 600; }
+.umbra-spend-recent ul { list-style: none; margin: 0; padding: 0; }
+.umbra-spend-recent li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.45rem 0;
+  border-bottom: 1px solid rgb(255 255 255 / 0.07);
+  font-variant-numeric: tabular-nums; }
+
 /* Memory page (/umbra/memory) */
 .umbra-memory-section {
   margin: 0 0 2rem;

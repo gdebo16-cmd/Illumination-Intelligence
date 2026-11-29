@@ -28,7 +28,7 @@ RIFE is small, so the GPU queue sends it to the machine with the smallest card t
 
 Model files are large and stay in ComfyUI's folders, not in git. Put each file in the folder shown, then press R in ComfyUI (or restart it). Prism notices within about a minute.
 
-The names must match exactly: Prism reads them from the recipes (`apps/suite/lib/prism/wan-video-workflow.json` and `wan14b-video-workflow.json`).
+The names must match exactly: Prism reads them from the recipes (`apps/suite/features/prism/server/wan-video-workflow.json` and `wan14b-video-workflow.json`).
 
 ### Fast (Wan 2.2 5B)
 
@@ -73,11 +73,11 @@ The same files also make videos from words.
 
 ### Why Q4_K_M
 
-Q4_K_M is the slimmed-down copy that fits the Raider's memory. The two halves are about 19 GB together, plus about 7 GB for the text model, which leaves room in 32 GB for Windows. Q5_K_M looks a little better but is about 2 GB bigger per half. To try it, download the Q5 files and change the four `.gguf` names: two in `wan14b-video-workflow.json`, two in `TEXT_FILES` in `lib/prism/video.ts`.
+Q4_K_M is the slimmed-down copy that fits the Raider's memory. The two halves are about 19 GB together, plus about 7 GB for the text model, which leaves room in 32 GB for Windows. Q5_K_M looks a little better but is about 2 GB bigger per half. To try it, download the Q5 files and change the four `.gguf` names: two in `wan14b-video-workflow.json`, two in `TEXT_FILES` in `features/prism/server/video.ts`.
 
 ## Tuning the 14B model
 
-These settings are in `apps/suite/config/prism-video-models.ts`:
+These settings are in `apps/suite/features/prism/config/video-models.ts`:
 
 - **Frame size** (`pixels`): 1024×576 to start. If it runs out of memory, use 832×480 (`832 * 480`). If it's comfortable, try 1280×720.
 - **Time guesses** (`estimates`): only the first guess. Real averages replace them.

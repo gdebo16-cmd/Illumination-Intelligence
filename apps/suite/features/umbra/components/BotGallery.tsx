@@ -75,6 +75,7 @@ export default function BotGallery() {
       { label: 'Inbox', href: '/umbra/inbox', badge: unread },
       { label: 'Artifacts', href: '/umbra/artifacts' },
       { label: 'Memory', href: '/umbra/memory' },
+      { label: 'Online spending', href: '/umbra/spending' },
     ],
   });
 
