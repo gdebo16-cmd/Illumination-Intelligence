@@ -14,11 +14,9 @@ import type { ToolDef } from './types';
 
 export const FIND_TOOLS = 'find_tools';
 
-/** About the run, for deciding what to load up front. */
-export interface RunKind {
-  /** A Refract repo is picked in the chat, so this chat is about working on that repo. */
-  workshop: boolean;
-}
+/** About the run, for deciding what to load up front. Nothing yet. */
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type
+export interface RunKind {}
 
 /**
  * Should this tool be loaded at the start of every message (true), or wait until the bot asks
@@ -38,7 +36,7 @@ export function makeToolMenu(toolIds: ToolId[], run: RunKind & { cloud: boolean 
   const shown = new Set<string>(toolIds.filter((id) => !later.includes(id)).flatMap(namesOf));
   const switchedOn = new Set<ToolId>();
 
-  // Accepts a tool's group id ("refract") or one of its tool names ("refract_read").
+  // Accepts a tool's group id ("host") or one of its tool names ("host_read").
   const groupOf = (asked: string): ToolId | undefined =>
     later.find((id) => id === asked || namesOf(id).includes(asked));
 

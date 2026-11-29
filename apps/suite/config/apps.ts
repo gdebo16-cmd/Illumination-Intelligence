@@ -35,7 +35,6 @@ export const APPS: readonly SuiteApp[] = [
   app('umbra', 'Umbra', 'Chat and Flickers', '#9b6bff', 'live'),
   app('prism', 'Prism', 'Imagination Station', '#b07cff', 'live'),
   app('astra', 'Astra', 'Font Forger', '#4cd08a', 'live'),
-  app('refract', 'Refract', 'Virtual Playground', '#30c9a5', 'live'),
   app('aegis', 'Aegis', 'Digital Guardian', '#3fd8ff', 'live'),
   app('halo', 'Halo', 'Motion Maker', '#f2c14e', 'live'),
   app('eclipse', 'Eclipse', '3D Figure Forge', '#e0484f', 'live'),

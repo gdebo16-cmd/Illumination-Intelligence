@@ -1,6 +1,5 @@
 // Next.js runs register() once when the server starts. We use it to start Umbra's task scheduler,
-// the timer that frees idle graphics cards (lib/gpu/idle.ts), picks up Flicker runs a restart cut off (lib/umbra/runs.ts), Refract's SSH terminal socket
-// (lib/refract/terminal.ts) and Refract's virtual remote socket (lib/refract/remote.ts).
+// the timer that frees idle graphics cards (lib/gpu/idle.ts), and picks up Flicker runs a restart cut off (lib/umbra/runs.ts).
 export async function register() {
   if (process.env.NEXT_RUNTIME === 'nodejs') {
     const { startScheduler } = await import('./lib/umbra/scheduler');
@@ -19,20 +18,6 @@ export async function register() {
           })
           .catch((err) => console.error('[umbra-runs] could not check for runs to pick up', (err as Error)?.message));
       }, delay).unref?.();
-    }
-    try {
-      const { installRefractTerminal } = await import('./lib/refract/terminal');
-      installRefractTerminal();
-    } catch {
-      // The rest of the suite keeps working without the terminal.
-      console.error('[refract-terminal] could not start');
-    }
-    try {
-      const { installRefractRemote } = await import('./lib/refract/remote');
-      installRefractRemote();
-    } catch {
-      // The rest of the suite (and the terminal) keeps working without the virtual remote.
-      console.error('[refract-remote] could not start');
     }
   }
 }

@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react';
 
-// The slide-out side panel, shared by every app that wants one (Lumen, Prism, Astra, Refract).
+// The slide-out side panel, shared by every app that wants one (Umbra, Prism, Astra).
 //
 // This is only the frame: the panel, its title, the ✕ button, and the dimmed backdrop that
 // closes it on a phone. Each app puts its own things inside it, between the tags:

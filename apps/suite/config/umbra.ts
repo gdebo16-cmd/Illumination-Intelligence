@@ -160,10 +160,9 @@ export const BOT_TOOLS = [
   { id: 'eclipse', name: 'Eclipse 3D', description: 'Prism → Eclipse → Blender: paint or pick a picture (make_image or list_creations), make_figure turns it into a 3D figure, get_figure waits until it is done, then blender_run cleans up and exports a .glb. Custom Blender scripts wait for your OK.' },
   { id: 'notes', name: 'Memory', description: 'Looks up what it already knows about you, and Remembers things about you between chats on its own, and shares what it learns about you with Lumen and your other Flickers.' },
   { id: 'code', name: 'Code helper', description: 'Reads and searches one project folder, and suggests changes for you to approve.' },
-  { id: 'refract', name: 'Refract workshop', description: 'Copies repos into the virtual machine, edits and runs commands there, and can snapshot or roll back that work. The host PC stays untouched.' },
   // The Coder side's computer access (lib/umbra/host-tools.ts): the REAL Raider, with risky commands waiting for your OK.
   { id: 'host', name: 'Raider computer', description: 'Runs PowerShell commands, reads, lists, writes and edits files, and runs git on the real Raider PC. Risky things (deleting, installs, git push, killing programs, system changes) wait for your approval first.' },
-  { id: 'host_ops', name: 'Prod control', description: 'Merges are separate; this pulls main, builds, and restarts the live app after you approve.' },
+  { id: 'host_ops', name: 'Prod control', description: 'Pulls main, builds, and restarts the live app after you approve.' },
   // Hands coding jobs to Cursor's cloud agents (lib/umbra/cursor-agents.ts). Off until you switch it on for a Flicker.
   { id: 'cursor', name: 'Cursor agents', description: 'Hands a coding job on a GitHub repo to a Cursor cloud agent after you approve, then checks on it and reads back its summary, branch and pull request. Needs CURSOR_API_KEY in apps/suite/.env.' },
   // Only the Code tutor has this one (lib/umbra/tutor.ts): read files, see what changed, read the project's notes. It changes nothing.
@@ -176,7 +175,7 @@ export const isToolId = (id: unknown): id is ToolId => BOT_TOOLS.some((t) => t.i
 // Coding moved out of everyday Flickers and into the Code tutor (/umbra/tutor). These tools are
 // switched off and left out of the Flicker form; their code stays so they can come back later.
 // Everyday (assistant) Flickers also never launch Cursor cloud agents: that is coding work too.
-export const PARKED_TOOL_IDS: ToolId[] = ['code', 'refract', 'host_ops', 'host', 'cursor'];
+export const PARKED_TOOL_IDS: ToolId[] = ['code', 'host_ops', 'host', 'cursor'];
 // The tools the Code tutor has, and nothing else.
 export const TUTOR_TOOL_IDS: ToolId[] = ['tutor'];
 /** The tools an everyday Flicker can be given: what the Flicker form shows as switches. */
@@ -195,7 +194,7 @@ export const BOT_LIMITS = { name: 40, personality: 2000, purpose: 1000 };
 // Umbra has two sides (the switch at the top of its side panel). Helper is everything above. Coder
 // is only for coding Flickers: they look like a Halo Lottie, think with the two local coding
 // models (lib/umbra/coder-model.ts), and have just the Raider computer tools (lib/umbra/host-tools.ts) and Memory.
-// The Refract workshop tools still exist for Helper Flickers; the Coder side no longer uses the VM.
+// (The Refract virtual machine and its workshop tools were removed on 2026-11-28.)
 export type BotMode = 'helper' | 'coder';
 export const isBotMode = (m: unknown): m is BotMode => m === 'helper' || m === 'coder';
 export const CODER_MODELS = [

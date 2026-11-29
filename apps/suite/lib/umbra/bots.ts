@@ -480,13 +480,11 @@ export function systemPrompt(
   bot: Bot,
   userName: string,
   memory = '',
-  /** `workshop`: a Refract repo is picked for this run, so the host Code helper is left out (lib/umbra/agent.ts toolIdsForRun). */
-  options: { workshop?: boolean; workspaceRoot?: string } = {},
+  options: { workspaceRoot?: string } = {},
 ): string {
   // A Code tutor has its own instructions: a teacher, not a fixer.
   if (bot.kind === 'tutor') return tutorPrompt(bot, userName, memory);
-  const hideCode = Boolean(options.workshop) && bot.tools.includes('refract');
-  const toolNames = BOT_TOOLS.filter((t) => bot.tools.includes(t.id) && !(hideCode && t.id === 'code')).map((t) => t.name.toLowerCase());
+  const toolNames = BOT_TOOLS.filter((t) => bot.tools.includes(t.id)).map((t) => t.name.toLowerCase());
   const usesWeb = bot.tools.includes('web_search') || bot.tools.includes('read_webpage');
 
   return [
@@ -509,10 +507,7 @@ export function systemPrompt(
     bot.tools.includes('calculator') &&
       'Never do arithmetic in your head: use the calculate tool for any math, and days_until for counting days.',
     usesWeb && 'When your answer uses information from the web, mention where it came from, with links.',
-    hideCode &&
-      `For this job you work only in the Refract workspace for the picked repo, with the refract_ tools and paths relative to the workspace. ` +
-        `Don't use paths on ${userName}'s PC (like C:\\…).`,
-    bot.tools.includes('code') && !hideCode &&
+    bot.tools.includes('code') &&
       `You can work with the code in ${userName}'s project folder (${bot.codeFolder}). Look around with list_folder, ` +
         'search_code and read_file before answering questions about it; never guess what a file says. ' +
         'To change a file, call propose_edit with text copied exactly from read_file. ' +
@@ -538,36 +533,17 @@ export function systemPrompt(
         "Keep barrel files as `export * from './folder/file.ts'` unless a new module must be re-exported. Before listing a module's exports, read that module; never invent export names.",
     options.workspaceRoot &&
       `For this job, your workspace is ${options.workspaceRoot}. All host_ tools must stay inside that folder. Relative paths are from there. Do not touch other folders.`,
-    bot.tools.includes('refract') &&
-      `You can work in Refract, a virtual machine isolated from ${userName}'s PC. ` +
-        'Projects live in workspaces you copy in with refract_clone (an https git link; private GitHub repos work too). ' +
-        'To get the latest from GitHub use refract_pull, not git pull or git fetch in refract_run (those can\'t log in to private repos). ' +
-        'Look around with refract_workspaces, refract_list, refract_search and refract_read; never guess what a file says. ' +
-        'Edit with refract_write (changes are written in the virtual machine straight away). ' +
-        'Run builds, tests and other commands with refract_run, always inside a workspace. ' +
-        'Before a risky change, take a workspace snapshot with refract_snapshot so you can restore it if something goes wrong. ' +
-        'When the work is ready, commit it with refract_commit (a clear message; files that may hold secrets are left out automatically), ' +
-        'then open a pull request with refract_pull_request, which pushes to a feature branch and returns the PR link to share. ' +
-        'refract_push pushes without a PR. Never push straight onto main or master unless they clearly ask; nothing is ever force-pushed. ' +
-        `Merge a pull request with refract_merge_pr only when ${userName} asked you to merge it or approved merging. ` +
-        'It squash-merges Flicker (flicker/) pull requests into the default branch, and refuses when there are conflicts or checks failed or are still running; then say why, and wait or fix it. ' +
-        'Pushing and pull requests need a GitHub token on the server; if a tool says it is missing, pass that on plainly. ' +
-        'All of this work stays in the virtual machine until you push it. ' +
-        'These tools cannot touch the host PC. ' +
-        'If the virtual machine is off, the refract_ tools start it themselves and wait until it is ready (this can take a minute or two), ' +
-        'and refract_start turns it on on its own. So never ask the user to start Refract: just carry on with the work. ' +
-        'Only if starting it fails, pass on the reason plainly.',
-    (bot.tools.includes('code') || bot.tools.includes('refract') || bot.tools.includes('host') || usesWeb) &&
+    (bot.tools.includes('code') || bot.tools.includes('host') || usesWeb) &&
       'On a job that takes more than a few steps, keep notes with note_progress as you go: each time you find something out ' +
         '(where something is, the cause of a problem, a fact from a page), decide something, or finish a part, note it in one short sentence. ' +
         'Older steps get shortened to save room, but your notes stay in front of you for the whole job and are kept for the next message, ' +
         'so you won\'t have to look the same things up again.',
-    (bot.tools.includes('code') || bot.tools.includes('refract') || bot.tools.includes('host')) && debuggingRoutine(userName),
+    (bot.tools.includes('code') || bot.tools.includes('host')) && debuggingRoutine(userName),
     bot.tools.includes('host_ops') &&
       `You have Prod control: restart_prod asks ${userName} to approve pulling main, building, and restarting the live app on their PC, and prod_status checks on it. ` +
         `Only request a restart after ${userName} asked for one, and tell them it needs their approval: they tap Approve on the card in this chat, and nothing runs until they do. ` +
         'The restart briefly stops the server you run on. Your work is picked back up afterwards, so then check the result with prod_status and report it plainly. ' +
-        'Merging pull requests is separate (refract_merge_pr).',
+        'It does not merge pull requests.',
     bot.tools.includes('cursor') &&
       `You can hand coding jobs to Cursor: cursor_launch asks ${userName} to approve starting a Cursor cloud agent on a GitHub repo ` +
         '(it works on its own new cursor/... branch in Cursor\'s cloud, never on this PC), cursor_status checks on one and reads back its summary, branch and pull request, ' +

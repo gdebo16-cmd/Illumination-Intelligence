@@ -19,7 +19,6 @@ import type { ToolId } from '@/config/umbra';
 import { calculate } from './calculator';
 import { CODE_TOOLS } from './code';
 import { CHECK_PAGE_TOOL } from './page-check';
-import { REFRACT_TOOLS } from './refract-tools';
 import { HOST_TOOLS } from './host-tools';
 import { PROD_TOOLS } from './prod-control';
 import { CURSOR_TOOLS } from './cursor-agents';
@@ -364,7 +363,6 @@ const TOOLS_BY_ID: Record<ToolId, ToolDef[]> = {
   notes: [saveNote, recallMemory],
   // Both kinds of coder can open the page they're working on in a hidden browser (page-check.ts).
   code: [...CODE_TOOLS, CHECK_PAGE_TOOL],
-  refract: [...REFRACT_TOOLS, CHECK_PAGE_TOOL],
   // The Coder side's tools for the real Raider: commands, files, git (host-tools.ts). Risky ones wait for your OK.
   host: [...HOST_TOOLS, CHECK_PAGE_TOOL],
   host_ops: PROD_TOOLS,

@@ -17,7 +17,6 @@ Gabriel is new to coding. Explain in plain words, in small steps, and define ter
 | Umbra | `/umbra` | Flickers: chat bots with a look, a personality and tools; conversations; tasks; the Code tutor | `apps/suite/app/(apps)/umbra`, `apps/suite/lib/umbra/` |
 | Prism | `/prism` | Pictures and short videos with ComfyUI (FLUX.2 Klein, Wan 2.2), upscaling, background removal | `apps/suite/lib/prism/` |
 | Astra | `/astra` | Font maker: draw or trace letters | `apps/suite/lib/astra/` |
-| Refract | `/refract` | A VirtualBox virtual machine, used as a safe workshop | `apps/suite/lib/refract/` |
 | Aegis | `/aegis` | Scans a repo for messy structure and writes suggestions | `apps/suite/lib/aegis/` |
 | Halo | `/halo` | Makes Lottie animations from templates | `apps/suite/lib/halo/` |
 | Eclipse | `/eclipse` | Turns a picture into a 3D figure (.glb) with ComfyUI (TRELLIS.2) | `apps/suite/app/(apps)/eclipse`, `apps/suite/app/api/eclipse`, `apps/suite/lib/eclipse/` |
@@ -51,6 +50,10 @@ Every path in this file is written from the top of the repo, so `apps/suite/lib/
 
 ## Decisions to remember
 
+- **Refract was removed (2026-11-28).** The VirtualBox workshop, its pages, its Flicker tools (`refract_*`), the
+  repo dropdown and the GitHub pull-request code are gone; it had been used once. The virtual machine itself is
+  still on the PC in VirtualBox (about 9.5 GB) until Gabriel deletes it. `check_page` now opens localhost pages only.
+  A run can still carry a `workshop` repo (`lib/umbra/runs.ts`), but nothing sets one.
 - **The Lumen chat app was removed (2026-11-28).** Chat is the primary Flicker's chat in Umbra. `/lumen` only
   redirects there. Picking a primary copies that profile's old Lumen conversations into its threads and moves
   their artifacts (`lib/umbra/lumen-import.ts`). The old `Conversation` and `Message` tables are kept, unread,

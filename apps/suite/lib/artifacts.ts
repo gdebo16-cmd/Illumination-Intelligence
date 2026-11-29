@@ -2,7 +2,7 @@
 //
 // An artifact is saved whenever:
 //   - a reply holds a <document title="…"> block (Lumen chats, Flicker chats, task reports), or
-//   - a Flicker writes a .md file in a Refract workspace.
+//   - (until 2026-11-28) a Flicker wrote a file in a Refract workspace; kind 'file' is left from that.
 // Writing a document again with the same title, in the same chat, updates it instead of adding a copy.
 // Artifacts belong to the profile: clearing or deleting a chat keeps them. Delete one from its list.
 

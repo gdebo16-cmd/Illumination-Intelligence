@@ -27,7 +27,7 @@ export interface CloudInput {
   /** What the person wrote. */
   prompt: string;
   /**
-   * A Flicker doing real work: thinking is switched on, or it has the code or Refract tools.
+   * A Flicker doing real work: thinking is switched on, or it has the code tools.
    * Those jobs go wrong in expensive ways, so they get the strong model.
    */
   working?: boolean;

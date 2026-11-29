@@ -297,15 +297,15 @@ export function friendlyRunError(err: unknown, bot: Bot): string {
   return text || 'Something went wrong.';
 }
 
-/** The extra instructions for a chat where the user picked a GitHub repo in the dropdown. */
+/**
+ * The extra instructions for a run that was given a GitHub repo to work on. Nothing picks one today
+ * (the repo dropdown went away with Refract, 2026-11-28); the plumbing is kept for Cursor agents.
+ */
 export function workshopPrompt(repo: { name: string; url: string } | undefined): string {
   if (!repo) return '';
-  return (
-    `\n\nThe user selected the GitHub repo ${repo.name} (${repo.url}) with the repo dropdown. ` +
-    `If it is not already a workspace in Refract, copy it with refract_clone using that exact URL and the workspace name "${repo.name}". ` +
-    'Do all Refract workshop work in that workspace unless they ask otherwise. ' +
-    'You can omit the workspace argument on those tools; it defaults to this repo.'
-  );
+  return `
+
+This job is about the GitHub repo ${repo.name} (${repo.url}).`;
 }
 
 const userNameOf = (userId: string) => USERS[userId as UserId] ?? 'the user';
@@ -478,7 +478,7 @@ function launch(run: {
       maintainChat(
         umbraChat(userId, bot.id, run.threadId), result.model, numCtxFor(run.toolIds, result.model),
         botHistoryBudget(run.toolIds, run.messages[0]?.role === 'system' ? run.messages[0].content.length : 0, run.think, {
-          model: result.model, workshop: Boolean(run.workshop),
+          model: result.model,
         }),
       );
       // With Memory on, read what you said for things worth remembering, as Lumen does. Only for
@@ -858,8 +858,8 @@ export async function startChatTurn(options: {
   const { summary, history } = chatContext(chat);
   const sent = options.saveUser === false ? undefined : addMessage(bot.id, 'user', message, undefined, options.images, undefined, threadId ?? null);
   const workspaceRoot = bot.tools.includes('host') ? deriveWorkspaceRoot(message, options.workspace) : undefined;
-  const sheet = systemPrompt(bot, userName, '', { workshop: Boolean(repo), workspaceRoot }) + workshopPrompt(repo);
-  const budget = botHistoryBudget(bot.tools, sheet.length, bot.think, { model: bot.model, workshop: Boolean(repo) });
+  const sheet = systemPrompt(bot, userName, '', { workspaceRoot }) + workshopPrompt(repo);
+  const budget = botHistoryBudget(bot.tools, sheet.length, bot.think, { model: bot.model });
   const recent = fitHistory(history, Math.max(2000, budget - message.length));
   const remembered = await recall(chat, {
     summary, recent, message,
@@ -936,7 +936,7 @@ function delegationBrief(userId: string, bot: Bot, userName: string): string {
   return (
     `\n\nYou can hand a job to another of ${userName}'s Flickers with delegate_to_flicker. They are:\n${list}\n` +
     'Delegate when a job fits another Flicker’s purpose or tools better, or when it is a separate piece that can be done on its own. ' +
-    'They do NOT see this chat, so give complete instructions. Set share_repo to let them work in the same Refract repo. ' +
+    'They do NOT see this chat, so give complete instructions. ' +
     'If they are still working when the wait ends, you get a job id; check on it later with check_flicker_job (their result is also posted here when it’s done). ' +
     'A Flicker you hand a job to can’t hand it on again.'
   );
@@ -992,10 +992,6 @@ function delegationTools(userId: string, bot: Bot, userName: string): ToolDef[] 
           properties: {
             flicker: { type: 'string', enum: names, description: 'Which Flicker to hand the job to.' },
             task: { type: 'string', description: 'Complete instructions for the job, including what result you need back.' },
-            share_repo: {
-              type: 'boolean',
-              description: 'Let them work in the same Refract repo/workspace you are using (only for Flickers with the Refract workshop). Default true when a repo is picked.',
-            },
             wait_seconds: { type: 'number', description: `How long to wait for the result before moving on. Default ${DEFAULT_WAIT_S}, max ${MAX_WAIT_S}.` },
           },
           required: ['flicker', 'task'],
@@ -1016,10 +1012,8 @@ function delegationTools(userId: string, bot: Bot, userName: string): ToolDef[] 
       if (!task) throw new Error('Say what the job is.');
       if (task.length > 4000) throw new Error('Keep the job under 4000 characters.');
 
-      const wantsRepo = a.share_repo !== false && Boolean(ctx.workshop);
-      const workshop = wantsRepo && target.tools.includes('refract') ? ctx.workshop : undefined;
-      const repoNote =
-        wantsRepo && !workshop ? ` (${target.name} doesn't have the Refract workshop turned on, so they can't use the repo.)` : '';
+      const workshop = ctx.workshop;
+      const repoNote = '';
       if (activeRun(target.id)) {
         throw new Error(`${target.name} is busy with another job right now. Try again later, or hand it to someone else.`);
       }
@@ -1031,7 +1025,7 @@ function delegationTools(userId: string, bot: Bot, userName: string): ToolDef[] 
         summary: '', recent: [], message: task, log: false,
         facts: target.tools.includes('notes') ? { botId: target.id, userName } : false,
       });
-      const prompt = systemPrompt(target, userName, memory, { workshop: Boolean(workshop) }) + workshopPrompt(workshop) + delegatedBrief(bot, userName);
+      const prompt = systemPrompt(target, userName, memory) + workshopPrompt(workshop) + delegatedBrief(bot, userName);
       const who = { id: target.id, name: target.name, flame: target.flame };
       const children: AgentStep[] = [];
       let watching = true; // stop updating this step once this tool has handed back its result

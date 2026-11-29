@@ -21,19 +21,6 @@ import { Steps } from './Steps';
 import { useStickToLatest } from './useStickToLatest';
 import type { AgentStep, Bot, BotMessage } from './types';
 
-type HubRepo = {
-  name: string;
-  fullName: string;
-  url: string;
-  htmlUrl: string;
-  private: boolean;
-  fork: boolean;
-  inRefract: boolean;
-  workspace: string | null;
-};
-
-const repoStorageKey = (id: string) => `umbra-workshop-repo:${id}`;
-
 /** One of a Flicker's conversations besides its main chat. (Mirrors lib/umbra/threads.ts.) */
 type Thread = { id: string; title: string; updatedAt: string };
 
@@ -63,10 +50,6 @@ export default function BotChat({ botId, threadId = null }: { botId: string; thr
   // Photos can only be added when this bot's model can see images.
   const canSee = bot ? canSeeImages(bot.model) : false;
   const { photos, problem, add: addPhotos, remove: removePhoto, take: takePhotos, onPaste } = usePhotos(canSee);
-  const usesWorkshop = Boolean(bot?.tools.includes('refract'));
-  const [repos, setRepos] = useState<HubRepo[]>([]);
-  const [repoUrl, setRepoUrl] = useState('');
-  const [repoNote, setRepoNote] = useState<string | null>(null);
 
   // Load the bot and its chat.
   useEffect(() => {
@@ -112,26 +95,6 @@ export default function BotChat({ botId, threadId = null }: { botId: string; thr
     window.addEventListener('hashchange', show);
     return () => { window.clearTimeout(t); window.removeEventListener('hashchange', show); };
   }, [messages, thinking, botId]);
-
-  useEffect(() => {
-    if (!usesWorkshop) return;
-    const saved = (typeof localStorage !== 'undefined' && localStorage.getItem(repoStorageKey(botId))) || '';
-    fetch('/api/umbra/github-repos', { cache: 'no-store' })
-      .then(async (res) => {
-        const data = await res.json().catch(() => null);
-        if (!res.ok) throw new Error(typeof data?.error === 'string' ? data.error : "Couldn't load your GitHub repos.");
-        const list: HubRepo[] = Array.isArray(data?.repos) ? data.repos : [];
-        setRepos(list);
-        const still = list.some((r) => r.htmlUrl === saved || r.url === saved);
-        setRepoUrl(still ? saved : '');
-        if (saved && !still) localStorage.removeItem(repoStorageKey(botId));
-        setRepoNote(null);
-      })
-      .catch((err: Error) => {
-        setRepos([]);
-        setRepoNote(err.message || "Couldn't load your GitHub repos.");
-      });
-  }, [usesWorkshop, botId]);
 
   // Keep the newest message in view.
   // Coming back to the app: reload the saved chat, and keep checking while a reply is still coming.
@@ -202,18 +165,6 @@ export default function BotChat({ botId, threadId = null }: { botId: string; thr
     }
   };
 
-  const pickRepo = (value: string) => {
-    setRepoUrl(value);
-    setError(''); // an error from work on the last repo doesn't belong to this one
-    if (value) localStorage.setItem(repoStorageKey(botId), value);
-    else localStorage.removeItem(repoStorageKey(botId));
-  };
-
-  const selectedRepo = repos.find((r) => r.htmlUrl === repoUrl || r.url === repoUrl);
-  const repoPayload = selectedRepo
-    ? { name: selectedRepo.workspace || selectedRepo.name, url: selectedRepo.url }
-    : undefined;
-
   // Sent while the Flicker is working: it waits its turn on the server and starts when the current
   // reply is done (lib/umbra/runs.ts). Shown as "Queued" until then.
   const queueMessage = async (text: string, sending: ReturnType<typeof takePhotos>) => {
@@ -227,14 +178,13 @@ export default function BotChat({ botId, threadId = null }: { botId: string; thr
         form.append('message', text);
         if (threadId) form.append('thread', threadId);
         form.append('queue', '1');
-        if (repoPayload) form.append('repo', JSON.stringify(repoPayload));
         for (const photo of sending) form.append('image', photo.file);
         res = await fetch(`/api/umbra/bots/${botId}/chat`, { method: 'POST', body: form });
       } else {
         res = await fetch(`/api/umbra/bots/${botId}/chat`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ message: text, repo: repoPayload, queue: true, thread: threadId ?? undefined }),
+          body: JSON.stringify({ message: text, queue: true, thread: threadId ?? undefined }),
         });
       }
       const data = await res.json().catch(() => ({}));
@@ -270,14 +220,13 @@ export default function BotChat({ botId, threadId = null }: { botId: string; thr
         const form = new FormData();
         form.append('message', text);
         if (threadId) form.append('thread', threadId);
-        if (repoPayload) form.append('repo', JSON.stringify(repoPayload));
         for (const photo of sending) form.append('image', photo.file);
         res = await fetch(`/api/umbra/bots/${botId}/chat`, { method: 'POST', body: form });
       } else {
         res = await fetch(`/api/umbra/bots/${botId}/chat`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ message: text, repo: repoPayload, thread: threadId ?? undefined }),
+          body: JSON.stringify({ message: text, thread: threadId ?? undefined }),
         });
       }
       if (res.status === 202) {
@@ -480,29 +429,6 @@ export default function BotChat({ botId, threadId = null }: { botId: string; thr
         </div>
       )}
       {!tutor && bot.mode === 'coder' && <CoderPanel botId={bot.id} />}
-      {usesWorkshop && (
-        <div className="umbra-repo-bar">
-          <label>
-            <span className="umbra-repo-label">Repo</span>
-            <select
-              className="umbra-repo-select"
-              value={repoUrl}
-              onChange={(e) => pickRepo(e.target.value)}
-              aria-label="GitHub repo for this Flicker to work on in Refract"
-            >
-              <option value="">Choose a repo</option>
-              {repos.map((repo) => (
-                <option key={repo.url} value={repo.htmlUrl || repo.url}>
-                  {repo.fullName || repo.name}
-                  {repo.inRefract ? ' (in Refract)' : ''}
-                  {repo.private ? ' (private)' : ''}
-                </option>
-              ))}
-            </select>
-          </label>
-          {repoNote && <p className="umbra-repo-note">{repoNote}</p>}
-        </div>
-      )}
 
       {/* The conversation */}
       <div ref={listRef} className="umbra-messages">

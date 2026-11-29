@@ -98,7 +98,6 @@
 .landing-card[data-app="eclipse"] { --landing-accent: #e0484f; }
 .landing-card[data-app="halo"] { --landing-accent: #f2c14e; }
 .landing-card[data-app="aegis"] { --landing-accent: #3fd8ff; }
-.landing-card[data-app="refract"] { --landing-accent: #30c9a5; }
 .landing-card[data-app="astra"] { --landing-accent: #4cd08a; }
 
 /* Each card: glass (glass.css) with its app's color on the edge, glow and name. */

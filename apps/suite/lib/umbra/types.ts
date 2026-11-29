@@ -1,5 +1,5 @@
 // Types the Umbra agent files share: a tool, what it gets and gives back, and the steps the chat
-// shows. Kept apart so agent.ts, tools.ts, code.ts and refract-tools.ts don't import each other
+// shows. Kept apart so agent.ts, tools.ts, code.ts and host-tools.ts don't import each other
 // just for types.
 
 /** One tool use, as shown in the chat. */
@@ -65,7 +65,7 @@ export interface ToolContext {
   priority?: 'high' | 'low';
   /** Show progress on this tool's step while it is still running. */
   progress?: (update: Partial<Pick<AgentStep, 'summary' | 'children' | 'bot' | 'approval'>>) => void;
-  /** Repo the user picked in the Flicker chat dropdown, for Refract workshop tools. */
+  /** A GitHub repo this run is about. Nothing sets it today (see workshopPrompt in runs.ts). */
   workshop?: { name: string; url: string };
   /** The chat run this tool is part of (lib/umbra/runs.ts), when there is one. */
   runId?: string;

@@ -1,7 +1,7 @@
 'use client';
 
 // /umbra/artifacts — what your Flickers have made (documents, web pages, images, code):
-// <document> blocks from chats and task reports, and .md files a Flicker wrote in Refract.
+// <document> blocks from chats and task reports, and files a Flicker saved.
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
@@ -52,7 +52,7 @@ export default function Artifacts({ source }: { source?: string }) {
           <h1>{sourceName ? `${sourceName}’s artifacts` : 'Artifacts'}</h1>
           <p>
             What your Flickers made: documents, web pages, images, diagrams, React components and code from chats and task reports,
-            and .md, .html, .svg and .mmd files they wrote in Refract. Making one again with the same name updates it.
+            and .md, .html, .svg and .mmd files they saved. Making one again with the same name updates it.
           </p>
         </div>
 
@@ -66,7 +66,7 @@ export default function Artifacts({ source }: { source?: string }) {
           {artifacts?.map((a) => {
             const flame = flames[a.sourceId];
             const kindLabel = a.kind === 'file'
-              ? `Refract file · ${formatLabel(a.format, a.language).split(' · ')[1]}`
+              ? `File · ${formatLabel(a.format, a.language).split(' · ')[1]}`
               : formatLabel(a.format, a.language);
             const meta = `${kindLabel} · ${formatArtifactSize(a.size)}`;
             return (

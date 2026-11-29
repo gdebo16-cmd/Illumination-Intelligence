@@ -164,25 +164,3 @@
   --box-shadow: 0 0 30px 2px rgb(7, 7, 7);
 }
 
-/* Refract: green-teal */
-[data-theme="refract"] {
-  --app-bg: #071714;
-  --app-accent: #30C9A5;
-  --app-second: #8AF0D2;
-  --app-highlight: #DCFBF1;
-  --background-color: #071714;
-  --text-color: #FAFEFD;
-  --primary-color: rgb(48 201 165 / 0.14);
-  --secondary-color: rgb(7 23 20 / 0.82);
-  --grad-color-1: #0F3B31;
-  --grad-color-2: #071714;
-  --accent-color: #0B2922;
-  --border-color: #134C40;
-  --edge-color: #071714;
-  --chat-user: #8AF0D2;
-  --chat-assistant: #DCFBF1;
-  --load: #1E7964;
-  --placeholder: #3f414567;
-  --border-radius: 10px;
-  --box-shadow: 0 0 30px 2px rgb(7, 7, 7);
-}

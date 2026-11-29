@@ -20,7 +20,7 @@ export { splitContent, type ArtifactFormat };
 export interface ArtifactSummary {
   id: string;
   app: 'lumen' | 'umbra';
-  /** 'document': a block in a reply. 'file': a file a Flicker wrote in Refract. */
+  /** 'document': a block in a reply. 'file': a file a Flicker saved (none are made today; Refract made them). */
   kind: 'document' | 'file';
   /** markdown (a document), html (a web page), svg (an image) or code. */
   format: ArtifactFormat;
@@ -50,7 +50,7 @@ export interface OpenDocument {
   subtitle?: string;
 }
 
-/** The download name for an artifact: a Refract file keeps its own name. */
+/** The download name for an artifact: a file keeps its own name. */
 const artifactFileName = (a: Pick<ArtifactSummary, 'kind' | 'title'>): string | undefined =>
   a.kind === 'file' ? a.title.split('/').pop() : undefined;
 
@@ -575,7 +575,7 @@ export function useArtifacts(app: 'lumen' | 'umbra', source?: string) {
         format: full.format,
         language: full.language || undefined,
         fileName: artifactFileName(full),
-        subtitle: `${full.kind === 'file' ? `Refract file · ${formatLabel(full.format, full.language).split(' · ')[1]}` : formatLabel(full.format, full.language)} · from ${full.sourceName}`,
+        subtitle: `${full.kind === 'file' ? `File · ${formatLabel(full.format, full.language).split(' · ')[1]}` : formatLabel(full.format, full.language)} · from ${full.sourceName}`,
       };
     } catch (err) {
       setError((err as Error).message);

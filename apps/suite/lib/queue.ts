@@ -49,7 +49,7 @@ interface JobInfo {
 export const OLLAMA_URL = process.env.OLLAMA_URL ?? 'http://localhost:11434';
 
 /**
- * Context window for work that reads a lot (Flickers with web, code or Refract tools; Aegis).
+ * Context window for work that reads a lot (Flickers with web or code tools; Aegis).
  * Ollama's default (4096) was silently cutting off long chats.
  */
 export const OLLAMA_NUM_CTX = Number(process.env.OLLAMA_NUM_CTX) || 16384;

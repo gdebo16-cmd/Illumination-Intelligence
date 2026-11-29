@@ -25,45 +25,6 @@ import { getThread, NEW_THREAD_TITLE, renameThread } from '@/lib/umbra/threads';
 
 const MAX_MESSAGE = 4000;
 
-/** A GitHub repo the user picked in the Flicker chat dropdown. */
-function readSelectedRepo(raw: unknown): { name: string; url: string } | null {
-  let value: unknown = raw;
-  if (typeof raw === "string") {
-    const text = raw.trim();
-    if (!text) return null;
-    if (text.startsWith("{")) {
-      try {
-        value = JSON.parse(text);
-      } catch {
-        return null;
-      }
-    } else {
-      value = { url: text };
-    }
-  }
-  if (!value || typeof value !== "object") return null;
-  const rec = value as Record<string, unknown>;
-  const urlRaw = typeof rec.url === "string" ? rec.url.trim() : "";
-  let parsed: URL;
-  try {
-    parsed = new URL(urlRaw);
-  } catch {
-    return null;
-  }
-  if (parsed.protocol !== "https:") return null;
-  const host = parsed.hostname.toLowerCase();
-  if (host !== "github.com" && host !== "www.github.com") return null;
-  const parts = parsed.pathname.split("/").filter(Boolean);
-  if (parts.length < 2) return null;
-  const owner = parts[0];
-  const repoName = parts[1].replace(/\.git$/i, "");
-  const nameRaw = typeof rec.name === "string" ? rec.name.trim() : "";
-  const name = nameRaw || repoName;
-  if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/.test(name)) return null;
-  if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/.test(owner)) return null;
-  return { name, url: `https://github.com/${owner}/${repoName}.git` };
-}
-
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   // 1. Who is asking, and is it their bot?
@@ -73,12 +34,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (!bot) return NextResponse.json({ error: 'Flicker not found.' }, { status: 404 });
 
   // 2. What did they say? JSON, or a form when photos are attached.
-  let body: { message?: unknown; repo?: unknown; queue?: unknown; workspace?: unknown; thread?: unknown } = {};
+  let body: { message?: unknown; queue?: unknown; workspace?: unknown; thread?: unknown } = {};
   let uploads: File[] = [];
   try {
     if ((req.headers.get('content-type') ?? '').includes('multipart/form-data')) {
       const form = await req.formData();
-      body = { message: form.get('message'), repo: form.get('repo'), queue: form.get('queue'), workspace: form.get('workspace'), thread: form.get('thread') };
+      body = { message: form.get('message'), queue: form.get('queue'), workspace: form.get('workspace'), thread: form.get('thread') };
       uploads = uploadedPhotos(form);
     } else {
       body = await req.json();
@@ -111,14 +72,13 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     throw err;
   }
 
-  const repo = bot.tools.includes('refract') ? readSelectedRepo(body.repo) : null;
   const workspace = typeof body.workspace === 'string' ? body.workspace.trim() : '';
   const wantsQueue = body.queue === true || body.queue === 'true' || body.queue === '1';
 
   // One reply at a time: if this Flicker is still working (on your last message, or on a job another
   // Flicker handed it), the message waits its turn and starts when that's done.
   if (wantsQueue || chatBusy(bot.id)) {
-    const queued = enqueueChat({ userId, bot, message, repo: repo ?? undefined, workspace: workspace || undefined, images: savePhotos(userId, chatKey.umbra(bot.id, threadId), photos), threadId });
+    const queued = enqueueChat({ userId, bot, message, workspace: workspace || undefined, images: savePhotos(userId, chatKey.umbra(bot.id, threadId), photos), threadId });
     drainQueue(bot.id); // starts it now if the Flicker is free after all
     return NextResponse.json({ queued }, { status: 202 });
   }
@@ -137,7 +97,6 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     message,
     images: savePhotos(userId, chatKey.umbra(bot.id, threadId), photos),
     threadId,
-    repo: repo ?? undefined,
     workspace: workspace || undefined,
     onStep: (step) => push({ type: 'step', step }),
   });

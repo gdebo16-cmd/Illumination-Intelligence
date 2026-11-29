@@ -340,7 +340,7 @@ const restartProd: ToolDef = {
         'Ask the user to approve updating and restarting the live app (prod, port 3000) on their PC. Only use this when they asked for a prod restart or deploy. ' +
         'Takes no arguments: after they tap Approve in the chat, a fixed sequence runs: git pull of main, npm run build, and only if the build passes, a restart of prod. ' +
         'Nothing runs if they deny it or don\'t answer within 10 minutes. The restart stops the server you run on, so this chat is picked back up afterwards; then check how it went with prod_status. ' +
-        'Merging pull requests is separate (refract_merge_pr).',
+        'It does not merge pull requests.',
       parameters: params({}, []),
     },
   },

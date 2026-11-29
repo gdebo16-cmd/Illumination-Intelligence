@@ -8,14 +8,13 @@
 //
 // The browser is driven over the Chrome DevTools Protocol (a WebSocket the browser opens), so
 // nothing extra needs installing. Each check gets its own throwaway browser profile, and only
-// pages on this PC (localhost) or in the Refract virtual machine (http://vm:PORT) can be opened.
+// pages on this PC (localhost) can be opened.
 
 import 'server-only';
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { withVmTunnel } from '@/lib/refract/ssh';
 import type { ToolContext, ToolDef, ToolResult } from './types';
 
 const BROWSERS = [
@@ -47,7 +46,7 @@ const oneLine = (text: string) => {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Where the page is: on this PC, or in the virtual machine (reached through an SSH tunnel). */
-function target(raw: string): { url: URL; vmPort?: number } {
+function target(raw: string): { url: URL } {
   let url: URL;
   try {
     url = new URL(/^https?:\/\//i.test(raw) ? raw : `http://${raw}`);
@@ -56,15 +55,11 @@ function target(raw: string): { url: URL; vmPort?: number } {
   }
   if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error('Only http and https pages can be checked.');
   const host = url.hostname.toLowerCase();
-  if (host === 'vm') {
-    const port = Number(url.port || (url.protocol === 'https:' ? 443 : 80));
-    return { url, vmPort: port };
-  }
   const local = host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host === '::1' || host.endsWith('.localhost');
   if (!local) {
     throw new Error(
-      'check_page only opens apps you are developing: pages on this PC (http://localhost:PORT/…) or in the Refract ' +
-        'virtual machine (http://vm:PORT/…). For other websites use read_webpage.',
+      'check_page only opens apps you are developing: pages on this PC (http://localhost:PORT/…). ' +
+        'For other websites use read_webpage.',
     );
   }
   return { url };
@@ -303,22 +298,14 @@ async function checkPage(args: Record<string, unknown>, ctx: ToolContext): Promi
   const asked = str(args.url);
   if (!asked) throw new Error('Give the url of the page to check.');
   const settle = Math.min(MAX_SETTLE_MS, Math.max(0, Number(args.wait_ms) || DEFAULT_SETTLE_MS));
-  const { url, vmPort } = target(asked);
+  const { url } = target(asked);
   const run = async (open: URL) => {
     // The suite's own pages need a profile: open them as the person this Flicker works for.
     const cookie =
-      !vmPort && SUITE_PORTS.has(open.port) ? { name: 'assistant-user', value: ctx.userId, url: `${open.protocol}//${open.host}` } : undefined;
+      SUITE_PORTS.has(open.port) ? { name: 'assistant-user', value: ctx.userId, url: `${open.protocol}//${open.host}` } : undefined;
     return describe(url.href, await inspect(open.href, settle, cookie));
   };
-  const work = vmPort
-    ? withVmTunnel(vmPort, (localPort) => {
-        const open = new URL(url.href);
-        open.protocol = 'http:';
-        open.hostname = '127.0.0.1';
-        open.port = String(localPort);
-        return run(open);
-      })
-    : run(url);
+  const work = run(url);
   let timer: NodeJS.Timeout | undefined;
   try {
     return await Promise.race([
@@ -341,12 +328,12 @@ export const CHECK_PAGE_TOOL: ToolDef = {
         'Open a page of the app you are working on in a hidden browser and see what really happens: the browser console errors and warnings, ' +
         'requests that failed (404s, missing files), the HTTP status, and the text on the page. Use it after a change to check it works, ' +
         'and when something "does not show" or "does not work" to find out why. Pages on this PC: http://localhost:PORT/path ' +
-        '(the suite itself is http://localhost:3001 for dev). Apps running inside the Refract virtual machine: http://vm:PORT/path ' +
-        '(start the dev server there first with refract_run, in the background). Other websites can\'t be opened; use read_webpage for those.',
+        '(the suite itself is http://localhost:3001 for dev). ' +
+        'Other websites can\'t be opened; use read_webpage for those.',
       parameters: {
         type: 'object',
         properties: {
-          url: { type: 'string', description: 'The page, e.g. "http://localhost:3001/halo" or "http://vm:5173/".' },
+          url: { type: 'string', description: 'The page, e.g. "http://localhost:3001/halo".' },
           wait_ms: { type: 'number', description: 'How long to keep watching after the page loads, in milliseconds (default 2500, max 15000).' },
         },
         required: ['url'],

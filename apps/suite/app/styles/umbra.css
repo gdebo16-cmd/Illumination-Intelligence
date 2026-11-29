@@ -344,7 +344,7 @@
   overflow: hidden; 
   text-overflow: ellipsis; 
 }
-/* Repo dropdown: GitHub repos a Flicker can copy into Refract. */
+/* A dropdown bar above the chat (the primary Flicker's model switch). */
 .umbra-repo-bar {
   flex-shrink: 0;
   display: flex;

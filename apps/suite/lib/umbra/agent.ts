@@ -86,7 +86,7 @@ const STUCK_PROMPT =
 
 // Tools whose results are long (web pages, files, command output) need the large context window.
 // A Flicker without them only talks, so it gets the small one and uses less graphics memory.
-const READING_TOOLS: ToolId[] = ['web_search', 'research', 'read_webpage', 'code', 'refract', 'host', 'tutor'];
+const READING_TOOLS: ToolId[] = ['web_search', 'research', 'read_webpage', 'code', 'host', 'tutor'];
 /**
  * A Flicker that works on code gets a bigger window on a model small enough to leave room for it
  * on the 16 GB card. Before any Ollama job runs here the GPU queue clears ComfyUI's models off the
@@ -126,7 +126,7 @@ const modelBytes = (model: string): number | undefined => {
  */
 export const numCtxFor = (toolIds: ToolId[], model?: string): number => {
   if (!toolIds.some((id) => READING_TOOLS.includes(id))) return OLLAMA_CHAT_NUM_CTX;
-  const codes = toolIds.includes('code') || toolIds.includes('refract') || toolIds.includes('host') || toolIds.includes('tutor');
+  const codes = toolIds.includes('code') || toolIds.includes('host') || toolIds.includes('tutor');
   if (codes && model && model !== AUTO_MODEL && !isCloudModel(model)) {
     const bytes = modelBytes(model);
     if (bytes !== undefined && bytes <= CODE_WINDOW_MAX_MODEL_BYTES) return OLLAMA_CODE_NUM_CTX;
@@ -202,14 +202,6 @@ const totalChars = (messages: ChatMessage[]): number => messages.reduce((n, m) =
 const answerRoom = (think: boolean) => (think ? ANSWER_ROOM_THINKING_TOKENS : ANSWER_ROOM_TOKENS);
 
 /**
- * When a Refract repo is picked for a run, the host Code helper is left out: two copies of the same
- * project (the PC's and the virtual machine's) with a set of tools for each made Flickers read one
- * and edit the other.
- */
-export const toolIdsForRun = (toolIds: ToolId[], workshop: boolean): ToolId[] =>
-  workshop && toolIds.includes('refract') ? toolIds.filter((id) => id !== 'code') : toolIds;
-
-/**
  * How many characters of earlier chat a bot with these tools reads, next to a character sheet
  * `promptChars` long. Everything else that shares the window is taken off first: the tool
  * descriptions, room for the answer (more when it thinks), and what recall adds. A bot with tools
@@ -219,9 +211,9 @@ export const botHistoryBudget = (
   toolIds: ToolId[],
   promptChars: number,
   think = false,
-  options: { model?: string; workshop?: boolean } = {},
+  options: { model?: string } = {},
 ): number => {
-  const ids = toolIdsForRun(toolIds, Boolean(options.workshop));
+  const ids = toolIds;
   const numCtx = numCtxFor(ids, options.model);
   const cpt = charsPerToken(options.model);
   const fixedChars = promptChars + RECALL_RESERVE_CHARS + (ids.length ? toolSchemaChars(ids) + DELEGATION_SCHEMA_CHARS : 0);
@@ -522,14 +514,14 @@ export async function runAgent(options: {
   onCheckpoint?: (checkpoint: { messages: ChatMessage[]; round: number }) => void;
   /** `model` in the result is the one that answered: for a Flicker set to Auto, the fish Auto chose. */
 }): Promise<{ reply: string; steps: AgentStep[]; model: string; continueReason?: string }> {
-  // A Flicker set to Auto: Cloud Fish for hard messages and real work (thinking, code, Refract)
+  // A Flicker set to Auto: Cloud Fish for hard messages and real work (thinking, code)
   // while that's on pace for the month (lib/cloud-model.ts, autoCloudModel); otherwise the rules
   // in lib/auto-model.ts choose a local model. One set to Cloud Fish: lib/cloud-model.ts chooses
   // between the cloud models the same way.
   const lastAsked = options.messages.findLast((m) => m.role === 'user')?.content ?? '';
   const cloudJob = {
     prompt: lastAsked,
-    working: Boolean(options.think) || options.toolIds.includes('code') || options.toolIds.includes('refract') || options.toolIds.includes('host') || options.toolIds.includes('tutor'),
+    working: Boolean(options.think) || options.toolIds.includes('code') || options.toolIds.includes('host') || options.toolIds.includes('tutor'),
     photos: options.messages.some((m) => Boolean(m.images?.length)),
   };
   const model = options.model === AUTO_MODEL
@@ -537,13 +529,12 @@ export async function runAgent(options: {
     : options.model === CLOUD_MODEL
       ? pickCloudModel(cloudJob)
       : options.model;
-  // With a Refract repo picked, the host Code helper is left out (toolIdsForRun).
-  const toolIds = toolIdsForRun(options.toolIds, Boolean(options.context.workshop));
+  const toolIds = options.toolIds;
   const tools = toolsFor(toolIds);
   for (const tool of options.extraTools ?? []) tools.set(tool.schema.function.name, tool);
   // A local model is shown only some tool descriptions up front, plus find_tools to switch on the
   // rest when it needs them (lib/umbra/tool-finder.ts). Every tool the bot has still runs if called.
-  const menu = makeToolMenu(toolIds, { cloud: isCloudModel(model), workshop: Boolean(options.context.workshop) });
+  const menu = makeToolMenu(toolIds, { cloud: isCloudModel(model) });
   if (menu.finder) tools.set(FIND_TOOLS, menu.finder);
   for (const tool of options.extraTools ?? []) menu.shown.add(tool.schema.function.name);
   menu.replay(options.messages); // a run picked back up: switch on what it had found before
@@ -567,7 +558,7 @@ export async function runAgent(options: {
   const messages = [...options.messages];
   const steps: AgentStep[] = [...(options.initialSteps ?? [])];
   // The Code tutor reads code too, so it gets the same room and the same cooler, steadier setting.
-  const codes = toolIds.includes('code') || toolIds.includes('refract') || toolIds.includes('host') || toolIds.includes('tutor');
+  const codes = toolIds.includes('code') || toolIds.includes('host') || toolIds.includes('tutor');
   const maxRounds = codes ? MAX_ROUNDS_CODE : MAX_ROUNDS;
   let cap = maxRounds;
   let readRounds = 0;
@@ -899,13 +890,6 @@ export async function runAgent(options: {
       } else {
         try {
           if (!def) throw new Error(`There is no tool called ${call.name}.`);
-          const hostPath = call.name.startsWith('refract_') ? hostPathIn(call.args) : '';
-          if (hostPath) {
-            throw new Error(
-              `"${hostPath}" is a path on the host PC, which the refract_ tools can't see. ` +
-                'Use a path relative to the workspace (for example "src/animations"); refract_list with no path shows the top of the repo.',
-            );
-          }
           const result = await def.run(call.args, {
             ...options.context,
             priority,
@@ -1010,19 +994,18 @@ export async function runAgent(options: {
 /** Tools that only look, so the same call with the same arguments gives the same answer until something changes. */
 const READ_ONLY_TOOLS = new Set([
   'list_folder', 'read_file', 'search_code',
-  'refract_list', 'refract_read', 'refract_search', 'refract_workspaces', 'host_list', 'host_read', 'host_search', 'host_definition', 'host_summarize',
+  'host_list', 'host_read', 'host_search', 'host_definition', 'host_summarize',
   'web_search', 'read_webpage', 'calculate', 'check_page',
 ]);
 const LOOK_TOOLS = new Set([
   'list_folder', 'read_file', 'search_code',
-  'refract_list', 'refract_read', 'refract_search', 'refract_workspaces',
   'host_list', 'host_read', 'host_search', 'host_definition', 'host_summarize',
   'web_search', 'read_webpage', 'calculate', 'check_page',
 ]);
 /** Tools that only keep the run's own books: they neither change the project nor are worth caching. */
 const NEUTRAL_TOOLS = new Set([JOB_NOTE_TOOL, FIND_TOOLS]);
 /** Tools that edit a file, and the tool that reads that file back. */
-const EDIT_TOOLS: Record<string, string> = { propose_edit: 'read_file', refract_write: 'refract_read', host_edit: 'host_read', host_write: 'host_read' };
+const EDIT_TOOLS: Record<string, string> = { propose_edit: 'read_file', host_edit: 'host_read', host_write: 'host_read' };
 /** After this many failed edits in a row on one file, the file's current text is shown. */
 const MAX_EDIT_FAILURES = 3;
 /** Lines shown on each side of where the failed edit was aimed. */
@@ -1036,15 +1019,6 @@ function stableJson(value: unknown): string {
     return `{${Object.keys(obj).sort().map((k) => `${JSON.stringify(k)}:${stableJson(obj[k])}`).join(',')}}`;
   }
   return JSON.stringify(value ?? null);
-}
-
-/** A Windows path on the host (C:\…) given to a tool that works inside Refract. */
-function hostPathIn(args: Record<string, unknown>): string {
-  for (const key of ['path', 'workspace', 'cwd']) {
-    const value = args[key];
-    if (typeof value === 'string' && /^[a-zA-Z]:[\\/]|^\\\\/.test(value.trim())) return value.trim();
-  }
-  return '';
 }
 
 /** The file as it is now, around the text an edit was trying to replace, for after repeated failures. */
@@ -1138,18 +1112,14 @@ function joinPieces(first: string, second: string): string {
 
 /**
  * Models often guess generic tool names (list_folder, read_file, search_code) that this bot
- * doesn't have, e.g. when it works through the Refract tools instead. Map a guess onto the bot's
+ * doesn't have, e.g. when it works through the host_ tools instead. Map a guess onto the bot's
  * matching tool, renaming arguments where they differ. Returns null if nothing fits.
  */
 const TOOL_ALIASES: Record<string, { name: string; args?: Record<string, string> }[]> = {
-  list_folder: [{ name: 'refract_list' }, { name: 'host_list' }],
-  read_file: [{ name: 'refract_read' }, { name: 'host_read' }],
+  list_folder: [{ name: 'host_list' }],
+  read_file: [{ name: 'host_read' }],
   host_list: [{ name: 'list_folder' }],
   host_read: [{ name: 'read_file' }],
-  search_code: [{ name: 'refract_search', args: { text: 'query' } }],
-  refract_list: [{ name: 'list_folder' }],
-  refract_read: [{ name: 'read_file' }],
-  refract_search: [{ name: 'search_code', args: { query: 'text' } }],
 };
 
 function resolveTool(
