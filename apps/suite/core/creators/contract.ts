@@ -16,6 +16,8 @@ export interface Capability {
   app: string;
   /** The function name the model calls. */
   toolName: string;
+  /** The tool id in a Flicker's settings that switches it on (features/umbra/config/umbra.ts), e.g. "make_image". */
+  group?: string;
   jobKind: JobKind;
   /** What the model reads. */
   description: string;

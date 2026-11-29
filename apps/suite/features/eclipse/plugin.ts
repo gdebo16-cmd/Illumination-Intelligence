@@ -4,12 +4,32 @@
 
 import 'server-only';
 import type { Plugin } from '@/core/creators/plugin';
-import { listFigures } from './server/figures';
+import { getFigure, listFigures, readFigureFile } from './server/figures';
 import { ECLIPSE_TOOLS } from './server/flicker-tools';
 
 export const ECLIPSE_PLUGIN: Plugin = {
   app: 'eclipse',
+  name: 'Eclipse',
   makes: ['figure'],
+  accepts: ['image', 'figure'],
+  recipe: (userId, id) => {
+    const figure = getFigure(userId, id);
+    if (!figure) return null;
+    const { name, mode, quality, removeBackground, seed, sourceImageId, sourceFigureId, edits } = figure;
+    return { kind: 'figure', name, mode, quality, removeBackground, seed, sourceImageId, sourceFigureId, edits };
+  },
+  files: (userId, id) => {
+    const figure = getFigure(userId, id);
+    if (!figure) return null;
+    return {
+      // The picture it was made from stands in as its small preview.
+      previewUrl: figure.sourceUrl,
+      original: () => {
+        const data = readFigureFile(userId, id, 'model');
+        return data ? { data, contentType: 'model/gltf-binary', fileName: `${figure.name.replace(/[^\w .-]+/g, '_').slice(0, 60) || id}.glb` } : null;
+      },
+    };
+  },
   assets: (userId) => {
     const figures = listFigures(userId, 100_000);
     const figureIds = new Set(figures.map((f) => f.id));

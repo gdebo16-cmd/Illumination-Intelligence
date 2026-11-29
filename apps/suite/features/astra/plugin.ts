@@ -4,11 +4,16 @@
 
 import 'server-only';
 import type { Plugin } from '@/core/creators/plugin';
-import { listFonts } from './server/fonts';
+import { getFont, listFonts } from './server/fonts';
 
 export const ASTRA_PLUGIN: Plugin = {
   app: 'astra',
+  name: 'Astra',
   makes: ['font'],
+  recipe: (userId, id) => {
+    const font = getFont(userId, id);
+    return font ? { kind: 'font', name: font.name, penWidth: font.penWidth, characters: Object.keys(font.glyphs).join('') } : null;
+  },
   assets: (userId) => ({
     assets: listFonts(userId).map((f) => ({ id: f.id, type: 'font' as const, title: f.name, status: 'done' as const, createdAt: f.createdAt })),
     links: [],

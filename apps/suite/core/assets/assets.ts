@@ -24,7 +24,7 @@
 
 import 'server-only';
 import db from '@/core/db/db';
-import { plugins } from '@/core/creators/plugin';
+import { pluginOf, plugins, type AssetFiles } from '@/core/creators/plugin';
 
 export const ASSET_TYPES = ['image', 'video', 'font', 'animation', 'figure', 'sound', 'vector', 'shader'] as const;
 export type AssetType = (typeof ASSET_TYPES)[number];
@@ -245,4 +245,16 @@ export function madeByFlicker(userId: string, assetId: string, flickerId: string
     // Who made it is a note on the side: never let it fail the tool that made the thing.
     console.error('[assets] could not note who made', assetId, (err as Error).message);
   }
+}
+
+/** How an asset was made, from the creator that made it (its recipe stays there). Null when unknown. */
+export function assetRecipe(userId: string, id: string): Record<string, unknown> | null {
+  const asset = getAsset(userId, id);
+  return asset ? (pluginOf(asset.plugin)?.recipe?.(userId, id) ?? null) : null;
+}
+
+/** An asset as a file, from the creator that made it. Null when it isn't this profile's, or its creator keeps no file. */
+export function assetFiles(userId: string, id: string): AssetFiles | null {
+  const asset = getAsset(userId, id);
+  return asset ? (pluginOf(asset.plugin)?.files?.(userId, id) ?? null) : null;
 }

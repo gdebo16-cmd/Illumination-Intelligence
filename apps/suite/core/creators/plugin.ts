@@ -14,6 +14,7 @@
 // core or in Umbra changes.
 
 import type { AssetLinkRecord, AssetRecord, AssetType } from '@/core/assets/assets';
+import { asTool, type Capability } from './contract';
 import type { ApprovalKind, ApprovalView, ToolContext, ToolDef } from './types';
 
 /** One kind of thing a person has made that a Flicker can look up with list_creations. */
@@ -41,10 +42,32 @@ export interface ApprovalDesk {
   setOutcome: (id: string, outcome: NonNullable<ApprovalView['outcome']>, progress: string) => ApprovalView | null;
 }
 
+/** An asset as a file. */
+export interface AssetFiles {
+  /** The original, read from disk only when asked for. Null while it does not exist yet (still being made). */
+  original: () => { data: Buffer; contentType: string; fileName: string } | null;
+  /** An address the browser can show as a picture of it, when there is one. */
+  previewUrl: string | null;
+}
+
 /** Everything one app offers the rest of the suite. Every part is optional. */
 export interface Plugin {
-  /** The app's folder name in features/, e.g. "prism". */
+  /** The app's folder name in features/, e.g. "prism". It is the plugin's id. */
   app: string;
+  /** The name people see, e.g. "Prism". */
+  name?: string;
+  /** The kinds of asset it can start from: Eclipse accepts an image. */
+  accepts?: AssetType[];
+  /**
+   * Each thing it can do (make, edit, upscale…). One capability serves the creator's own page, a
+   * Flicker and, later, the canvas. A capability with a `group` reaches Flickers as a tool under
+   * that tool id.
+   */
+  capabilities?: Capability[];
+  /** How one of its assets was made (prompt, seed, model, settings), so it can be reopened or varied. Null if it has no such asset. */
+  recipe?: (userId: string, assetId: string) => Record<string, unknown> | null;
+  /** One of its assets as a file: the original, and where a browser can load it or a small preview of it. Null if it has no such asset. */
+  files?: (userId: string, assetId: string) => AssetFiles | null;
   /** The kinds of asset it makes (core/assets/assets.ts), e.g. ['image', 'video']. */
   makes?: AssetType[];
   /**
@@ -53,7 +76,7 @@ export interface Plugin {
    * never writes to the index itself: it only has to answer this truthfully.
    */
   assets?: (userId: string) => { assets: AssetRecord[]; links: AssetLinkRecord[] };
-  /** Tools for Flickers, by the tool id that switches them on in a Flicker's settings (features/umbra/config/umbra.ts). */
+  /** Tools for Flickers that are not capabilities (yet), by the tool id that switches them on in a Flicker's settings (features/umbra/config/umbra.ts). */
   toolGroups?: Record<string, ToolDef[]>;
   shelves?: LibraryShelf[];
   pictures?: PictureSource;
@@ -74,7 +97,11 @@ export function registerPlugins(list: readonly Plugin[]): void {
 export const plugins = (): Plugin[] => [...registry().values()];
 
 /** Every tool the apps offer under one tool id, in the order the apps are listed in features/plugins.ts. */
-export const toolGroup = (id: string): ToolDef[] => plugins().flatMap((p) => p.toolGroups?.[id] ?? []);
+export const toolGroup = (id: string): ToolDef[] =>
+  plugins().flatMap((p) => [...(p.capabilities ?? []).filter((c) => c.group === id).map(asTool), ...(p.toolGroups?.[id] ?? [])]);
+
+/** One app's plugin, by its id. */
+export const pluginOf = (app: string): Plugin | undefined => registry().get(app);
 
 export const shelves = (): LibraryShelf[] => plugins().flatMap((p) => p.shelves ?? []);
 

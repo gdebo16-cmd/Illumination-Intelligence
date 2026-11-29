@@ -6,13 +6,13 @@
 //   - its assets: every picture and video, and what each was made from, for the asset index.
 
 import 'server-only';
-import { asTool } from '@/core/creators/contract';
 import type { Plugin } from '@/core/creators/plugin';
 import { PRISM_MODELS } from './config/models';
 import { PRISM_STYLES } from './config/styles';
 import { prismEdit, prismGenerate } from './server/capabilities';
 import { getImage, listImages, readImageFile } from './server/images';
-import { listVideos } from './server/videos';
+import { listVideos, videoFilePath } from './server/videos';
+import fs from 'node:fs';
 import { customStyles } from './server/lora/registry';
 
 /** More than anyone has: the index wants all of them, not the newest page. */
@@ -20,7 +20,11 @@ const ALL = 100_000;
 
 export const PRISM_PLUGIN: Plugin = {
   app: 'prism',
+  name: 'Prism',
   makes: ['image', 'video'],
+  accepts: ['image'],
+  // make_image is switched on by the "make_image" tool id, edit_image by "creator" (each capability's `group`).
+  capabilities: [prismGenerate, prismEdit],
   assets: (userId) => {
     const images = listImages(userId, ALL);
     const videos = listVideos(userId, ALL);
@@ -40,15 +44,48 @@ export const PRISM_PLUGIN: Plugin = {
       ],
     };
   },
-  toolGroups: {
-    make_image: [asTool(prismGenerate)],
-    creator: [asTool(prismEdit)],
+  recipe: (userId, id) => {
+    const image = getImage(userId, id);
+    if (image) {
+      const { prompt, expandedPrompt, style, model, seed, width, height, mode, sourceId } = image;
+      return { kind: 'image', prompt, expandedPrompt, style, model, seed, width, height, mode, sourceId };
+    }
+    const video = listVideos(userId, ALL).find((v) => v.id === id);
+    if (!video) return null;
+    const { prompt, model, mode, length, clipSeconds, fps, frames, seed, width, height, imageId, smoothOf } = video;
+    return { kind: 'video', prompt, model, mode, length, clipSeconds, fps, frames, seed, width, height, imageId, smoothOf };
+  },
+  files: (userId, id) => {
+    const image = getImage(userId, id);
+    if (image) {
+      return {
+        previewUrl: image.url,
+        original: () => {
+          const data = readImageFile(userId, id);
+          return data ? { data, contentType: 'image/png', fileName: `${id}.png` } : null;
+        },
+      };
+    }
+    const video = listVideos(userId, ALL).find((v) => v.id === id);
+    if (!video) return null;
+    return {
+      previewUrl: video.poster,
+      original: () => {
+        const file = videoFilePath(userId, id, 'video');
+        return file && fs.existsSync(file) ? { data: fs.readFileSync(file), contentType: 'video/mp4', fileName: `${id}.mp4` } : null;
+      },
+    };
   },
   shelves: [
     {
       kind: 'images',
       help: 'Prism picture ids, for edit_image or make_figure',
       list: (ctx) => listImages(ctx.userId, 12).map((i) => `${i.id} | ${i.mode} | ${i.model} | ${i.prompt.slice(0, 90).replace(/\s+/g, ' ')}`),
+    },
+    {
+      kind: 'videos',
+      help: 'Prism video ids and what each shows',
+      list: (ctx) => listVideos(ctx.userId, 12).map((v) => `${v.id} | ${v.status} | ${v.clipSeconds}s | ${v.prompt.slice(0, 90).replace(/\s+/g, ' ')}`),
     },
     {
       kind: 'styles',

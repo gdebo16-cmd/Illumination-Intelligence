@@ -84,8 +84,11 @@ The plan and the contract it follows are in `docs/twilight/` (`twilight-plan.md`
   there now, and `syncAssets()` brings the index in step whenever it is read. To add a creator's things to the
   index, give its plugin `makes` and `assets`.
 - Only the index knows who made an asset. A tool a Flicker uses calls `madeByFlicker()` after the creator saves.
-- `GET /api/assets` lists a profile's assets; `GET /api/assets?id=<id>` gives one with its parents and children.
-  Nothing on screen uses the index yet.
+- `GET /api/assets` lists a profile's assets; `GET /api/assets?id=<id>` gives one with its parents, children,
+  recipe and preview address; `GET /api/assets/<id>/file` gives its original file. The recipe and the file come
+  from the owning plugin's `recipe` and `files`. Nothing on screen uses the index yet.
+- A plugin's `capabilities` are the things it can do. One with a `group` reaches Flickers as a tool under that
+  tool id (Prism's `make_image` and `edit_image`). A capability's result lists the `assets` it made.
 
 ### Umbra in more detail (`apps/suite/features/umbra/server/`)
 

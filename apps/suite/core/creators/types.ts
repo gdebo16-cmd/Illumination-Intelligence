@@ -84,6 +84,8 @@ export interface ToolResult {
   links?: { title: string; url: string }[];
   /** A picture the chat can show. */
   image?: { url: string; prompt: string };
+  /** The ids of the assets this made (core/assets/assets.ts): the contract's "results are assets". */
+  assets?: string[];
   /** A file change the Code helper suggested, with Apply / Don't apply buttons in the chat. */
   edit?: CodeEditView;
   /** Something that needs the user's OK first (Prod control), with Approve / Deny buttons in the chat. */

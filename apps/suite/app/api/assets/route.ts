@@ -1,11 +1,12 @@
 import { connection, NextResponse } from 'next/server';
 import { getCurrentUserId, noProfile } from '@/core/db/user';
-import { ASSET_TYPES, assetRelatives, getAsset, listAssets, type AssetType } from '@/core/assets/assets';
+import { ASSET_TYPES, assetFiles, assetRecipe, assetRelatives, getAsset, listAssets, type AssetType } from '@/core/assets/assets';
 
 // GET /api/assets[?type=image|video|font|figure|…][&plugin=prism|eclipse|astra][&limit=200]
 //   The signed-in profile's assets from every creator, newest first (core/assets/assets.ts).
 // GET /api/assets?id=<asset id>
-//   One asset, with what it was made from (parents) and what was made from it (children).
+//   One asset, with what it was made from (parents), what was made from it (children), how it was
+//   made (recipe) and where a browser can show it (previewUrl). Its file: /api/assets/<id>/file.
 export async function GET(req: Request) {
   // Run on every request, not answered from a saved copy. (The list itself can be up to two seconds behind.)
   await connection();
@@ -17,7 +18,7 @@ export async function GET(req: Request) {
   if (id) {
     const asset = getAsset(userId, id);
     if (!asset) return NextResponse.json({ error: 'That asset wasn’t found.' }, { status: 404 });
-    return NextResponse.json({ asset, ...assetRelatives(userId, id) });
+    return NextResponse.json({ asset, ...assetRelatives(userId, id), recipe: assetRecipe(userId, id), previewUrl: assetFiles(userId, id)?.previewUrl ?? null });
   }
 
   const type = params.get('type');

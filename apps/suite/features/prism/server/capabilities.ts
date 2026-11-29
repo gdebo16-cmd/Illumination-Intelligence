@@ -56,12 +56,14 @@ async function paint(kind: JobKind, a: Record<string, unknown>, ctx: CreatorCont
       'Pass that id as image_id to edit_image to change it. Do not paste its link.',
     summary: `${source ? 'Edited' : 'Painted'} with ${findPrismModel(result.model).name} in ${result.seconds.toFixed(1)}s`,
     image: { url: saved.url, prompt },
+    assets: [saved.id],
   };
 }
 
 export const prismGenerate: Capability = {
   app: 'prism',
   toolName: 'make_image',
+  group: 'make_image',
   jobKind: 'image',
   description:
     'Paint a picture with Prism, the local image generator. Describe the scene in vivid visual detail (subject, setting, light, mood). The picture is shown in the chat automatically. Returns the picture id.',
@@ -82,6 +84,7 @@ export const prismGenerate: Capability = {
 export const prismEdit: Capability = {
   app: 'prism',
   toolName: 'edit_image',
+  group: 'creator',
   jobKind: 'image_edit',
   description:
     'Change one of the user’s existing Prism pictures with an instruction (e.g. "make it nighttime", "add a blue candle on the table"). The edit keeps the picture’s shape and is saved as a new picture. Needs the picture id.',
