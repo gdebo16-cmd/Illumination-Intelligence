@@ -3,7 +3,7 @@
 
 import { connection, NextResponse } from 'next/server';
 import { getCurrentUserId, noProfile } from '@/lib/user';
-import { cleanName, createFont, listFonts } from '@/lib/astra/fonts';
+import { cleanName, createFont, listFonts } from '@/features/astra/server/fonts';
 
 export async function GET() {
   await connection();

@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import Astra from './_components/Astra';
+import Astra from '../../../features/astra/components/Astra';
 
 export const metadata: Metadata = { title: 'Astra' };
 

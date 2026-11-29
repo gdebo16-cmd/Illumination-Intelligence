@@ -4,9 +4,9 @@
 @import '../features/prism/prism.css';
 @import './styles/umbra.css';
 @import './styles/shell.css';
-@import './styles/astra.css';
-@import './styles/halo.css';
-@import './styles/eclipse.css';
+@import '../features/astra/astra.css';
+@import '../features/halo/halo.css';
+@import '../features/eclipse/eclipse.css';
 @import './styles/landing.css';
 @import './styles/artifacts.css';
 @import './styles/glass.css';

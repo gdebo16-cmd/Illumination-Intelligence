@@ -14,7 +14,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
-import { findEclipseQuality, type EclipseQualityId } from '@/config/eclipse';
+import { findEclipseQuality, type EclipseQualityId } from '@/features/eclipse/config';
 import {
   getFigure,
   listFigures,
@@ -23,7 +23,7 @@ import {
   startFigure,
   startEditedFigure,
   type EclipseFigure,
-} from '@/lib/eclipse/figures';
+} from '@/features/eclipse/server/figures';
 import { getImage, readImageFile } from '@/features/prism/server/images';
 import { isSecretPath } from './host-tools';
 import { currentApproval, requestApproval, setApprovalOutcome } from './prod-control';
@@ -34,7 +34,7 @@ import {
   isBlenderScriptName,
   runBlenderScript,
   type BlenderScriptName,
-} from '@/lib/eclipse/blender-script';
+} from '@/features/eclipse/server/blender-script';
 
 const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
 const params = (properties: Record<string, unknown>, required: string[]) => ({ type: 'object', properties, required });

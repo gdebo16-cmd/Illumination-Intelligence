@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import Eclipse from './_components/Eclipse';
+import Eclipse from '../../../features/eclipse/components/Eclipse';
 
 export const metadata: Metadata = { title: 'Eclipse' };
 

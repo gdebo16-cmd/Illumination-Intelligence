@@ -1,9 +1,9 @@
-// GET /api/astra/fonts/<id>/download — the font as a .ttf file you can install (lib/astra/font-file.ts)
+// GET /api/astra/fonts/<id>/download — the font as a .ttf file you can install (features/astra/server/font-file.ts)
 
 import { NextResponse } from 'next/server';
 import { getCurrentUserId, noProfile } from '@/lib/user';
-import { getFont } from '@/lib/astra/fonts';
-import { buildFontFile } from '@/lib/astra/font-file';
+import { getFont } from '@/features/astra/server/fonts';
+import { buildFontFile } from '@/features/astra/server/font-file';
 
 type Params = { params: Promise<{ id: string }> };
 

@@ -11,7 +11,7 @@ import { getCurrentUserId, noProfile } from '@/lib/user';
 import { generateImage, imageNeeds, type ImageRequest } from '@/features/prism/server/comfy';
 import { friendlyImageError } from '@/features/prism/server/imageJobs';
 import { gpuQueue } from '@/lib/queue';
-import { characterName, isCharacter } from '@/config/astra';
+import { characterName, isCharacter } from '@/features/astra/config/astra';
 import { DEFAULT_PRISM_MODEL, findPrismModel } from '@/features/prism/config/models';
 
 const MAX_STYLE = 300;

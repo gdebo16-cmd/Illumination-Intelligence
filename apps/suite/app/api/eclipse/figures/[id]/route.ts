@@ -2,8 +2,8 @@
 
 import { NextResponse } from 'next/server';
 import { getCurrentUserId, noProfile } from '@/lib/user';
-import { deleteFigure } from '@/lib/eclipse/figures';
-import { deleteExportsFor } from '@/lib/eclipse/exports';
+import { deleteFigure } from '@/features/eclipse/server/figures';
+import { deleteExportsFor } from '@/features/eclipse/server/exports';
 
 export async function DELETE(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const userId = await getCurrentUserId();

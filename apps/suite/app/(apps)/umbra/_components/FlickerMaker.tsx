@@ -1,16 +1,16 @@
 'use client';
 
 // The Flicker template, moved here from Halo: make the animation a Flicker looks like. It uses
-// Halo's template engine (lib/halo/templates.ts) and its preview and controls, then saves the
+// Halo's template engine (features/halo/server/templates.ts) and its preview and controls, then saves the
 // animation as a look (POST /api/umbra/looks) and carries on to the "create a Flicker" form for
 // the side of Umbra you came from: everyday Flickers, or Coders.
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
-import LottiePreview from '../../halo/_components/LottiePreview';
-import TemplateControls from '../../halo/_components/TemplateControls';
-import { defaultValues, FLICKER_TEMPLATE, type LayerOptions, type TemplateLayers, type TemplateValues } from '@/lib/halo/templates';
+import LottiePreview from '../../../../features/halo/components/LottiePreview';
+import TemplateControls from '../../../../features/halo/components/TemplateControls';
+import { defaultValues, FLICKER_TEMPLATE, type LayerOptions, type TemplateLayers, type TemplateValues } from '@/features/halo/server/templates';
 import { useUmbraMode } from './UmbraShell';
 
 const ONLY_FLICKER = [FLICKER_TEMPLATE] as const;

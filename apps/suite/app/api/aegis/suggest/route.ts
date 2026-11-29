@@ -5,8 +5,8 @@
 import { NextResponse } from 'next/server';
 import { getCurrentUserId, noProfile } from '@/lib/user';
 import { AEGIS_DEFAULT_MODEL } from '@/config/models';
-import { writeFromScan, writeWithModel } from '@/lib/aegis/advise';
-import type { SuggestionCandidate } from '@/lib/aegis/types';
+import { writeFromScan, writeWithModel } from '@/features/aegis/server/advise';
+import type { SuggestionCandidate } from '@/features/aegis/server/types';
 
 export const maxDuration = 400;
 

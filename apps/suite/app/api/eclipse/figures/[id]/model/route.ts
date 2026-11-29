@@ -3,7 +3,7 @@
 
 import { NextResponse } from 'next/server';
 import { getCurrentUserId, noProfile } from '@/lib/user';
-import { getFigure, readFigureFile } from '@/lib/eclipse/figures';
+import { getFigure, readFigureFile } from '@/features/eclipse/server/figures';
 
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const userId = await getCurrentUserId();

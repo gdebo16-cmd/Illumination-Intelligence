@@ -1,13 +1,13 @@
 // PUT /api/astra/fonts/<id>/glyphs/<code> — save one character: { strokes, shapes }
 //     <code> is the character's number (65 = "A", 97 = "a", 63 = "?"), so characters like / ? #
 //     don't get mixed up with the web address. In the page: char.codePointAt(0).
-//     strokes are drawn with the pen, shapes are traced from a picture (see config/astra.ts).
+//     strokes are drawn with the pen, shapes are traced from a picture (see features/astra/config/astra.ts).
 //     Sending neither erases that character.
 
 import { NextResponse } from 'next/server';
 import { getCurrentUserId, noProfile } from '@/lib/user';
-import { cleanGlyph, saveGlyph } from '@/lib/astra/fonts';
-import { isCharacter } from '@/config/astra';
+import { cleanGlyph, saveGlyph } from '@/features/astra/server/fonts';
+import { isCharacter } from '@/features/astra/config/astra';
 
 type Params = { params: Promise<{ id: string; code: string }> };
 export async function PUT(req: Request, { params }: Params) {

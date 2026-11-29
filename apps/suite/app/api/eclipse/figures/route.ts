@@ -5,19 +5,19 @@
 //         image:        a picture file (PNG, JPEG or WebP), OR
 //         prismImageId: one of your Prism pictures
 //       and optionally
-//         quality:          'quick' | 'standard' | 'best' (config/eclipse.ts)
+//         quality:          'quick' | 'standard' | 'best' (features/eclipse/config.ts)
 //         removeBackground: 'true' | 'false' (default true)
 //         name:             what to call it
 //       Answers straight away (status 202) with the figure, status 'working'.
 //
-// See lib/eclipse/figures.ts for how it's made.
+// See features/eclipse/server/figures.ts for how it's made.
 
 import { connection, NextResponse } from 'next/server';
 import sharp from 'sharp';
 import { getCurrentUserId, noProfile } from '@/lib/user';
-import { listFigures, startFigure } from '@/lib/eclipse/figures';
+import { listFigures, startFigure } from '@/features/eclipse/server/figures';
 import { getImage, readImageFile } from '@/features/prism/server/images';
-import { findEclipseQuality } from '@/config/eclipse';
+import { findEclipseQuality } from '@/features/eclipse/config';
 
 const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });
 

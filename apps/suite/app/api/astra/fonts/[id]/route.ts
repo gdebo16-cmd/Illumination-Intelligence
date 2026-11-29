@@ -3,7 +3,7 @@
 
 import { NextResponse } from 'next/server';
 import { getCurrentUserId, noProfile } from '@/lib/user';
-import { cleanName, cleanPenWidth, deleteFont, updateFont } from '@/lib/astra/fonts';
+import { cleanName, cleanPenWidth, deleteFont, updateFont } from '@/features/astra/server/fonts';
 
 type Params = { params: Promise<{ id: string }> };
 const notFound = () => NextResponse.json({ error: 'Font not found.' }, { status: 404 });

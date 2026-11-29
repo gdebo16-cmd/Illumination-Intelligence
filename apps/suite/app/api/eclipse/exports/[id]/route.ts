@@ -3,7 +3,7 @@
 
 import { NextResponse } from 'next/server';
 import { getCurrentUserId, noProfile } from '@/lib/user';
-import { readExport } from '@/lib/eclipse/exports';
+import { readExport } from '@/features/eclipse/server/exports';
 
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const userId = await getCurrentUserId();

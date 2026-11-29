@@ -2,14 +2,14 @@
 //
 // GET:  this figure's exports, newest first (the page checks this while one is being made).
 // POST: make one. Send (JSON) { format: 'stl' | 'usdz' | 'fbx' | 'obj', options? }, where options are
-//       the print settings for 'stl' ({ heightMm, base, solid }; see config/eclipse.ts).
+//       the print settings for 'stl' ({ heightMm, base, solid }; see features/eclipse/config.ts).
 //       Answers straight away (202) with the export, status 'working' (or the one already made).
 
 import { connection, NextResponse } from 'next/server';
 import { getCurrentUserId, noProfile } from '@/lib/user';
-import { listExports, startExport } from '@/lib/eclipse/exports';
-import { BLENDER_MISSING, findBlender } from '@/lib/eclipse/blender';
-import { findEclipseFormat } from '@/config/eclipse';
+import { listExports, startExport } from '@/features/eclipse/server/exports';
+import { BLENDER_MISSING, findBlender } from '@/features/eclipse/server/blender';
+import { findEclipseFormat } from '@/features/eclipse/config';
 
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   await connection();

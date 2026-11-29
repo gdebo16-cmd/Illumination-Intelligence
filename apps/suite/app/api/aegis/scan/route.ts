@@ -1,11 +1,11 @@
 // POST /api/aegis/scan — scan a repo: { repo: "C:\\code\\my-app" | "https://github.com/o/r" | "o/r" }
-// Answers with the report (lib/aegis/types.ts). A folder is read in place and never changed;
+// Answers with the report (features/aegis/server/types.ts). A folder is read in place and never changed;
 // a link is copied in for the scan and deleted afterwards.
 
 import { NextResponse } from 'next/server';
 import { getCurrentUserId, noProfile } from '@/lib/user';
-import { RepoError } from '@/lib/aegis/repo';
-import { scanRepo } from '@/lib/aegis/scan';
+import { RepoError } from '@/features/aegis/server/repo';
+import { scanRepo } from '@/features/aegis/server/scan';
 
 export const maxDuration = 300;
 

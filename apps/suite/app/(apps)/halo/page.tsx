@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import Halo from './_components/Halo';
+import Halo from '../../../features/halo/components/Halo';
 
 export const metadata: Metadata = { title: 'Halo' };
 
