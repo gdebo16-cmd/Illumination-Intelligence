@@ -9,7 +9,7 @@ import 'server-only';
 import { madeByFlicker } from '@/core/assets/assets';
 import { params, str, type Capability } from '@/core/creators/contract';
 import type { Plugin } from '@/core/creators/plugin';
-import { MAX_SECONDS, SONG_MAX_SECONDS, SONG_MOODS, SONG_SPEEDS, SOUND_KINDS, fromAssetId, videoAssetId } from './config';
+import { MAX_SECONDS, MUSIC_MAKERS, SINGERS, SOUND_QUALITIES, SONG_MAX_SECONDS, SONG_MOODS, SONG_SPEEDS, SOUND_KINDS, findSinger, fromAssetId, videoAssetId } from './config';
 import { getSound, listSounds, readSound, startSound, waitForSound } from './server/sounds';
 
 const makeSound: Capability = {
@@ -29,6 +29,9 @@ const makeSound: Capability = {
       speed: { type: 'string', enum: SONG_SPEEDS.map((s) => s.id), description: 'Only for a song. Default medium.' },
       mood: { type: 'string', enum: SONG_MOODS.map((m) => m.id), description: 'Only for a song: bright (major key) or dark (minor key). Default bright.' },
       my_voice: { type: 'boolean', description: 'Only for a song, and only when the user asks for their own voice: sing with the sound of the voice they saved in Aria.' },
+      singer: { type: 'string', enum: SINGERS.map((s) => s.id), description: `Only for a song: a ready-made singer to sing it. ${SINGERS.map((s) => `${s.id} (${s.note.toLowerCase()})`).join(', ')}. Leave out for the model’s own voice.` },
+      quality: { type: 'string', enum: SOUND_QUALITIES.map((q) => q.id), description: 'For an effect, ambience or music made with the sound model: "fast" (default, seconds) or "best" (the full model: cleaner, less metallic, several times slower). Use best when the user asks for higher quality.' },
+      maker: { type: 'string', enum: MUSIC_MAKERS.map((m) => m.id), description: 'Only for music: "sound" (default; moods and textures) or "song" (the song model without singing: plays more like a band, with a steady beat; speed and mood then apply).' },
     },
     [],
   ),
@@ -36,7 +39,7 @@ const makeSound: Capability = {
   run: async (a, ctx) => {
     // A Flicker already writes a full description, so its words are used as they are (no rewriting).
     const forVideo = typeof a.video_id === 'string' && a.video_id.trim() !== '';
-    const started = startSound(ctx.userId, { prompt: a.prompt, kind: forVideo ? 'video' : a.kind === 'video' ? 'effect' : a.kind, video: forVideo ? str(a.video_id).trim() : undefined, seconds: a.seconds, lyrics: a.lyrics, speed: a.speed, mood: a.mood, voice: a.my_voice === true || a.my_voice === 'true' ? 'saved' : undefined, expand: false, priority: ctx.priority });
+    const started = startSound(ctx.userId, { prompt: a.prompt, kind: forVideo ? 'video' : a.kind === 'video' ? 'effect' : a.kind, video: forVideo ? str(a.video_id).trim() : undefined, seconds: a.seconds, lyrics: a.lyrics, speed: a.speed, mood: a.mood, voice: a.my_voice === true || a.my_voice === 'true' ? 'saved' : findSinger(a.singer) ? 'singer' : undefined, singer: a.singer, maker: a.maker, quality: a.quality, expand: false, priority: ctx.priority });
     madeByFlicker(ctx.userId, started.id, ctx.botId);
     ctx.progress?.({ summary: 'Waiting for the graphics card…' });
     const sound = await waitForSound(ctx.userId, started.id);
@@ -79,8 +82,8 @@ export const ARIA_PLUGIN: Plugin = {
     if (!sound) return null;
     const { prompt, expandedPrompt, kind, seconds, seed, lyrics, bpm, keyscale } = sound;
     if (kind === 'video') return { kind: 'sound', prompt, soundKind: kind, seconds, seed, videoId: sound.sourceId, model: 'mmaudio_large_44k_v2' };
-    if (kind === 'song') return { kind: 'sound', prompt, lyrics, bpm, keyscale, soundKind: kind, seconds, seed, model: 'ace_step_1.5_turbo', recordedVoice: sound.withVoice };
-    return { kind: 'sound', prompt, expandedPrompt, soundKind: kind, seconds, seed, model: 'stable_audio_3_medium' };
+    if (kind === 'song' || sound.songModel) return { kind: 'sound', prompt, lyrics, bpm, keyscale, soundKind: kind, seconds, seed, model: 'ace_step_1.5_turbo', recordedVoice: sound.withVoice && !sound.singer, singer: findSinger(sound.singer)?.name ?? null };
+    return { kind: 'sound', prompt, expandedPrompt, soundKind: kind, seconds, seed, model: sound.quality === 'best' ? 'stable_audio_3_medium_base' : 'stable_audio_3_medium' };
   },
   files: (userId, assetId) => {
     const { soundId: id, video } = fromAssetId(assetId);

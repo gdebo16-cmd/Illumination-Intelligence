@@ -29,6 +29,7 @@
 import { GPU_WORKERS, LOCAL_WORKER, type GpuWorker } from './gpu-workers.ts';
 import { checkWorkers, forgetStatus, forgetWorker, type WorkerState } from './gpu/health.ts';
 import { noWorkerMessage, rankWorkers, type GpuNeeds } from './gpu/router.ts';
+import { cancelEverything, interrupt } from './gpu/comfy-client.ts';
 
 type Engine = 'ollama' | 'comfy';
 export type Priority = 'high' | 'low';
@@ -80,14 +81,39 @@ type Job = {
   userId?: string;
   model?: string;
   needs?: GpuNeeds;
+  /** Set when the line was cleared while it ran: it ends there, and is not tried on another machine. */
+  cleared?: boolean;
   /** Machines that already failed this job; it won't be sent back to them. */
   tried: Set<string>;
   lastError?: unknown;
+  /** A short id while it is in the line (see QueueJob). */
+  id: string;
   /** The machine running it right now. */
   worker?: GpuWorker;
+  /** When it joined the line, and when it started running. */
+  addedAt: number;
+  startedAt?: number;
   resolve: (value: unknown) => void;
   reject: (reason: unknown) => void;
 };
+
+/** One job in the line, as shown to a person or a Flicker (listJobs). */
+export interface QueueJob {
+  /** A short id for this job while it is in the line, e.g. "j12" (for cancelJob). */
+  id: string;
+  /** What it is, e.g. "Eclipse 3D figure". Chat with a local model is "Chat (qwen3.5:9b)". */
+  what: string;
+  userId: string | null;
+  priority: Priority;
+  state: 'running' | 'waiting';
+  /** The machine running it. Null while it waits. */
+  machine: string | null;
+  /** Seconds it has been running, or waiting. */
+  seconds: number;
+}
+
+/** The error a job ends with when the line is cleared. */
+export const CLEARED = 'This was taken out of the line for the graphics card before it finished.';
 
 interface QueueStatus {
   /** The user has a live request that hasn't started yet. */
@@ -99,6 +125,10 @@ interface QueueStatus {
   /** When their live picture or video job is running: the machine's name, e.g. "Alienware". */
   runningOn: string | null;
 }
+
+// ComfyUIs that are not in the list of machines but that a job may be talking to: the second ComfyUI
+// on this PC that Prism's Precision uses (features/prism/server/comfy.ts).
+const EXTRA_COMFY_URLS = [process.env.SEPARATE_COMFY_URL ?? 'http://127.0.0.1:8189'];
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -171,6 +201,7 @@ class GpuQueue {
   private readonly startedAt = Date.now();
   private lastUser: string | undefined;
   // next() runs one planning pass at a time; a call during a pass asks for one more pass.
+  private lastId = 0;
   private planning = false;
   private planAgain = false;
 
@@ -181,7 +212,7 @@ class GpuQueue {
     info: JobInfo = {},
   ): Promise<T> {
     return new Promise<T>((resolve, reject) => {
-      const job: Job = { run, engine, priority, ...info, tried: new Set(), resolve: resolve as (v: unknown) => void, reject };
+      const job: Job = { id: `j${++this.lastId}`, run, engine, priority, ...info, tried: new Set(), addedAt: Date.now(), resolve: resolve as (v: unknown) => void, reject };
       (priority === 'high' ? this.high : this.low).push(job);
       void this.next();
     });
@@ -197,6 +228,84 @@ class GpuQueue {
     if (this.running.has(workerId)) return null;
     if ([...this.high, ...this.low].some((j) => j.engine === 'comfy')) return null;
     return this.idleFrom.get(workerId) ?? this.startedAt;
+  }
+
+  /** Everything in the line: what is running on each machine, then what waits, in the order it will run. */
+  listJobs(): QueueJob[] {
+    const now = Date.now();
+    const describe = (job: Job, state: QueueJob['state']): QueueJob => ({
+      id: job.id,
+      what: job.needs?.label ?? (job.engine === 'ollama' ? `Chat${job.model ? ` (${job.model})` : ''}` : 'A ComfyUI job'),
+      userId: job.userId ?? null,
+      priority: job.priority,
+      state,
+      machine: state === 'running' ? (job.worker?.name ?? null) : null,
+      seconds: Math.round((now - (state === 'running' ? (job.startedAt ?? job.addedAt) : job.addedAt)) / 1000),
+    });
+    return [...[...this.running.values()].map((j) => describe(j, 'running')), ...this.plannedOrder().map((j) => describe(j, 'waiting'))];
+  }
+
+  /**
+   * Clear the line: everything waiting is taken out (each ends with CLEARED), and every ComfyUI job
+   * that is running is stopped, on whichever machine it runs. A chat reply that is being written is
+   * left alone (its own Stop button ends it). Hands back how many were taken out and stopped.
+   */
+  async clear(): Promise<{ removed: number; stopped: number }> {
+    const waiting = [...this.high, ...this.low];
+    this.high = [];
+    this.low = [];
+    for (const job of waiting) job.reject(new Error(CLEARED));
+    const comfy = [...this.running.values()].filter((j) => j.engine === 'comfy' && j.worker);
+    // Stopped jobs must not be handed to the other machine as if the first had broken down.
+    for (const job of comfy) job.cleared = true;
+    // Every ComfyUI we know of is told, whether or not this line has a job on it: a ComfyUI can still
+    // be working on something this line has forgotten (the app was rebuilt or restarted while it ran;
+    // seen 2026-11-29, when a rebuild did not free a stuck figure). Prism's Precision has its own ComfyUI.
+    const lines = await this.comfyLines();
+    const orphans = lines.reduce((n, l) => n + l.running + l.pending, 0);
+    await Promise.all(lines.filter((l) => l.online).map((l) => cancelEverything(l.url)));
+    return { removed: waiting.length, stopped: Math.max(comfy.length, Math.min(orphans, lines.filter((l) => l.running).length)) };
+  }
+
+  /**
+   * What each ComfyUI itself says it is doing: how many jobs it is making and has waiting. This is
+   * the truth about the graphics cards, including work this line does not know about.
+   */
+  async comfyLines(): Promise<{ name: string; url: string; online: boolean; running: number; pending: number }[]> {
+    const places = [...GPU_WORKERS.map((w) => ({ name: w.name, url: w.url })), ...EXTRA_COMFY_URLS.map((url) => ({ name: 'Raider (second ComfyUI)', url }))];
+    return Promise.all(
+      places.map(async (place) => {
+        try {
+          const res = await fetch(`${place.url}/queue`, { signal: AbortSignal.timeout(2_500) });
+          if (!res.ok) throw new Error(String(res.status));
+          const line = (await res.json()) as { queue_running?: unknown[]; queue_pending?: unknown[] };
+          return { ...place, online: true, running: line.queue_running?.length ?? 0, pending: line.queue_pending?.length ?? 0 };
+        } catch {
+          return { ...place, online: false, running: 0, pending: 0 };
+        }
+      }),
+    );
+  }
+
+  /**
+   * Take ONE job out, by its id from listJobs. A waiting job simply leaves the line; a picture, video,
+   * figure or sound that is being made is stopped on its machine. A chat reply can't be stopped from
+   * here (its own Stop button does that). Says what happened.
+   */
+  async cancelJob(id: string): Promise<'removed' | 'stopped' | 'chat' | 'missing'> {
+    const waiting = [...this.high, ...this.low].find((j) => j.id === id);
+    if (waiting) {
+      this.remove(waiting);
+      waiting.reject(new Error(CLEARED));
+      return 'removed';
+    }
+    const running = [...this.running.values()].find((j) => j.id === id);
+    if (!running) return 'missing';
+    if (running.engine !== 'comfy' || !running.worker) return 'chat';
+    running.cleared = true;
+    // The job may be on the machine's main ComfyUI or (Precision) on the second one on this PC.
+    await Promise.all([running.worker.url, ...(running.worker.id === LOCAL_WORKER.id ? EXTRA_COMFY_URLS : [])].map((url) => interrupt(url)));
+    return 'stopped';
   }
 
   /** Where this user's live request is in line, or which machine is running it. */
@@ -236,7 +345,7 @@ class GpuQueue {
   private choicesFor(job: Job, states: WorkerState[]): { workers: WorkerState[] } | { reason: unknown } {
     // Chat, and ComfyUI jobs that didn't say what they need: this machine only.
     if (job.engine === 'ollama' || !job.needs) {
-      return { workers: [{ worker: LOCAL_WORKER, online: true, comfyBusy: false, files: new Set() }] };
+      return { workers: [{ worker: LOCAL_WORKER, online: true, comfyBusy: false, files: new Set(), boxes: new Set() }] };
     }
     const untried = states.filter((s) => !job.tried.has(s.worker.id));
     const workers = rankWorkers(job.needs, untried);
@@ -301,6 +410,7 @@ class GpuQueue {
     this.remove(job);
     if (job.userId) this.lastUser = job.userId;
     job.worker = worker;
+    job.startedAt = Date.now();
     this.running.set(worker.id, job);
     this.idleFrom.delete(worker.id);
     const started = Date.now();
@@ -325,6 +435,7 @@ class GpuQueue {
   // A job failed. If the machine was the problem, put the job back at the front of the line to
   // try the next machine that can do it; otherwise pass the error on.
   private failed(job: Job, worker: GpuWorker, err: unknown): void {
+    if (job.cleared) return job.reject(new Error(CLEARED));
     if (job.engine === 'comfy' && job.needs && isMachineTrouble(err)) {
       console.warn(`GPU queue: ${worker.name} failed on ${job.needs.label} (${(err as Error)?.message}); trying another machine.`);
       job.tried.add(worker.id);
@@ -370,5 +481,5 @@ class GpuQueue {
 // Keep a single instance even when Next reloads modules in dev.
 // (The key changes whenever the class changes, so dev mode doesn't keep an outdated copy.
 // Bump it too when core/queue/gpu/health.ts or core/queue/gpu/router.ts changes: the old queue keeps the old copy.)
-const g = globalThis as unknown as { gpuQueueV10?: GpuQueue };
-export const gpuQueue = (g.gpuQueueV10 ??= new GpuQueue());
+const g = globalThis as unknown as { gpuQueueV12?: GpuQueue };
+export const gpuQueue = (g.gpuQueueV12 ??= new GpuQueue());

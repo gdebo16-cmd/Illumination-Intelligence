@@ -89,3 +89,95 @@
   background: #dfe6ea; border-radius: 50%; cursor: pointer;
   box-shadow: 0 6px 16px rgb(0 0 0 / 0.4); }
 .asset-preview-sound-play:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
+/* The one sound the page shows, and the line under it saying where the others are. */
+section.aria-sound { margin-bottom: 0.75rem; }
+.aria-more { margin: 0; font-size: 0.85rem; color: #8b8e99; }
+.aria-more a { color: #c9cbd6; }
+.aria-choice-wide { flex-wrap: wrap; }
+
+/* Aria's side panel: the soundboard, the latest few sounds, and the way to the Library. */
+.aria-sidebar-content { display: flex; flex-direction: column; gap: 0.5rem; min-height: 0; }
+.aria-side-link {
+  display: block; padding: 0.6rem 0.8rem; font-size: 0.95rem; text-decoration: none; text-align: center;
+  color: #e5e7f0; background: rgb(255 255 255 / 0.06); border: 1px solid rgb(255 255 255 / 0.14); border-radius: 0.6rem; }
+.aria-side-link:focus-visible { outline: 2px solid #dfe6ea; outline-offset: 2px; }
+.aria-side-meta { display: block; font-size: 0.75rem; color: #8b8e99; }
+.aria-side-empty { margin: 0; padding: 0.4rem 0.2rem; font-size: 0.85rem; color: #8b8e99; }
+.aria-sidebar .chat-button { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* The lyric writer: a theme and a button, above the words. */
+.aria-lyric-writer { display: flex; gap: 0.6rem; flex-wrap: wrap; }
+.aria-theme { flex: 1 1 16rem; width: auto; resize: none; }
+
+/* The script to read aloud for a new voice recording. */
+.aria-script {
+  margin: 0; padding: 0.8rem 1rem; font-size: 1.05rem; line-height: 1.6; color: #eef1f4;
+  background: rgb(255 255 255 / 0.04); border-left: 3px solid rgb(255 255 255 / 0.25); border-radius: 0 0.6rem 0.6rem 0; }
+.aria-script.is-recording { border-left-color: #ff5c5c; background: rgb(255 92 92 / 0.08); }
+
+/* The ready-made singers: a name to pick, and a Listen button beside it. */
+.aria-singers { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: 0.5rem; }
+.aria-singer { display: flex; align-items: stretch; border: 2px solid rgb(255 255 255 / 0.12); border-radius: 0.7rem; overflow: hidden; }
+.aria-singer[data-chosen='true'] { border-color: #dfe6ea; background: rgb(255 255 255 / 0.08); }
+.aria-singer-pick {
+  flex: 1; display: flex; flex-direction: column; gap: 0.1rem; padding: 0.5rem 0.7rem; font: inherit; text-align: left;
+  color: #e5e7f0; background: transparent; border: none; cursor: pointer; }
+.aria-singer-name { font-weight: 600; }
+.aria-singer-note { font-size: 0.8rem; color: #a9acba; }
+.aria-singer-listen {
+  flex: none; padding: 0 0.8rem; font: inherit; font-size: 0.85rem; color: #e5e7f0;
+  background: rgb(255 255 255 / 0.06); border: none; border-left: 1px solid rgb(255 255 255 / 0.12); cursor: pointer; }
+
+/* The soundboard (components/Soundboard.tsx). */
+.aria-board-top { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; margin: 0.5rem 0 1rem; }
+.aria-board-title { flex: 1 1 auto; margin: 0; font-size: 1.4rem; }
+.aria-board-master { display: inline-flex; align-items: center; gap: 0.5rem; font-size: 0.9rem; color: #c9cbd6; }
+.aria-board-master input { width: 7rem; accent-color: #cfd6dc; }
+.aria-board-top .aria-voice-button[aria-pressed='true'] { background: #dfe6ea; color: #0d1114; }
+.aria-board-add {
+  margin-bottom: 1rem; padding: 0.8rem; background: rgb(26 27 32 / 0.9);
+  border: 1px solid rgb(255 255 255 / 0.1); border-radius: 0.9rem; }
+.aria-board-add ul { list-style: none; margin: 0.6rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 0.4rem; max-height: 18rem; overflow-y: auto; }
+.aria-board-add li button {
+  width: 100%; display: flex; flex-direction: column; gap: 0.1rem; padding: 0.5rem 0.7rem; font: inherit; text-align: left;
+  color: #e5e7f0; background: rgb(255 255 255 / 0.05); border: 1px solid rgb(255 255 255 / 0.12); border-radius: 0.6rem; cursor: pointer; }
+.aria-board-add-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.aria-board-add-meta { font-size: 0.75rem; color: #8b8e99; }
+.aria-board { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: 0.7rem; }
+.aria-board.is-editing { grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); }
+/* A button on the board. --pad is its colour. */
+.aria-pad {
+  display: flex; flex-direction: column; justify-content: space-between; gap: 0.5rem;
+  aspect-ratio: 1; padding: 0.7rem; font: inherit; text-align: left; color: #f3f5f7;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--pad) 34%, #14171a) 0%, color-mix(in srgb, var(--pad) 12%, #0b0e11) 100%);
+  border: 2px solid color-mix(in srgb, var(--pad) 55%, transparent); border-radius: 1rem; cursor: pointer;
+  touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.aria-pad:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.aria-pad:active { transform: scale(0.97); }
+.aria-pad[aria-pressed='true'] {
+  border-color: var(--pad); color: #0d1114;
+  background: linear-gradient(160deg, var(--pad) 0%, color-mix(in srgb, var(--pad) 70%, #000) 100%);
+  box-shadow: 0 0 1.2rem color-mix(in srgb, var(--pad) 60%, transparent); }
+.aria-pad-name { font-weight: 600; line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; }
+.aria-pad-meta { display: flex; align-items: center; gap: 0.4rem; font-size: 0.75rem; opacity: 0.8; }
+.aria-pad-meta kbd { padding: 0 0.35rem; font: inherit; border: 1px solid currentColor; border-radius: 0.3rem; opacity: 0.8; }
+/* The key hints mean nothing on a touch screen. */
+@media (hover: none) { .aria-pad-meta kbd { display: none; } }
+@media (hover: hover) { .aria-pad:hover { border-color: var(--pad); } }
+/* The same button while the board is being changed. */
+.aria-pad-edit {
+  display: flex; flex-direction: column; gap: 0.5rem; padding: 0.7rem;
+  background: rgb(26 27 32 / 0.9); border: 2px solid color-mix(in srgb, var(--pad) 55%, transparent); border-radius: 1rem; }
+.aria-pad-label {
+  width: 100%; padding: 0.4rem 0.5rem; font: inherit; color: #fff; background: rgb(255 255 255 / 0.05);
+  border: 1px solid rgb(255 255 255 / 0.14); border-radius: 0.5rem; }
+.aria-pad-colors { display: flex; gap: 0.3rem; flex-wrap: wrap; }
+.aria-pad-colors button { width: 1.4rem; height: 1.4rem; padding: 0; border: 2px solid transparent; border-radius: 50%; cursor: pointer; }
+.aria-pad-colors button[aria-pressed='true'] { border-color: #fff; }
+.aria-pad-row { display: flex; align-items: center; gap: 0.5rem; font-size: 0.85rem; color: #c9cbd6; }
+.aria-pad-row input[type='range'] { flex: 1; min-width: 0; accent-color: #cfd6dc; }
+.aria-pad-row button {
+  padding: 0.3rem 0.6rem; font: inherit; font-size: 0.8rem; color: #e5e7f0; background: transparent;
+  border: 1px solid rgb(255 255 255 / 0.18); border-radius: 0.5rem; cursor: pointer; }
+.aria-pad-row button:disabled { opacity: 0.4; cursor: default; }

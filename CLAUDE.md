@@ -20,7 +20,7 @@ Gabriel is new to coding. Explain in plain words, in small steps, and define ter
 | Aegis | `/aegis` | Scans a repo for messy structure and writes suggestions | `apps/suite/features/aegis/` |
 | Halo | `/halo` | Makes Lottie animations from templates, and saves them | `apps/suite/features/halo/` |
 | Eclipse | `/eclipse` | Turns a picture into a 3D figure (.glb) with ComfyUI (TRELLIS.2) | `apps/suite/features/eclipse/` |
-| Aria | `/aria` | Makes sound with ComfyUI: effects, ambience and instrumental music (Stable Audio 3), songs with singing (ACE-Step 1.5), and sound that fits a video (MMAudio) | `apps/suite/features/aria/` |
+| Aria | `/aria` | Makes sound with ComfyUI: effects, ambience and instrumental music (Stable Audio 3), songs with singing (ACE-Step 1.5), and sound that fits a video (MMAudio); a soundboard at `/aria/soundboard` | `apps/suite/features/aria/` |
 
 The launcher's list of apps is `apps/suite/core/shell/apps.ts`.
 
@@ -168,10 +168,58 @@ Never add it, or anyone's name, to a commit.
   saved voice" (one .wav per profile in `apps/suite/data/aria/voices/`, `apps/suite/features/aria/server/voices.ts`,
   `/api/aria/voice`) or "A new recording" (`apps/suite/features/aria/components/VoicePicker.tsx`, which turns the
   browser's recording into a .wav before sending it). The song recipe then gets three more boxes (11 Load Audio,
-  12 VAE Encode Audio, 13 ComfyUI's "Set Reference Audio", which ComfyUI marks experimental); see `buildWorkflow()`
-  in `sounds.ts`. It gives a likeness of the voice, not a copy. A browser only allows the microphone on localhost
-  or https. Each recording used is also copied into ComfyUI's `input` folder and stays there. Flickers: `make_sound`
-  with `my_voice: true` uses the saved voice.
+  12 VAE Encode Audio, 13 our own add-on box `AriaVoiceTimbre`); see `buildWorkflow()` in `sounds.ts`. It gives a
+  likeness of the voice, not a copy. A browser only allows the microphone on localhost or https. Each recording
+  used is also copied into ComfyUI's `input` folder and stays there. Flickers: `make_sound` with `my_voice: true`
+  uses the saved voice. A new recording shows a script to read aloud (`VOICE_SCRIPTS` in `features/aria/config.ts`).
+- **The voice box is our own ComfyUI add-on (2026-11-29).** `apps/suite/features/aria/server/comfy-node/aria_voice.py`
+  is the source; a copy must be in each ComfyUI's `custom_nodes` folder (it is in both on the Raider; NOT yet on the
+  Alienware), and ComfyUI restarted after it changes. ComfyUI's own "Set Reference Audio" was used first and made a
+  COVER: with it ComfyUI drops the song's plan (the audio codes) and follows the recording's tune. Our box keeps
+  the plan and swaps only the model's "reference" (30 seconds of silence by default) for the clip, repeated to 750
+  frames. Measured: a song made with it keeps the tune of the same song made without a voice. The queue only sends
+  such a song to a machine that has the box (`boxes` in a job's needs, `OUR_BOXES` in `core/queue/gpu/health.ts`).
+- **Ready-made singers (2026-11-29).** "A singer" in the Voice choice: six made-up voices (`SINGERS` in
+  `features/aria/config.ts`), each a 20 second clip in `apps/suite/features/aria/server/singers/<id>.mp3`, used
+  through the same voice box. `node tools/aria/make-singers.mjs` (from the top folder, ComfyUI running) makes the
+  clips with the song model itself. Flickers: `make_sound` with `singer`.
+- **Aria's page shows one sound (2026-11-29).** The newest, or the one picked in its side panel, which lists the
+  latest five, "View library" and the soundboard. The lyric writer (`features/aria/server/lyrics.ts`,
+  `/api/aria/lyrics`) has a local model write a song's words from a theme. Music has a "Made with" choice: the
+  sound model, or the song model without singing (`MUSIC_MAKERS`; steadier, more like a band).
+- **Best quality for sounds (2026-11-29).** The Quality choice (Fast or Best) for effects, ambience and music made
+  with the sound model. Best is the full model, `checkpoints/stable_audio_3_medium_base.safetensors` (9.2 GB), run
+  as ComfyUI's own template runs it: 50 passes, cfg 7 (`BEST` in `features/aria/server/sounds.ts`). A 20 second
+  clip took 9 seconds. Songs and sound for a video have no such choice. Flickers: `make_sound` with `quality`.
+- **Flickers can look at fonts and make animations (2026-11-29).** Astra: `read_font`, `preview_font` (a picture in
+  the chat, drawn by `features/astra/server/preview.ts`, `/api/astra/fonts/<id>/preview`) and `export_font`
+  (a .ttf link). Halo: `make_animation`, `show_animation` and `edit_animation`
+  (`features/halo/server/capabilities.ts`), which have the local model pick Halo's settings and build the Lottie
+  on the server the way the page does. `/library?asset=<id>` opens the Library on one thing.
+- **The soundboard (2026-11-29).** `/aria/soundboard` (`features/aria/components/Soundboard.tsx`,
+  `features/aria/server/soundboard.ts`, table `AriaBoardButton`, `/api/aria/board`): buttons that each play one
+  of your Aria sounds; several can play at once; keys 1 to 0 press the first ten. Deleting a sound removes its buttons.
+- **The line for the graphics card can be seen and cleared (2026-11-29).** `gpuQueue.listJobs()` and
+  `gpuQueue.clear()` in `core/queue/queue.ts`: clearing takes out everything waiting and stops every ComfyUI job
+  being made (chat replies are left alone), on every ComfyUI, whether or not the line knows of a job there: a
+  rebuild or restart of the app forgets the line, but ComfyUI carries on with what it had. `cancelJob(id)` stops
+  one job; `comfyLines()` asks each ComfyUI what it is doing. Reached by `DELETE /api/queue` (with `?id=` for
+  one job), the "Clear the line" button on the "in queue" notice, and four Flicker tools in
+  `features/umbra/server/tools.ts` (given with the make_image, creator and eclipse tool ids): `queue_status`,
+  `cancel_job`, `clear_queue` and `restart_comfyui`. The last closes and starts this PC's main ComfyUI
+  (`apps/suite/core/queue/gpu/restart.ts`; its folder is `COMFY_DIR` in `.env`, or the usual one). A ComfyUI
+  started that way has no window: what it prints goes to `lumen-start.log` in its folder. When the app gives up waiting on a ComfyUI job it now
+  also stops that job in ComfyUI (`cancel()` in `core/queue/gpu/comfy-client.ts`); before, ComfyUI kept working on
+  it and everything sent afterwards sat behind it.
+- **How long a figure takes is set by its "shape detail" (2026-11-29).** `shapeDetail` in
+  `apps/suite/features/eclipse/config.ts` (the recipe's box 94, `target_resolution`): Quick 1024, Standard 1280,
+  Best 1536. It was 1536 for every quality, and a big rounded shape then took over half an hour (75 seconds a step
+  in the two slowest steps); at 1024 the same picture took 6.5 minutes.
+- **Prism's second ComfyUI (port 8189, for Precision) is restarted when it has lost the graphics card (2026-11-29).**
+  It was found running but answering every question with an error; `startSeparateComfy()` in
+  `features/prism/server/comfy.ts` now closes it and starts it again.
+- **The Library is in the launcher (2026-11-29).** Its id is `library` in `core/shell/apps.ts`; it keeps Lumen's
+  colours (`core/shell/theme.ts`). Its three pictures were made with `tools/brand/make-library-brand.cjs`.
 - **Aria makes sound for a video with an add-on (2026-11-29).** The kind "For a video" has MMAudio watch a video
   from the asset index (so far Prism's) and make sound that fits; the result is a sound (.mp3) and the video with
   the sound on it (.mp4), linked to the video in the Library (relation `sound`). Unlike everything else, MMAudio is

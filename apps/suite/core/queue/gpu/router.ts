@@ -29,6 +29,8 @@ export interface GpuNeeds {
    * A machine needs at least one of them. Leave it out when every file in `files` is enough.
    */
   oneOf?: string[];
+  /** Add-on boxes of our own that the recipe uses (OUR_BOXES in core/queue/gpu/health.ts). A machine without one can't run it. */
+  boxes?: string[];
 }
 
 // How much of a machine's RAM a model may spill into. ComfyUI can keep part of a model in RAM
@@ -40,6 +42,7 @@ const fitsWithSpill = (needs: GpuNeeds, s: WorkerState) =>
   s.worker.vramGB + s.worker.ramGB * RAM_SPILL_SHARE >= needs.vramGB;
 const hasFiles = (needs: GpuNeeds, s: WorkerState) =>
   needs.files.every((file) => s.files.has(file))
+  && (needs.boxes ?? []).every((box) => s.boxes.has(box))
   && (!needs.oneOf?.length || needs.oneOf.some((file) => s.files.has(file)));
 
 /** The machines that can run this job, best first. Empty when none can. */
@@ -69,6 +72,10 @@ export function noWorkerMessage(needs: GpuNeeds, states: WorkerState[]): string 
     const names = away.join(' and ');
     const others = online.map((s) => s.worker.name).join(' and ');
     return `${needs.label}: ComfyUI on ${names} isn’t answering, and ${others} can’t do this one. On ${names}, close ComfyUI’s window and start run_nvidia_gpu.bat again, then try once more.`;
+  }
+  const noBox = (needs.boxes ?? []).filter((box) => !online.some((s) => s.boxes.has(box)));
+  if (noBox.length && !missing.length) {
+    return `${needs.label}: ComfyUI doesn’t have the add-on ${noBox.join(', ')} yet. Copy it into ComfyUI’s custom_nodes folder and start ComfyUI again.`;
   }
   if (missing.length) {
     return `${needs.label}: the model isn’t downloaded into ComfyUI on any machine yet (missing ${missing.join(', ')}). Pick another model, or add its files first.`;

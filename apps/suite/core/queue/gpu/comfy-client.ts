@@ -42,9 +42,9 @@ export async function uploadVideo(url: string, mp4: Buffer): Promise<string> {
   return uploadFile(url, mp4, 'video', 'mp4', 'video/mp4');
 }
 
-/** The same for a sound recording (a .wav), for a recipe's "Load Audio" box. */
-export async function uploadAudio(url: string, wav: Buffer): Promise<string> {
-  return uploadFile(url, wav, 'audio', 'wav', 'audio/wav');
+/** The same for a sound recording (a .wav, or an .mp3 when `ending` says so), for a recipe's "Load Audio" box. */
+export async function uploadAudio(url: string, sound: Buffer, ending: 'wav' | 'mp3' = 'wav'): Promise<string> {
+  return uploadFile(url, sound, 'audio', ending, ending === 'mp3' ? 'audio/mpeg' : 'audio/wav');
 }
 
 async function uploadFile(url: string, file: Buffer, what: string, ending: string, type: string): Promise<string> {
@@ -125,10 +125,7 @@ export async function waitFor(url: string, ticket: string, saveBox: string, time
 
     // An empty answer means "not ready yet".
     if (job) {
-      if (job.status?.status_str === 'error') {
-        const problem = job.status.messages?.find(([kind]) => kind === 'execution_error')?.[1];
-        throw new Error(`ComfyUI failed in ${problem?.node_type ?? 'a step'}: ${problem?.exception_message ?? 'unknown error'}`);
-      }
+      if (job.status?.status_str === 'error') throw new Error(whyItFailed(job));
       // A Save box lists what it saved under "images" (pictures, videos) or "audio" (sounds).
       const picture = job.outputs?.[saveBox]?.images?.[0] ?? job.outputs?.[saveBox]?.audio?.[0];
       if (picture) return picture;
@@ -136,7 +133,46 @@ export async function waitFor(url: string, ticket: string, saveBox: string, time
 
     await new Promise((resolve) => setTimeout(resolve, 500));
   }
+  // We stop waiting, so ComfyUI must stop working: otherwise it keeps the graphics card for a job nobody
+  // is waiting for, and everything sent after it sits behind it.
+  await cancel(url, ticket);
   throw new Error(`ComfyUI didn't finish within ${timeoutSeconds} seconds.`);
+}
+
+/** What was said when a job was stopped on purpose (the line was cleared, or ComfyUI's own Cancel was pressed). */
+export const STOPPED = 'This was stopped before it finished.';
+
+/** Why a ticket ended in an error, in ComfyUI's words. A job that was stopped on purpose says STOPPED. */
+export function whyItFailed(job: Pick<History[string], 'status'>): string {
+  const messages = job.status?.messages ?? [];
+  if (messages.some(([kind]) => kind === 'execution_interrupted')) return STOPPED;
+  const problem = messages.find(([kind]) => kind === 'execution_error')?.[1];
+  return `ComfyUI failed in ${problem?.node_type ?? 'a step'}: ${problem?.exception_message ?? 'unknown error'}`;
+}
+
+/**
+ * Take a ticket back: out of ComfyUI's line if it is still waiting there, stopped if it is the one
+ * being made. Other tickets are left alone. Never throws: it is tidying up, and may be too late.
+ */
+export async function cancel(url: string, ticket: string): Promise<void> {
+  const send = (address: string, body: unknown) =>
+    fetch(`${url}${address}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(5_000) }).catch(() => undefined);
+  await send('/queue', { delete: [ticket] });
+  // Naming the ticket makes ComfyUI stop only if THAT ticket is the one running.
+  await send('/interrupt', { prompt_id: ticket });
+}
+
+/** Stop whatever a ComfyUI is making right now, leaving its line as it is (for cancelling one job, core/queue/queue.ts). */
+export async function interrupt(url: string): Promise<void> {
+  await fetch(`${url}/interrupt`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}', signal: AbortSignal.timeout(5_000) }).catch(() => undefined);
+}
+
+/** Stop whatever a ComfyUI is making and empty its line (for "clear the line", core/queue/queue.ts). */
+export async function cancelEverything(url: string): Promise<void> {
+  const send = (address: string, body: unknown) =>
+    fetch(`${url}${address}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(5_000) }).catch(() => undefined);
+  await send('/queue', { clear: true });
+  await send('/interrupt', {});
 }
 
 /** Step 3, PICK UP: download the finished picture (over the network, from whichever machine made it). */

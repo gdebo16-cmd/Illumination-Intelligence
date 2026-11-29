@@ -19,7 +19,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { LOCAL_WORKER, type GpuWorker } from '@/core/queue/gpu-workers';
 import type { GpuNeeds } from '@/core/queue/gpu/router';
-import { freeMemory, modelFiles, order, pickUp, ranOutOfMemory, upload, type ImageInfo, type Workflow } from '@/core/queue/gpu/comfy-client';
+import { cancel, freeMemory, modelFiles, order, pickUp, ranOutOfMemory, upload, whyItFailed, type ImageInfo, type Workflow } from '@/core/queue/gpu/comfy-client';
 import type { EclipseQuality } from '@/features/eclipse/config';
 
 const RECIPE = 'figure-workflow.json';
@@ -32,6 +32,7 @@ const BOX = {
   normalMap: '224', // BakeNormalMapFromMesh: its own size setting
   occlusion: '233', // BakeAmbientOcclusion: its own size setting
   faces: '186', // DecimateMesh: how many triangles to keep
+  shapeDetail: '94', // Trellis2UpsampleStage: how finely the shape is worked out (what decides how long it takes)
   seeds: ['3', '18', '23', '12'], // the four KSampler boxes (structure, shape, detail, texture)
   save: '400', // SaveGLB: the finished figure
 };
@@ -146,16 +147,16 @@ async function waitForFigure(url: string, ticket: string, timeoutSeconds = 30 * 
     }
     const job = history?.[ticket];
     if (job) {
-      if (job.status?.status_str === 'error') {
-        const problem = job.status.messages?.find(([kind]) => kind === 'execution_error')?.[1];
-        throw new Error(`ComfyUI failed in ${problem?.node_type ?? 'a step'}: ${problem?.exception_message ?? 'unknown error'}`);
-      }
+      if (job.status?.status_str === 'error') throw new Error(whyItFailed(job));
       const file = fileIn(job.outputs?.[BOX.save]);
       if (file) return file;
       if (job.status?.status_str === 'success') throw new Error('ComfyUI finished but saved no 3D file.');
     }
     await new Promise((resolve) => setTimeout(resolve, 2000));
   }
+  // We stop waiting, so ComfyUI must stop working on it: left alone it kept the graphics card for a
+  // figure nobody was waiting for, and everything asked for afterwards sat behind it.
+  await cancel(url, ticket);
   throw new Error(`ComfyUI didn't finish the figure within ${timeoutSeconds / 60} minutes.`);
 }
 
@@ -169,6 +170,7 @@ function buildWorkflow(request: FigureRequest, uploadedName: string): Workflow {
   workflow[BOX.normalMap].inputs.resolution = Math.min(2048, quality.textureSize);
   workflow[BOX.occlusion].inputs.resolution = Math.min(1024, quality.textureSize);
   workflow[BOX.faces].inputs.target_face_count = quality.faces;
+  workflow[BOX.shapeDetail].inputs.target_resolution = quality.shapeDetail;
   // One seed for the whole figure; each sampler gets its own number from it, like the template.
   BOX.seeds.forEach((box, i) => {
     workflow[box].inputs.seed = (request.seed + i) % 2 ** 32;

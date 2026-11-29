@@ -167,9 +167,14 @@ export default function Library() {
       .catch((err: Error) => setError(err.message));
   }, []);
   const close = useCallback(() => setDetail(null), []);
+  // Opened on one thing (/library?asset=<id>, the link a Flicker's tool puts in the chat): show it straight away.
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get('asset');
+    if (id) void Promise.resolve().then(() => open({ id } as AssetView));
+  }, [open]);
 
   return (
-    <AppShell appId="lumen" overlays={detail && <OpenAsset detail={detail} onOpen={open} onClose={close} />}>
+    <AppShell appId="library" overlays={detail && <OpenAsset detail={detail} onOpen={open} onClose={close} />}>
     <main className="umbra">
       <div className="umbra-page asset-library">
         <Link href="/" className="umbra-back">← Home</Link>

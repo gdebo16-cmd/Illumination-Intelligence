@@ -13,6 +13,9 @@ import 'server-only';
 import dns from 'node:dns/promises';
 import net from 'node:net';
 import db from '@/core/db/db';
+import { USERS } from '@/core/db/profiles';
+import { gpuQueue } from '@/core/queue/queue';
+import { restartLocalComfy } from '@/core/queue/gpu/restart';
 import { addBotNote, keyTerms, listBotNotes, listSharedFacts, termHits } from '@/core/chat/memory';
 import { toolGroup } from '@/core/creators/plugin';
 import type { ToolId } from '@/features/umbra/config/umbra';
@@ -346,6 +349,94 @@ const recallMemory: ToolDef = {
   },
 };
 
+// ------------------------------------------------------------------ the line for the graphics card
+// Pictures, videos, figures, sounds and local chat all wait in one line (core/queue/queue.ts). A
+// Flicker that makes things can look at the line, and clear it when the person asks.
+const who = (userId: string | null) => (userId && userId in USERS ? USERS[userId as keyof typeof USERS] : 'someone');
+const minutes = (seconds: number) => (seconds < 90 ? `${seconds} s` : `${Math.round(seconds / 60)} min`);
+
+const queueStatus: ToolDef = {
+  schema: {
+    type: 'function',
+    function: {
+      name: 'queue_status',
+      description: 'See the line for the graphics card: every picture, video, 3D figure, sound and local chat reply that is being made right now (on which computer, for how long) or waiting, each with a job id for cancel_job. Also what each ComfyUI itself says it is doing, which shows work that is stuck or left over. Use it when the user asks what is running, or something seems stuck or slow.',
+      parameters: params({}, []),
+    },
+  },
+  label: () => 'Looking at the line for the graphics card',
+  run: async () => {
+    const jobs = gpuQueue.listJobs();
+    const lines = jobs.map((j) => (j.state === 'running' ? `- [${j.id}] RUNNING on ${j.machine ?? 'a computer'} for ${minutes(j.seconds)}: ${j.what} (for ${who(j.userId)})` : `- [${j.id}] waiting ${minutes(j.seconds)}: ${j.what} (for ${who(j.userId)})`));
+    const running = jobs.filter((j) => j.state === 'running').length;
+    // What each ComfyUI says for itself. More work there than this line knows of means something was left behind.
+    const comfy = await gpuQueue.comfyLines();
+    const known = jobs.filter((j) => j.state === 'running' && j.what !== 'A ComfyUI job' && !j.what.startsWith('Chat')).length;
+    const busy = comfy.reduce((n, c) => n + c.running, 0);
+    const machines = comfy.map((c) => `- ComfyUI on ${c.name}: ${c.online ? `${c.running ? `making ${c.running}` : 'idle'}${c.pending ? `, ${c.pending} waiting in its own line` : ''}` : 'not answering (switched off, or it has lost its graphics card: restart_comfyui cures that on the Raider)'}`);
+    const leftover = busy > known ? '\nA ComfyUI is working on something this line does not know about (left over from before the app restarted, or started in ComfyUI itself). clear_queue stops it.' : '';
+    const line = jobs.length ? `${lines.join('\n')}\n(Your own reply is one of the running chat jobs. A job running much longer than usual is probably stuck: a picture takes under a minute, a sound seconds, a figure 5 to 20 minutes.)` : 'The line is empty: nothing is being made and nothing is waiting.';
+    return { output: `${line}\n\nThe computers:\n${machines.join('\n')}${leftover}`, summary: `${running} running, ${jobs.length - running} waiting` };
+  },
+};
+
+const clearQueue: ToolDef = {
+  schema: {
+    type: 'function',
+    function: {
+      name: 'clear_queue',
+      description: 'Clear the line for the graphics card: stop every picture, video, figure and sound being made, on both computers, and take out everything that is waiting. Chat replies are not stopped. Stopped things are not finished later; they have to be asked for again. Only use it when the user asks to clear or unstick the queue.',
+      parameters: params({}, []),
+    },
+  },
+  label: () => 'Clearing the line for the graphics card',
+  run: async () => {
+    const { removed, stopped } = await gpuQueue.clear();
+    const output = removed + stopped === 0 ? 'There was nothing to clear: no picture, video, figure or sound was being made or waiting.' : `Cleared. Stopped ${stopped} that ${stopped === 1 ? 'was' : 'were'} being made and took ${removed} out of the line. Each shows as stopped where it was started, and can be asked for again.`;
+    return { output, summary: `Stopped ${stopped}, removed ${removed}` };
+  },
+};
+const cancelJob: ToolDef = {
+  schema: {
+    type: 'function',
+    function: {
+      name: 'cancel_job',
+      description: 'Stop ONE job in the line for the graphics card, by the id queue_status shows (like "j12"): a waiting job is taken out, a picture, video, figure or sound being made is stopped. It is not finished later. A chat reply cannot be stopped this way. Use it when the user asks to stop a particular job.',
+      parameters: params({ id: { type: 'string', description: 'The job id from queue_status, e.g. "j12".' } }, ['id']),
+    },
+  },
+  label: (a) => `Stopping job ${str(a.id).slice(0, 12)}`,
+  run: async (a) => {
+    const result = await gpuQueue.cancelJob(str(a.id).trim().replace(/^\[|\]$/g, ''));
+    const output = {
+      removed: 'Taken out of the line before it started.',
+      stopped: 'Stopped. It shows as stopped where it was started, and can be asked for again.',
+      chat: 'That one is a chat reply, which cannot be stopped from here. The user can press the stop button in that chat.',
+      missing: 'There is no job with that id in the line now (it may have just finished). Use queue_status to see the current ids.',
+    }[result];
+    return { output, summary: result };
+  },
+};
+
+const restartComfy: ToolDef = {
+  schema: {
+    type: 'function',
+    function: {
+      name: 'restart_comfyui',
+      description: 'Close and start again the ComfyUI on the Raider (the program that makes pictures, videos, 3D figures and sounds). Everything it is making or has waiting is lost. Takes about half a minute. Use it only when the user asks, or when a job stays stuck after clear_queue, or queue_status says the Raider’s ComfyUI is not answering. It cannot restart the other PC’s ComfyUI.',
+      parameters: params({}, []),
+    },
+  },
+  label: () => 'Restarting ComfyUI on the Raider',
+  run: async () => {
+    // What this line had there is lost with it: say so to each job now, instead of leaving them to time out.
+    await gpuQueue.clear().catch(() => undefined);
+    const seconds = await restartLocalComfy();
+    return { output: `ComfyUI on the Raider was closed and started again; it answered after ${seconds} seconds and is ready. Whatever it was making was lost and has to be asked for again. It now runs out of sight, without a window of its own.`, summary: `Back after ${seconds} s` };
+  },
+};
+const QUEUE_TOOLS = [queueStatus, cancelJob, clearQueue, restartComfy];
+
 // ------------------------------------------------------------------ the list
 
 /**
@@ -361,6 +452,10 @@ const TOOLS_BY_ID: Partial<Record<ToolId, ToolDef[]>> = {
   read_webpage: [readWebpage],
   research: [research],
   notes: [saveNote, recallMemory],
+  // Any Flicker that makes things can look at the line for the graphics card and clear it.
+  make_image: QUEUE_TOOLS,
+  creator: QUEUE_TOOLS,
+  eclipse: QUEUE_TOOLS,
   // Both kinds of coder can open the page they're working on in a hidden browser (page-check.ts).
   code: [...CODE_TOOLS, CHECK_PAGE_TOOL],
   // The Coder side's tools for the real Raider: commands, files, git (host-tools.ts). Risky ones wait for your OK.

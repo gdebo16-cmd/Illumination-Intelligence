@@ -9,8 +9,10 @@
 
 import { madeByFlicker } from '@/core/assets/assets';
 import { params, str, type Capability } from '@/core/creators/contract';
-import { GLYPH_SIZE } from '@/features/astra/config/astra';
+import { CHARACTERS, GLYPH_SIZE, isEmptyGlyph } from '@/features/astra/config/astra';
+import { buildFontFile } from './font-file';
 import { cleanGlyph, cleanName, createFont, getFont, saveGlyph } from './fonts';
+import { DEFAULT_PREVIEW_TEXT, PREVIEW_TEXT_LIMIT, fontPreviewSvg } from './preview';
 
 export const astraStartFont: Capability = {
   app: 'astra',
@@ -68,6 +70,103 @@ export const astraDrawCharacter: Capability = {
       output: `"${character}" is drawn in the font "${saved.name}" (${glyph.strokes.length} stroke${glyph.strokes.length === 1 ? '' : 's'}). The font now has ${count} character${count === 1 ? '' : 's'}.`,
       summary: `Drew “${character}” in ${saved.name}`,
       assets: [saved.id],
+    };
+  },
+};
+
+// ------------------------------------------------------------------ looking at a font
+// Added 2026-11-29: a Flicker could draw a font but not see what was in one, show it, or hand over the file.
+
+const findFont = (userId: string, id: unknown) => {
+  const font = getFont(userId, str(id));
+  if (!font) throw new Error('That font wasn’t found. Use list_creations (kind "fonts") to get a font id.');
+  return font;
+};
+
+export const astraReadFont: Capability = {
+  app: 'astra',
+  toolName: 'read_font',
+  group: 'creator',
+  description:
+    'Look inside an Astra font: its name, pen thickness, and which characters it has. Give a character as well to get that character’s pen strokes (the same [x, y] points draw_character takes), for example before redrawing or matching it.',
+  parameters: params(
+    {
+      font_id: { type: 'string', description: 'The font id (list_creations kind "fonts" shows them).' },
+      character: { type: 'string', description: 'Optional: one character whose strokes to read, e.g. "A".' },
+    },
+    ['font_id'],
+  ),
+  label: (a) => (str(a.character) ? `Reading “${str(a.character).slice(0, 2)}”` : 'Reading the font'),
+  run: async (a, ctx) => {
+    const font = findFont(ctx.userId, a.font_id);
+    const have = Object.keys(font.glyphs).filter((c) => !isEmptyGlyph(font.glyphs[c]));
+    const character = [...str(a.character)][0];
+    if (character) {
+      const glyph = font.glyphs[character];
+      if (!glyph || isEmptyGlyph(glyph)) return { output: `The font "${font.name}" has no "${character}" yet. It has: ${have.join(' ') || 'nothing so far'}.`, summary: `No “${character}” yet` };
+      // Whole numbers, and long strokes thinned to 40 points: enough to see the shape without filling the reply.
+      const thin = (stroke: [number, number][]) => {
+        const step = Math.max(1, Math.ceil(stroke.length / 40));
+        return stroke.filter((_, i) => i % step === 0 || i === stroke.length - 1).map(([x, y]) => [Math.round(x), Math.round(y)]);
+      };
+      const traced = glyph.shapes.length ? ` It also has ${glyph.shapes.length} filled outline${glyph.shapes.length === 1 ? '' : 's'} traced from a picture (not listed: they are long).` : '';
+      return {
+        output: `"${character}" in "${font.name}" (grid ${GLYPH_SIZE} x ${GLYPH_SIZE}, y goes down; pen ${font.penWidth} thick): ${glyph.strokes.length} stroke${glyph.strokes.length === 1 ? '' : 's'}.${traced}\nStrokes: ${JSON.stringify(glyph.strokes.map(thin))}`,
+        summary: `“${character}”: ${glyph.strokes.length} strokes`,
+      };
+    }
+    const missing = CHARACTERS.filter((c) => !have.includes(c));
+    return {
+      output: `Font "${font.name}" (id ${font.id}). Pen thickness ${font.penWidth}. It has ${have.length} of ${CHARACTERS.length} characters: ${have.join(' ') || 'none yet'}.${missing.length && have.length ? ` Not made yet: ${missing.join(' ')}.` : ''} Give "character" to read one character's strokes.`,
+      summary: `${font.name}: ${have.length} characters`,
+    };
+  },
+};
+
+export const astraPreviewFont: Capability = {
+  app: 'astra',
+  toolName: 'preview_font',
+  group: 'creator',
+  description:
+    'Show the user a picture of some text set in one of their Astra fonts. The picture appears in the chat by itself; do not paste a link. Characters the font does not have yet show as empty dashed boxes (a missing small letter borrows its capital).',
+  parameters: params(
+    {
+      font_id: { type: 'string', description: 'The font id (list_creations kind "fonts" shows them).' },
+      text: { type: 'string', description: `The text to show, up to ${PREVIEW_TEXT_LIMIT} characters. Leave out for a sentence that uses every letter.` },
+    },
+    ['font_id'],
+  ),
+  label: () => 'Previewing the font',
+  run: async (a, ctx) => {
+    const font = findFont(ctx.userId, a.font_id);
+    const text = (typeof a.text === 'string' && a.text.trim() ? a.text : DEFAULT_PREVIEW_TEXT).slice(0, PREVIEW_TEXT_LIMIT);
+    const { missing } = fontPreviewSvg(font, text);
+    return {
+      output: `A picture of “${text.replace(/\n/g, ' / ')}” in the font "${font.name}" is now showing in the chat.${missing.length ? ` The font has no ${missing.join(' ')} yet, so ${missing.length === 1 ? 'that shows' : 'those show'} as empty boxes.` : ''}`,
+      summary: `Preview of ${font.name}`,
+      // The time on the end makes the browser fetch it again after the font changes.
+      image: { url: `/api/astra/fonts/${font.id}/preview?text=${encodeURIComponent(text)}&at=${Date.now()}`, prompt: `“${text}” in ${font.name}` },
+    };
+  },
+};
+
+export const astraExportFont: Capability = {
+  app: 'astra',
+  toolName: 'export_font',
+  group: 'creator',
+  description:
+    'Turn an Astra font into a font file (.ttf) the user can install on a computer or phone. A download link appears in the chat by itself; do not paste one. The font needs at least one character.',
+  parameters: params({ font_id: { type: 'string', description: 'The font id (list_creations kind "fonts" shows them).' } }, ['font_id']),
+  label: () => 'Making the font file',
+  run: async (a, ctx) => {
+    const font = findFont(ctx.userId, a.font_id);
+    const made = buildFontFile(font.name, font.glyphs, font.penWidth);
+    if (!made) throw new Error('This font has no characters yet, so there is nothing to put in a file. Draw at least one first.');
+    const count = Object.keys(font.glyphs).filter((c) => !isEmptyGlyph(font.glyphs[c])).length;
+    return {
+      output: `The font file for "${font.name}" is ready (${count} character${count === 1 ? '' : 's'}, ${Math.max(1, Math.round(made.length / 1024))} KB, a .ttf). A download link is showing in the chat; tell the user to press it, then open the file to install the font.`,
+      summary: `${font.name}.ttf is ready`,
+      links: [{ title: `Download ${font.name}.ttf`, url: `/api/astra/fonts/${font.id}/download` }],
     };
   },
 };

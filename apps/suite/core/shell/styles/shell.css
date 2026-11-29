@@ -276,6 +276,18 @@
   cursor: pointer;
 }
 .queue-notice-close:hover { background: rgb(255 255 255 / 0.1); }
+.queue-notice-clear {
+  flex: none;
+  padding: 0.35rem 0.7rem;
+  font: inherit;
+  font-size: 0.85rem;
+  color: inherit;
+  background: rgb(255 255 255 / 0.06);
+  border: 1px solid rgb(255 255 255 / 0.2);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.queue-notice-clear:disabled { opacity: 0.6; cursor: default; }
 /* #endregion */
 
 /* #region soft header buttons, ask button inside the box */

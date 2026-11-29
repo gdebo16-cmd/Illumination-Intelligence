@@ -2,9 +2,12 @@
 
 // The "Voice" part of a song in Aria: whose voice sings it.
 //   - The model's own voice (as it has always been).
+//   - A singer: one of the ready-made voices (SINGERS in config.ts), each with a sample to listen to.
 //   - My saved voice: one recording kept for this profile, used again and again.
-//   - A new recording: press Record, say a sentence or two, press Stop. It is used for this song,
-//     and "Keep as my saved voice" makes it the saved one.
+//   - A new recording: a script to read aloud is shown; press Record, read it, press Stop. It is used
+//     for this song, and "Keep as my saved voice" makes it the saved one.
+// Whichever voice it is, the song model is given a clip of it and sings the song with the sound of
+// that voice (features/aria/server/sounds.ts explains how).
 //
 // The browser records in its own format (which differs between Chrome and Safari), so the recording
 // is turned into a plain .wav here before it goes anywhere. The server and ComfyUI only see .wav.
@@ -12,10 +15,10 @@
 // A browser lets a page use the microphone only on this PC's own address (localhost) or over https.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { VOICE_MAX_SECONDS, VOICE_MIN_SECONDS } from '@/features/aria/config';
+import { SINGERS, VOICE_MAX_SECONDS, VOICE_MIN_SECONDS, VOICE_SCRIPTS, type SingerId } from '@/features/aria/config';
 
-/** What the song form needs to know: whose voice, and the fresh recording when that is the choice. */
-export type VoiceChoice = { voice: 'none' } | { voice: 'saved' } | { voice: 'fresh'; wav: Blob | null };
+/** What the song form needs to know: whose voice, which singer, and the fresh recording when that is the choice. */
+export type VoiceChoice = { voice: 'none' } | { voice: 'saved' } | { voice: 'singer'; singer: SingerId } | { voice: 'fresh'; wav: Blob | null };
 
 /** Turn whatever the browser recorded into a one-channel, 16-bit .wav. */
 async function toWav(recording: Blob): Promise<{ wav: Blob; seconds: number }> {
@@ -53,7 +56,13 @@ export const wavAsText = (wav: Blob) =>
   });
 
 export default function VoicePicker({ onChange }: { onChange: (choice: VoiceChoice) => void }) {
-  const [mode, setMode] = useState<'none' | 'saved' | 'fresh'>('none');
+  const [mode, setMode] = useState<'none' | 'singer' | 'saved' | 'fresh'>('none');
+  const [singer, setSinger] = useState<SingerId>(SINGERS[0].id);
+  // Which singer's sample is playing (one player for all of them).
+  const [listening, setListening] = useState<SingerId | null>(null);
+  const sample = useRef<HTMLAudioElement | null>(null);
+  // Which script to read is shown for a new recording.
+  const [script, setScript] = useState(0);
   // The saved voice: null until the server has said whether there is one.
   const [savedAt, setSavedAt] = useState<string | null | undefined>(undefined);
   const [fresh, setFresh] = useState<{ wav: Blob; url: string; seconds: number } | null>(null);
@@ -74,8 +83,27 @@ export default function VoicePicker({ onChange }: { onChange: (choice: VoiceChoi
 
   // Tell the song form whenever the choice changes.
   useEffect(() => {
-    onChange(mode === 'fresh' ? { voice: 'fresh', wav: fresh?.wav ?? null } : { voice: mode });
-  }, [mode, fresh, onChange]);
+    onChange(mode === 'fresh' ? { voice: 'fresh', wav: fresh?.wav ?? null } : mode === 'singer' ? { voice: 'singer', singer } : { voice: mode });
+  }, [mode, fresh, singer, onChange]);
+
+  // Play a singer's sample, or stop it when it is the one playing.
+  const listen = (id: SingerId) => {
+    sample.current?.pause();
+    if (listening === id) return setListening(null);
+    const player = new Audio(`/api/aria/singers/${id}`);
+    player.onended = () => setListening((now) => (now === id ? null : now));
+    sample.current = player;
+    setListening(id);
+    void player.play().catch(() => setListening(null));
+  };
+  // Leaving the singers (or the page) stops the sample.
+  useEffect(() => {
+    if (mode !== 'singer') {
+      sample.current?.pause();
+      void Promise.resolve().then(() => setListening(null));
+    }
+  }, [mode]);
+  useEffect(() => () => sample.current?.pause(), []);
 
   // The clock while recording; it stops by itself at the longest length.
   useEffect(() => {
@@ -155,10 +183,30 @@ export default function VoicePicker({ onChange }: { onChange: (choice: VoiceChoi
         <span className="aria-choice-name" aria-hidden="true">Voice</span>
         <div className="artifact-tabs" role="group" aria-label="Voice">
           <button type="button" aria-pressed={mode === 'none'} onClick={() => setMode('none')}>The model’s own</button>
+          <button type="button" aria-pressed={mode === 'singer'} onClick={() => setMode('singer')}>A singer</button>
           <button type="button" aria-pressed={mode === 'saved'} disabled={!savedAt} title={savedAt ? undefined : 'Record a voice and keep it first'} onClick={() => setMode('saved')}>My saved voice</button>
           <button type="button" aria-pressed={mode === 'fresh'} onClick={() => setMode('fresh')}>A new recording</button>
         </div>
       </span>
+
+      {mode === 'singer' && (
+        <>
+          <p className="aria-hint">Pick who sings. Each is a made-up voice; press Listen to hear a sample. The song is sung with the sound of that voice.</p>
+          <div className="aria-singers" role="group" aria-label="Singers">
+            {SINGERS.map((s) => (
+              <div key={s.id} className="aria-singer" data-chosen={singer === s.id}>
+                <button type="button" className="aria-singer-pick" aria-pressed={singer === s.id} onClick={() => setSinger(s.id)}>
+                  <span className="aria-singer-name">{s.name}</span>
+                  <span className="aria-singer-note">{s.note}</span>
+                </button>
+                <button type="button" className="aria-singer-listen" aria-label={`${listening === s.id ? 'Stop' : 'Listen to'} ${s.name}`} onClick={() => listen(s.id)}>
+                  {listening === s.id ? 'Stop' : 'Listen'}
+                </button>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
 
       {mode === 'saved' && savedAt && (
         <div className="aria-voice-row">
@@ -171,8 +219,9 @@ export default function VoicePicker({ onChange }: { onChange: (choice: VoiceChoi
       {mode === 'fresh' && (
         <>
           <p className="aria-hint">
-            Say a sentence or two, or sing a line, somewhere quiet. {VOICE_MIN_SECONDS} to {VOICE_MAX_SECONDS} seconds. Aria sings with the sound of it: a likeness of the voice, not an exact copy.
+            Press Record and read this aloud, somewhere quiet, in your normal voice (or sing it). Aria listens to how your voice sounds and has the singer of your song sound like it: a likeness, not an exact copy. {VOICE_MIN_SECONDS} to {VOICE_MAX_SECONDS} seconds.
           </p>
+          <blockquote className={`aria-script${recording ? ' is-recording' : ''}`}>{VOICE_SCRIPTS[script]}</blockquote>
           <div className="aria-voice-row">
             {recording ? (
               <button type="button" className="aria-voice-button is-recording" onClick={() => recorder.current?.stop()}>
@@ -181,6 +230,7 @@ export default function VoicePicker({ onChange }: { onChange: (choice: VoiceChoi
             ) : (
               <button type="button" className="aria-voice-button" onClick={() => void record()}>{fresh ? 'Record again' : 'Record'}</button>
             )}
+            {!recording && <button type="button" className="aria-voice-button" onClick={() => setScript((n) => (n + 1) % VOICE_SCRIPTS.length)}>Another script</button>}
             {fresh && !recording && <audio className="aria-player" src={fresh.url} controls />}
             {fresh && !recording && (
               <button type="button" className="aria-voice-button" disabled={kept} onClick={() => void keep()}>{kept ? 'Kept as my saved voice' : 'Keep as my saved voice'}</button>

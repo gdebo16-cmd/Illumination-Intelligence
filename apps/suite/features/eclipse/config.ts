@@ -14,12 +14,18 @@ export interface EclipseQuality {
   textureSize: number;
   /** How many triangles the shape is cut down to. The template's own default is 700,000. */
   faces: number;
+  /**
+   * How finely the shape is worked out, in steps along each side (1024 to 2048). This is what decides
+   * how long a figure takes: the two slowest steps work on every bit of the surface at this fineness,
+   * so a big, round, solid thing at 1536 can take half an hour where 1024 takes a few minutes.
+   */
+  shapeDetail: number;
 }
 
 export const ECLIPSE_QUALITIES: readonly EclipseQuality[] = [
-  { id: 'quick', name: 'Quick', note: 'Smaller file, softer details. Good for trying ideas.', textureSize: 1024, faces: 150_000 },
-  { id: 'standard', name: 'Standard', note: 'A good balance for most figures.', textureSize: 2048, faces: 400_000 },
-  { id: 'best', name: 'Best', note: 'Sharpest texture and shape. Slowest, biggest file.', textureSize: 4096, faces: 700_000 },
+  { id: 'quick', name: 'Quick', note: 'Smaller file, softer details. Good for trying ideas.', textureSize: 1024, faces: 150_000, shapeDetail: 1024 },
+  { id: 'standard', name: 'Standard', note: 'A good balance for most figures.', textureSize: 2048, faces: 400_000, shapeDetail: 1280 },
+  { id: 'best', name: 'Best', note: 'Sharpest texture and shape. Slowest, biggest file.', textureSize: 4096, faces: 700_000, shapeDetail: 1536 },
 ];
 
 export const DEFAULT_ECLIPSE_QUALITY: EclipseQualityId = 'standard';

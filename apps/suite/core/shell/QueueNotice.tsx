@@ -3,6 +3,8 @@
 // Shows "Request in queue" while this user's request waits for a graphics card
 // (because the other person, or a background job, is using it), and then, for pictures and
 // videos, "Running on Alienware" (or Raider) once a machine has picked it up. Closable.
+// "Clear the line" stops everything being made (on both computers) and empties the line, for when
+// something has got stuck (DELETE /api/queue; Flickers have the same as the clear_queue tool).
 
 import { useEffect, useState } from 'react';
 
@@ -12,6 +14,14 @@ export default function QueueNotice({ active }: { active: boolean }) {
   const [place, setPlace] = useState(0);
   const [runningOn, setRunningOn] = useState<string | null>(null);
   const [dismissed, setDismissed] = useState(false);
+  const [clearing, setClearing] = useState(false);
+
+  const clearLine = async () => {
+    if (!window.confirm('Clear the line? Everything being made right now is stopped, on both computers, and everything waiting is taken out. Chat replies carry on.')) return;
+    setClearing(true);
+    await fetch('/api/queue', { method: 'DELETE' }).catch(() => undefined);
+    setClearing(false);
+  };
 
   useEffect(() => {
     if (!active) return;
@@ -57,6 +67,9 @@ export default function QueueNotice({ active }: { active: boolean }) {
           </>
         )}
       </span>
+      <button type="button" className="queue-notice-clear" disabled={clearing} onClick={() => void clearLine()}>
+        {clearing ? 'Clearing…' : 'Clear the line'}
+      </button>
       <button type="button" className="queue-notice-close" onClick={() => setDismissed(true)} aria-label="Close">
         &times;
       </button>

@@ -39,12 +39,14 @@ export const APPS: readonly SuiteApp[] = [
   app('halo', 'Halo', 'Motion Maker', '#f2c14e', 'live'),
   app('eclipse', 'Eclipse', '3D Figure Forge', '#e0484f', 'live'),
   app('aria', 'Aria', 'Sound Studio', '#cfd6dc', 'live'),
+  // Not a creator: the one place that shows everything the creators made (core/assets/Library.tsx).
+  app('library', 'Library', 'Everything you’ve made', '#bfe3f2', 'live'),
   
 
 ];
 
 /**
- * Lumen itself, for a page that belongs to no single app (the Library). It is not in the launcher's
+ * Lumen itself, for a page that belongs to no single app. It is not in the launcher's
  * list; a page uses it as its appId so it gets the same frame, with Lumen's mark in the corner.
  */
 export const SUITE: SuiteApp = { ...app('lumen', 'Lumen', 'Your creative AI suite', '#8f93ff', 'live'), href: '/' };

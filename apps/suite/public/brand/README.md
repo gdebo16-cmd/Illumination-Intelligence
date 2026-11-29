@@ -13,9 +13,12 @@ These are the Artemis marks Gabriel locked for Illumination Intelligence. `suite
 | Refract | `refract.png` | `icons/refract.png` |
 | Astra | `astra.png` | `icons/astra.png` |
 | Aria | `aria.png` | `icons/aria.png` |
+| Library | `library.png` | `icons/library.png` |
 
 The suite serves these at `/brand/<name>.png` and `/brand/icons/<name>.png`. `config/apps.ts` points each app at its banner and icon by its id, so the file name must match the app's id.
 
 In the asset pack the banner is `<name>/banner-web.png` and the icon is `<name>/icons/icon-192.png`.
+
+The Library's three pictures (banner, icon, and the header mark in `cutouts/`) were made on 2026-11-29 from the supplied mark, a glass book on black, with `tools/brand/make-library-brand.cjs`: the black is turned see-through and the name is set beside the book in thin capitals.
 
 Aria's banner and icon were made on 2026-11-29 from the supplied Aria mark (a silver knot of rings): the icon is the mark alone, and the banner sets it beside the name drawn in thin capitals to match the others.

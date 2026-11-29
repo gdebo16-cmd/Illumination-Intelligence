@@ -1,15 +1,18 @@
 // features/halo/plugin.ts - what Halo offers the rest of the suite (core/creators/plugin.ts):
-// its assets. Every animation saved in Halo is reported to the asset index, with the settings it
+// its assets, and three things a Flicker can do (server/capabilities.ts). Every animation saved in Halo is reported to the asset index, with the settings it
 // was made from as its recipe and the Lottie file as its file.
 
 import 'server-only';
 import type { Plugin } from '@/core/creators/plugin';
 import { animationSettings, getAnimation, listAnimations, readAnimation } from './server/animations';
+import { haloEditAnimation, haloMakeAnimation, haloShowAnimation } from './server/capabilities';
 
 export const HALO_PLUGIN: Plugin = {
   app: 'halo',
   name: 'Halo',
   makes: ['animation'],
+  // What a Flicker can do here: make an animation from a description, look at a saved one, change one.
+  capabilities: [haloMakeAnimation, haloShowAnimation, haloEditAnimation],
   assets: (userId) => ({
     assets: listAnimations(userId, 100_000).map((a) => ({ id: a.id, type: 'animation' as const, title: a.name, status: 'done' as const, createdAt: a.createdAt })),
     links: [],

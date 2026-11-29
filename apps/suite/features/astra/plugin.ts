@@ -5,7 +5,7 @@
 
 import 'server-only';
 import type { Plugin } from '@/core/creators/plugin';
-import { astraDrawCharacter, astraStartFont } from './server/capabilities';
+import { astraDrawCharacter, astraExportFont, astraPreviewFont, astraReadFont, astraStartFont } from './server/capabilities';
 import { getFont, listFonts } from './server/fonts';
 
 export const ASTRA_PLUGIN: Plugin = {
@@ -13,7 +13,7 @@ export const ASTRA_PLUGIN: Plugin = {
   name: 'Astra',
   makes: ['font'],
   // start_font and draw_character, switched on by the "creator" tool id.
-  capabilities: [astraStartFont, astraDrawCharacter],
+  capabilities: [astraStartFont, astraDrawCharacter, astraReadFont, astraPreviewFont, astraExportFont],
   recipe: (userId, id) => {
     const font = getFont(userId, id);
     return font ? { kind: 'font', name: font.name, penWidth: font.penWidth, characters: Object.keys(font.glyphs).join('') } : null;

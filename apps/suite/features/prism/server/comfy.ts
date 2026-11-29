@@ -13,13 +13,13 @@
 // which machine painted it: it's saved on this one, the same as always.
 
 import fs from 'node:fs';
-import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { applyStyle, styleLora } from '../config/styles.ts';
 import { PRISM_MODELS, findPrismModel, isCloudPainting, type LocalPrismModelId, type PrismModelId } from '../config/models.ts';
 import { GPU_WORKERS, LOCAL_WORKER, type GpuWorker } from '../../../core/queue/gpu-workers.ts';
 import { LOADERS, checkWorkers } from '../../../core/queue/gpu/health.ts';
 import type { GpuNeeds } from '../../../core/queue/gpu/router.ts';
+import { closeProgramOnPort, comfyState, startComfy } from '../../../core/queue/gpu/restart.ts';
 import { customStyles } from './lora/registry.ts';
 import { runningLoraJob } from './lora/running.ts';
 
@@ -332,35 +332,27 @@ const SEPARATE_COMFY = {
   dir: process.env.SEPARATE_COMFY_DIR ?? 'C:\\Users\\gdebo\\AI\\ComfyUI_test',
 };
 
-const comfyAnswers = (url: string) =>
-  fetch(`${url}/system_stats`, { signal: AbortSignal.timeout(2_000) }).then(
-    (res) => res.ok,
-    () => false,
-  );
-
-/** Make sure the newer ComfyUI is running: start it detached (it keeps running on its own) if it isn't. */
+/**
+ * Make sure the newer ComfyUI is running: start it (it keeps running on its own) if it isn't. One that
+ * is running but has lost the graphics card keeps answering every question with an error ("CUDA
+ * error: unknown error", seen 2026-11-29 after a day of running); only starting it again cures that,
+ * so it is closed first.
+ */
 async function startSeparateComfy(): Promise<void> {
-  if (await comfyAnswers(SEPARATE_COMFY.url)) return;
-  const python = path.join(SEPARATE_COMFY.dir, 'python_embeded', 'python.exe');
-  if (!fs.existsSync(python)) {
+  const state = await comfyState(SEPARATE_COMFY.url);
+  if (state === 'ok') return;
+  const port = new URL(SEPARATE_COMFY.url).port || '8189';
+  if (state === 'broken') {
+    console.warn(`The second ComfyUI (port ${port}) is running but has lost the graphics card; closing it to start it again.`);
+    await closeProgramOnPort(port);
+    // A moment for Windows to let go of the port and the log file.
+    await new Promise((resolve) => setTimeout(resolve, 3_000));
+  }
+  if (!fs.existsSync(path.join(SEPARATE_COMFY.dir, 'python_embeded', 'python.exe'))) {
     throw new Error(`Precision needs the second ComfyUI (version 0.46), and it isn’t in ${SEPARATE_COMFY.dir}. Without it only Qwen and Quicksketch can paint.`);
   }
-  const port = new URL(SEPARATE_COMFY.url).port || '8189';
-  const log = fs.openSync(path.join(SEPARATE_COMFY.dir, 'prism-start.log'), 'a');
   console.warn(`Starting the second ComfyUI on port ${port} for Precision.`);
-  const child = spawn(python, ['-s', 'ComfyUI\\main.py', '--windows-standalone-build', '--disable-auto-launch', '--port', port], {
-    cwd: SEPARATE_COMFY.dir,
-    detached: true,
-    stdio: ['ignore', log, log],
-    windowsHide: true,
-  });
-  child.on('error', (err) => console.warn(`The second ComfyUI wouldn’t start: ${err.message}`));
-  child.unref();
-  for (let i = 0; i < 90; i++) {
-    await new Promise((resolve) => setTimeout(resolve, 2_000));
-    if (await comfyAnswers(SEPARATE_COMFY.url)) return;
-  }
-  throw new Error(`Precision’s ComfyUI (port ${port}) didn’t start within 3 minutes. Look at prism-start.log in ${SEPARATE_COMFY.dir}, or start it by hand.`);
+  await startComfy(SEPARATE_COMFY.dir, port, 'prism-start.log');
 }
 
 async function paintPicture(request: ImageRequest, worker: GpuWorker, url: string): Promise<ImageResult> {

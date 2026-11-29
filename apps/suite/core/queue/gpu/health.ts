@@ -15,6 +15,19 @@ export interface WorkerState {
   comfyBusy: boolean;
   /** The model files this ComfyUI can load. Empty when it's offline. */
   files: Set<string>;
+  /** Which of our own add-on boxes (OUR_BOXES) this ComfyUI has. Empty when it's offline. */
+  boxes: Set<string>;
+}
+
+// Boxes that come from an add-on of our own, copied into a ComfyUI's custom_nodes folder by hand. A job
+// whose recipe uses one names it in its needs (core/queue/gpu/router.ts), so it only goes to a machine
+// that has it. AriaVoiceTimbre: features/aria/server/comfy-node/aria_voice.py.
+const OUR_BOXES = ['AriaVoiceTimbre'];
+
+/** Does this ComfyUI know a box? (It answers with an empty list for one it doesn't.) */
+async function hasBox(comfyUrl: string, box: string): Promise<boolean> {
+  const info = (await getJson(`${comfyUrl}/object_info/${encodeURIComponent(box)}`, 5_000)) as Record<string, unknown>;
+  return box in info;
 }
 
 // The boxes that load a model file, and the setting in each that names the file.
@@ -63,7 +76,7 @@ export async function filesOffered(comfyUrl: string, loader: string): Promise<st
 
 type Status = { at: number; online: boolean; comfyBusy: boolean };
 const statuses = new Map<string, Status>();
-const fileLists = new Map<string, { at: number; files: Set<string> }>();
+const fileLists = new Map<string, { at: number; files: Set<string>; boxes: Set<string> }>();
 
 async function askStatus(worker: GpuWorker): Promise<Status> {
   try {
@@ -86,7 +99,7 @@ export async function checkWorker(worker: GpuWorker): Promise<WorkerState> {
     status = await askStatus(worker);
     statuses.set(worker.id, status);
   }
-  if (!status.online) return { worker, online: false, comfyBusy: false, files: new Set() };
+  if (!status.online) return { worker, online: false, comfyBusy: false, files: new Set(), boxes: new Set() };
 
   let list = fileLists.get(worker.id);
   if (!list || Date.now() - list.at > FILES_FOR_MS) {
@@ -97,15 +110,16 @@ export async function checkWorker(worker: GpuWorker): Promise<WorkerState> {
           return ADD_ON_LOADERS.has(loader) ? asking.catch(() => [] as string[]) : asking;
         }),
       );
-      list = { at: Date.now(), files: new Set(names.flat()) };
+      const boxes = await Promise.all(OUR_BOXES.map((box) => hasBox(worker.url, box).catch(() => false)));
+      list = { at: Date.now(), files: new Set(names.flat()), boxes: new Set(OUR_BOXES.filter((_, i) => boxes[i])) };
       fileLists.set(worker.id, list);
     } catch {
       // It answered a moment ago but not now: treat it as offline for a while.
       statuses.set(worker.id, { at: Date.now(), online: false, comfyBusy: false });
-      return { worker, online: false, comfyBusy: false, files: new Set() };
+      return { worker, online: false, comfyBusy: false, files: new Set(), boxes: new Set() };
     }
   }
-  return { worker, online: true, comfyBusy: status.comfyBusy, files: list.files };
+  return { worker, online: true, comfyBusy: status.comfyBusy, files: list.files, boxes: list.boxes };
 }
 
 /** How every machine is doing, all asked at the same time. */
