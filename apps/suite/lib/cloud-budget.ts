@@ -1,8 +1,9 @@
 // lib/cloud-budget.ts — monthly cloud limits, shared by everyone in the house.
 //
-// Two separate pots, because they're two separate wallets:
+// Three separate pots, because they're three separate wallets:
 //   chat  — Cloud Fish in Lumen and Umbra (your Ollama subscription's monthly allowance)
 //   prism — Prism's Cloud Painting and Cloud Movies (prepaid Comfy credits)
+//   claude — Claude for Flickers (the Claude plan's monthly API credit; core/models/claude.ts)
 // Every online job is written down with what it's estimated to cost (config/cloud-prices.ts).
 // Once a pot's total for this calendar month reaches its limit, that pot's jobs are refused until
 // the 1st of next month, or until the limit is raised. Local models are never affected.
@@ -24,9 +25,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DEFAULT_MONTHLY_LIMITS } from '../config/cloud-prices.ts';
 
-export type CloudPot = 'chat' | 'prism';
-export const POT_NAMES: Record<CloudPot, string> = { chat: 'Cloud Fish', prism: 'Prism’s cloud models' };
-const POTS: CloudPot[] = ['chat', 'prism'];
+export type CloudPot = 'chat' | 'prism' | 'claude';
+export const POT_NAMES: Record<CloudPot, string> = { chat: 'Cloud Fish', prism: 'Prism’s cloud models', claude: 'Claude' };
+const POTS: CloudPot[] = ['chat', 'prism', 'claude'];
 
 const DATA_DIR = path.join(process.cwd(), 'data');
 fs.mkdirSync(DATA_DIR, { recursive: true });

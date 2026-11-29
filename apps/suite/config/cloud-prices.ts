@@ -32,8 +32,19 @@ export const CLOUD_FISH_PRICES: Record<string, { input: number; output: number }
 };
 
 /**
+ * Claude (core/models/claude.ts), in dollars per million tokens, from platform.claude.com's pricing
+ * page (November 2026). These count against the "claude" limit below. Haiku costs more for a
+ * prompt over 100,000 tokens (`long`). Thinking counts as output.
+ */
+export const CLAUDE_PRICES: Record<string, { input: number; output: number; long?: { overTokens: number; input: number; output: number } }> = {
+  'claude-sonnet-5-5': { input: 2, output: 10 },
+  'claude-haiku-5-5': { input: 0.1, output: 0.5, long: { overTokens: 100_000, input: 0.5, output: 2.5 } },
+};
+
+/**
  * Each pot's monthly limit, in dollars, until one is set (PUT /api/cloud-spending; it's saved in
  * the database and wins over these). chat = Cloud Fish (the Ollama subscription's monthly
- * allowance); prism = Prism's cloud models (Comfy credits, 0 = switched off).
+ * allowance); prism = Prism's cloud models (Comfy credits, 0 = switched off); claude = Claude for
+ * Flickers (the $100 of API credit that comes with the Claude Max plan each month).
  */
-export const DEFAULT_MONTHLY_LIMITS = { chat: 60, prism: 0 } as const;
+export const DEFAULT_MONTHLY_LIMITS = { chat: 60, prism: 0, claude: 100 } as const;

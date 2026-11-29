@@ -135,6 +135,19 @@
   background: var(--bot-color);
   border-radius: 999px;
 }
+/* A Flicker whose model runs online, not on this PC. */
+.umbra-card-online {
+  position: absolute;
+  top: 0.6rem;
+  right: 0.6rem;
+  padding: 0.15rem 0.5rem;
+  font-size: 0.65rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--bot-color);
+  border: 1px solid var(--bot-color);
+  border-radius: 999px;
+}
 .umbra-primary-pick {
   display: flex;
   flex-wrap: wrap;

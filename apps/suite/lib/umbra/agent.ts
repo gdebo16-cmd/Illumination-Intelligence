@@ -16,7 +16,8 @@ import { ollamaChat } from '@/core/models/ollama';
 import type { ToolId } from '@/config/umbra';
 import { RECALL_RESERVE_CHARS } from '@/lib/chat-memory';
 import { PHOTO_CONTEXT_CHARS } from '@/lib/chat-images';
-import { AUTO_MODEL, CLOUD_MODEL, canThink, isCloudModel, thinkSetting } from '@/config/models';
+import { AUTO_MODEL, CLOUD_MODEL, canThink, isClaudeModel, isCloudModel, thinkSetting } from '@/config/models';
+import { claudeChat } from '@/core/models/claude';
 import { chooseLocalModel } from '@/lib/auto-model';
 import { autoCloudModel, cloudChat, pickCloudModel } from '@/lib/cloud-model';
 import { isCoderModel } from '@/config/umbra';
@@ -423,6 +424,8 @@ async function askModel(
       ...thinkSetting(model, think),
       ...(tools.length ? { tools } : {}),
     };
+    // Claude speaks a different format; claudeChat translates both ways (core/models/claude.ts).
+    if (isClaudeModel(model)) return claudeChat({ model, messages: body.messages, tools, think, stream: think });
     if (cloud) return cloudChat(body);
     // The local Ollama: the one shared sender (core/models/ollama.ts) adds the address, the
     // "stay loaded" setting and a time limit.

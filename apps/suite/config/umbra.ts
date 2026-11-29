@@ -134,6 +134,10 @@ export const BOT_MODELS = [
   { id: 'cloud', name: 'Cloud Fish: huge models, online (costs a little)' },
   // The biggest cloud model, only ever used by a Flicker set to it here (config/models.ts, KIMI_MODEL).
   { id: 'kimi-k3.1-pro', name: 'Kimi Fish: the biggest brain, online (pricier, only when picked)' },
+  // Claude (core/models/claude.ts; the same two as CLAUDE_MODELS in config/models.ts): online, paid from
+  // the Claude plan's monthly API credit, with its own monthly limit (lib/cloud-budget.ts, "claude").
+  { id: 'claude-sonnet-5-5', name: 'Claude Sonnet: sharpest, online (uses your Claude credit)' },
+  { id: 'claude-haiku-5-5', name: 'Claude Haiku: quick and cheap, online (uses your Claude credit)' },
 ] as const;
 
 export const isBotModel = (id: unknown): boolean => BOT_MODELS.some((m) => m.id === id);

@@ -4,6 +4,7 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { isCloudModel } from '@/config/models';
 import { flameColor } from '@/config/umbra';
 import Flame from './Flame';
 import { useUmbraMode, useUmbraSidebar } from './UmbraShell';
@@ -111,6 +112,8 @@ export default function BotGallery() {
               style={{ '--bot-color': flameColor(bot.flame) } as React.CSSProperties}
             >
               {bot.id === primaryId && <span className="umbra-card-primary">Primary</span>}
+              {/* Its chats leave this PC and cost a little (Cloud Fish, Kimi, Claude). */}
+              {isCloudModel(bot.model) && <span className="umbra-card-online" title="This Flicker thinks online: its chats leave this PC and cost a little.">Online</span>}
               <Flame flame={bot.flame} size={110} />
               <span className="umbra-card-name">{bot.name}</span>
               {bot.purpose && <span className="umbra-card-purpose">{bot.purpose}</span>}

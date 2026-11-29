@@ -31,6 +31,13 @@ export const CLOUD_MODELS = { strong: 'glm-5.3', everyday: 'glm-5.3-flash' } as 
 // used only when someone picks it by name: Auto and Cloud Fish never choose it.
 export const KIMI_MODEL = 'kimi-k3.1-pro';
 export const KIMI_LABEL = 'Kimi Fish: the biggest brain, online (pricier, only when picked)';
+// Claude (core/models/claude.ts): Anthropic's models, paid from the Claude plan's monthly API credit.
+// Only used by a Flicker set to one by name; Auto and Cloud Fish never choose them.
+export const CLAUDE_MODELS = [
+  { id: 'claude-sonnet-5-5', name: 'Claude Sonnet: sharpest, online (uses your Claude credit)' },
+  { id: 'claude-haiku-5-5', name: 'Claude Haiku: quick and cheap, online (uses your Claude credit)' },
+] as const;
+export const isClaudeModel = (modelId: string) => modelId.startsWith('claude-');
 // Every cloud model the app knows, with its short name. Mistral Large 4 was the old everyday one:
 // kept so older replies still say who answered.
 const CLOUD_NAMES: Record<string, string> = {
@@ -38,6 +45,8 @@ const CLOUD_NAMES: Record<string, string> = {
   'glm-5.3-flash': 'GLM-5.3 Flash',
   'kimi-k3.1-pro': 'Kimi K3.1 Pro',
   'mistral-large-4': 'Mistral Large 4',
+  'claude-sonnet-5-5': 'Claude Sonnet 5.5',
+  'claude-haiku-5-5': 'Claude Haiku 5.5',
 };
 // How much of a chat a cloud model reads word for word, in characters (about 60,000 tokens). Far
 // more than a local model's window, but the whole of it is sent, and paid for, with every message:
