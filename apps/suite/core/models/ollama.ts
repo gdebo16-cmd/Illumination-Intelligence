@@ -7,7 +7,7 @@
 //
 //   askOllama(...)    send a request and get the whole reply back. Throws if anything goes wrong.
 //   ollamaChat(...)   the same request, but hands back the raw response, for callers that read the
-//                     reply a piece at a time (Umbra's live thinking, lib/umbra/agent.ts) or want
+//                     reply a piece at a time (Umbra's live thinking, features/umbra/server/agent.ts) or want
 //                     to read a failure's text themselves.
 //   ollamaEmbed(...)  turn texts into embeddings (core/chat/memory.ts).
 //
@@ -98,7 +98,7 @@ async function post(path: string, body: unknown, timeoutMs: number): Promise<Res
       throw new ModelError('Ollama took more than 5 minutes to start answering, so the request was stopped.', 'timeout');
     }
     // "(fetch failed)" is kept in the text on purpose: several pages look for it to say
-    // "Ollama isn't running" (lib/umbra/runs.ts, lib/umbra/tasks.ts, app/api/aegis/suggest).
+    // "Ollama isn't running" (features/umbra/server/runs.ts, features/umbra/server/tasks.ts, app/api/aegis/suggest).
     throw new ModelError('Couldn’t reach Ollama. Is it running? (fetch failed)', 'unreachable');
   }
 }

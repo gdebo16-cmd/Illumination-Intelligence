@@ -1,5 +1,5 @@
 # scripts/prod-restart.ps1 - the fixed "update and restart prod" sequence behind the restart_prod
-# tool (lib/umbra/prod-control.ts). It only runs after you tap Approve in a Flicker chat, and it
+# tool (features/umbra/server/prod-control.ts). It only runs after you tap Approve in a Flicker chat, and it
 # takes no commands from the Flicker: only the request id and the app's own paths.
 #
 #   1. git pull --ff-only illumen main in the repo. Stops if the repo isn't on main or the pull

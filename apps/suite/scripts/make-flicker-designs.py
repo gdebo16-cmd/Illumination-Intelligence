@@ -15,7 +15,7 @@ Run it from apps/suite with ComfyUI's Python (it has the picture tools installed
     C:\\Users\\gdebo\\AI\\ComfyUI_windows_portable\\python_embeded\\python.exe -I scripts\\make-flicker-designs.py
 
 To add a design: put <id>.png in assets/flicker-designs, add the id to DESIGNS below and to
-DESIGNS in config/umbra.ts, then run this again.
+DESIGNS in features/umbra/config/umbra.ts, then run this again.
 """
 import json
 import os
@@ -26,7 +26,7 @@ from PIL import Image
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SOURCE = os.path.join(ROOT, "assets", "flicker-designs")
 OUT = os.path.join(ROOT, "public", "umbra", "flames")
-MANIFEST = os.path.join(ROOT, "config", "umbra-flame-clips.json")
+MANIFEST = os.path.join(ROOT, "features", "umbra", "config", "flame-clips.json")
 
 DESIGNS = ["droplet", "leaf", "star", "stone", "umbra"]
 

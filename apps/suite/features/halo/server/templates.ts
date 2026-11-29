@@ -2206,6 +2206,6 @@ const flicker: Template = {
 
 export const TEMPLATES: readonly Template[] = [toggleSwitch, button, like, menu, progress, spinner, successCheck, background];
 
-// The Flicker template now lives in Umbra (app/(apps)/umbra/_components/FlickerMaker.tsx), so Halo's
+// The Flicker template now lives in Umbra (features/umbra/components/FlickerMaker.tsx), so Halo's
 // template list and its "describe it" box no longer offer it.
 export const FLICKER_TEMPLATE: Template = flicker;

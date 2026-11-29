@@ -2,7 +2,7 @@
 @import '../core/shell/styles/theme.css';
 @import '../core/shell/styles/base.css';
 @import '../features/prism/prism.css';
-@import './styles/umbra.css';
+@import '../features/umbra/umbra.css';
 @import '../core/shell/styles/shell.css';
 @import '../features/astra/astra.css';
 @import '../features/halo/halo.css';

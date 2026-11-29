@@ -1,4 +1,4 @@
-import { isCoderModel } from '../../config/umbra';
+import { isCoderModel } from '@/features/umbra/config/umbra';
 
 
 export const PAGE_MODELS = {
@@ -94,7 +94,7 @@ const THINKING_MODELS: readonly string[] = ['gemma4:12b', 'qwen3.5:9b', 'gpt-oss
 // On Auto the switch can stay on: it takes effect whenever Auto chooses a model that can think.
 export const canThink = (modelId: string) => modelId === AUTO_MODEL || isCloudModel(modelId) || THINKING_MODELS.includes(modelId);
 
-// "Thinking" models (Qwen 3, Gemma 4, GPT-OSS) reason privately before answering. For a bot (lib/umbra/agent.ts) that's slow
+// "Thinking" models (Qwen 3, Gemma 4, GPT-OSS) reason privately before answering. For a bot (features/umbra/server/agent.ts) that's slow
 // (20-90 s per step) and, in testing, often made them *describe* a tool instead of using it.
 // So unless a bot has "Think before answering" switched on, it uses the quick, decisive mode:
 // thinking off, or as low as the model allows.

@@ -3,7 +3,7 @@
 
 import { after, NextResponse } from 'next/server';
 import { getCurrentUserId, noProfile } from '@/core/db/user';
-import { getTask, runTaskNow } from '@/lib/umbra/tasks';
+import { getTask, runTaskNow } from '@/features/umbra/server/tasks';
 
 export async function POST(_req: Request, { params }: { params: Promise<{ taskId: string }> }) {
   const userId = await getCurrentUserId();

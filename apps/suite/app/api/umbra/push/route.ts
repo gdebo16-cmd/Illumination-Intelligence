@@ -1,4 +1,4 @@
-// /api/umbra/push - turn iPhone / browser notifications for Umbra approvals on or off (lib/umbra/push.ts).
+// /api/umbra/push - turn iPhone / browser notifications for Umbra approvals on or off (features/umbra/server/push.ts).
 //   GET                      -> { publicKey, devices }   what the browser needs to subscribe
 //   POST { subscription }    -> save this device
 //   POST { test: true }      -> send a test notification to your devices
@@ -6,7 +6,7 @@
 
 import { NextResponse } from 'next/server';
 import { getCurrentUserId, noProfile } from '@/core/db/user';
-import { isPushEndpoint, pushPublicKey, pushSubCount, removePushSub, savePushSub, sendTestPush } from '@/lib/umbra/push';
+import { isPushEndpoint, pushPublicKey, pushSubCount, removePushSub, savePushSub, sendTestPush } from '@/features/umbra/server/push';
 
 export async function GET() {
   const userId = await getCurrentUserId();

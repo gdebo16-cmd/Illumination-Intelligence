@@ -4,7 +4,7 @@
 
 import { NextResponse } from 'next/server';
 import { getCurrentUserId, noProfile } from '@/core/db/user';
-import { deleteNote, getBot, listNotes } from '@/lib/umbra/bots';
+import { deleteNote, getBot, listNotes } from '@/features/umbra/server/bots';
 
 type Params = { params: Promise<{ id: string }> };
 

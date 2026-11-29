@@ -9,7 +9,7 @@ import { customStyles } from '@/features/prism/server/lora/registry';
 import { JOB_MODELS, jobModel, type JobKind } from '@/core/models/job-models';
 import { findPrismModel } from '@/features/prism/config/models';
 import { params, str, type Capability, type CreatorContext } from './contract';
-import type { ToolResult } from '@/lib/umbra/types';
+import type { ToolResult } from '@/features/umbra/server/types';
 
 const SHAPES: Record<string, { width: number; height: number }> = {
   square: { width: 1024, height: 1024 },

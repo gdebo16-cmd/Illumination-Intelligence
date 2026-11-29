@@ -16,7 +16,7 @@ For each flicker in each video this:
        <id>.avif         resting animation: small, what phones load
        <id>.webp         the same for older browsers: bigger and half the frames
        <id>-dance.avif / <id>-dance.webp   only when the dance video exists
-  4. writes config/umbra-flame-clips.json, which tells the app the picture shape
+  4. writes features/umbra/config/flame-clips.json, which tells the app the picture shape
      and which flickers have a dance clip.
 
 Needs Python with PyAV, numpy and Pillow 11.3 or newer. ComfyUI's bundled Python has all three,
@@ -37,7 +37,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 ASSETS = os.path.join(ROOT, "assets")
 OUT = os.path.join(ROOT, "public", "umbra", "flames")
-MANIFEST = os.path.join(ROOT, "config", "umbra-flame-clips.json")
+MANIFEST = os.path.join(ROOT, "features", "umbra", "config", "flame-clips.json")
 
 # clip name -> (video file, ending added to the picture names)
 CLIPS = {

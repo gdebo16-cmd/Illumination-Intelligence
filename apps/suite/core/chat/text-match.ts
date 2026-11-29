@@ -5,7 +5,7 @@
 // fails, and the Flicker tries the same edit again and again. So when the exact text isn't there,
 // the file is searched line by line with a looser comparison (sameLine). If that finds exactly one
 // place, the file's own text for that place is used, so the change lands on what's really there.
-// Used by propose_edit (lib/umbra/code.ts) and host_edit (lib/umbra/host-tools.ts).
+// Used by propose_edit (features/umbra/server/code.ts) and host_edit (features/umbra/server/host-tools.ts).
 
 /** Text with only "\n" line breaks. */
 const lf = (text: string) => text.replace(/\r\n/g, '\n');

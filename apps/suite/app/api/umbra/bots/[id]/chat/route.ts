@@ -8,7 +8,7 @@
 //   { "type": "reply", "message": … }   the bot's answer, saved, with its steps
 //   { "type": "error", "error": "…" }   something went wrong
 //
-// The work itself is a background run (lib/umbra/runs.ts): it keeps going and is saved even if the
+// The work itself is a background run (features/umbra/server/runs.ts): it keeps going and is saved even if the
 // page goes away mid-reply. GET /api/umbra/bots/<id>/run shows its steps to a page that comes back.
 // While a run is going, another message to the same Flicker is queued (202 { queued }) and starts
 // when the current reply is done, instead of a second, colliding loop. { queue: true } always queues.
@@ -16,12 +16,12 @@
 import { NextResponse } from 'next/server';
 import { getCurrentUserId, noProfile } from '@/core/db/user';
 import { USERS } from '@/core/db/profiles';
-import { getBot } from '@/lib/umbra/bots';
-import { chatBusy, drainQueue, enqueueChat, startChatTurn } from '@/lib/umbra/runs';
-import { clearWorkError } from '@/lib/umbra/busy';
+import { getBot } from '@/features/umbra/server/bots';
+import { chatBusy, drainQueue, enqueueChat, startChatTurn } from '@/features/umbra/server/runs';
+import { clearWorkError } from '@/features/umbra/server/busy';
 import { canSeeImages } from '@/core/models/catalog';
 import { chatKey, PhotoError, preparePhotos, savePhotos, uploadedPhotos } from '@/core/chat/chat-images';
-import { getThread, NEW_THREAD_TITLE, renameThread } from '@/lib/umbra/threads';
+import { getThread, NEW_THREAD_TITLE, renameThread } from '@/features/umbra/server/threads';
 
 const MAX_MESSAGE = 4000;
 
@@ -51,7 +51,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (message.length > MAX_MESSAGE) {
     return NextResponse.json({ error: `Keep messages under ${MAX_MESSAGE} characters.` }, { status: 400 });
   }
-  // A message can be sent in one of the Flicker's threads (lib/umbra/threads.ts); none means its main chat.
+  // A message can be sent in one of the Flicker's threads (features/umbra/server/threads.ts); none means its main chat.
   const threadId = typeof body.thread === 'string' && body.thread ? body.thread : undefined;
   const thread = threadId ? getThread(userId, bot.id, threadId) : null;
   if (threadId && !thread) return NextResponse.json({ error: 'Conversation not found.' }, { status: 404 });
@@ -83,7 +83,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     return NextResponse.json({ queued }, { status: 202 });
   }
 
-  // 3. What the model reads (lib/umbra/runs.ts startChatTurn): the bot's character sheet, what it
+  // 3. What the model reads (features/umbra/server/runs.ts startChatTurn): the bot's character sheet, what it
   // remembers (core/chat/chat-memory.ts), the newest messages word for word, and the new message.
   // 4. Start the work in the background, then stream each event to the page as it happens.
   // If you leave the app, the phone drops this stream. The run doesn't depend on it: it keeps going

@@ -4,7 +4,7 @@
 
 import { NextResponse } from 'next/server';
 import { getCurrentUserId, noProfile } from '@/core/db/user';
-import { deleteBot, getBot, updateBot, validateBot } from '@/lib/umbra/bots';
+import { deleteBot, getBot, updateBot, validateBot } from '@/features/umbra/server/bots';
 
 type Params = { params: Promise<{ id: string }> };
 const notFound = () => NextResponse.json({ error: 'Flicker not found.' }, { status: 404 });

@@ -3,8 +3,8 @@
 
 import { NextResponse } from 'next/server';
 import { getCurrentUserId, noProfile } from '@/core/db/user';
-import { getBot } from '@/lib/umbra/bots';
-import { createTask, listTasks, validateTask } from '@/lib/umbra/tasks';
+import { getBot } from '@/features/umbra/server/bots';
+import { createTask, listTasks, validateTask } from '@/features/umbra/server/tasks';
 
 type Params = { params: Promise<{ id: string }> };
 

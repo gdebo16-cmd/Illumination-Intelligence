@@ -6,7 +6,7 @@
 // from core/models/job-models.ts, with an optional per-call `model` argument.
 
 import type { JobKind } from '@/core/models/job-models';
-import type { ToolContext, ToolDef, ToolResult } from '@/lib/umbra/types';
+import type { ToolContext, ToolDef, ToolResult } from '@/features/umbra/server/types';
 
 /** Who is calling: the profile and (for a bot) the Flicker. A page can pass botId: ''. */
 export type CreatorContext = Pick<ToolContext, 'userId' | 'botId' | 'priority' | 'progress'>;

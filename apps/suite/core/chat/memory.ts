@@ -202,7 +202,7 @@ export interface ExtractSource {
   table: 'Message' | 'UmbraMessage';
   column: 'conversationId' | 'bot_id';
   id: string;
-  /** A Flicker's chat only: which thread (lib/umbra/threads.ts). Left out or null for its main chat. */
+  /** A Flicker's chat only: which thread (features/umbra/server/threads.ts). Left out or null for its main chat. */
   thread?: string | null;
   /** For a Flicker's chat: which Flicker, so it can keep notes of its own. */
   bot?: { id: string; name: string };

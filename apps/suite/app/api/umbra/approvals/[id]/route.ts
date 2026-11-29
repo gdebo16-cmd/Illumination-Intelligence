@@ -1,10 +1,10 @@
 // POST /api/umbra/approvals/<id> - approve or deny something a Flicker asked to do that needs your
-// OK first (Prod control's restart_prod, lib/umbra/prod-control.ts).
+// OK first (Prod control's restart_prod, features/umbra/server/prod-control.ts).
 // Body: { approve: true } starts the fixed pull, build and restart sequence; { approve: false } does nothing.
 
 import { NextResponse } from 'next/server';
 import { getCurrentUserId } from '@/core/db/user';
-import { decideApproval } from '@/lib/umbra/prod-control';
+import { decideApproval } from '@/features/umbra/server/prod-control';
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const userId = await getCurrentUserId();

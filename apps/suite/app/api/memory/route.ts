@@ -8,7 +8,7 @@ import db from '@/core/db/db';
 import { getCurrentUserId, noProfile } from '@/core/db/user';
 import { listBotNotes, listSharedFacts, type Memory } from '@/core/chat/memory';
 import { chatMemoryOverview } from '@/core/chat/chat-memory';
-import { listBots } from '@/lib/umbra/bots';
+import { listBots } from '@/features/umbra/server/bots';
 
 const view = (m: Memory) => ({ id: m.id, fact: m.fact, category: m.category, updatedAt: m.updated_at });
 

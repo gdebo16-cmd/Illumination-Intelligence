@@ -1,15 +1,15 @@
 // GET    /api/umbra/bots/<id>/messages — the bot's chat history, oldest first, then your messages
-//        still waiting their turn (queued: true; lib/umbra/runs.ts)
+//        still waiting their turn (queued: true; features/umbra/server/runs.ts)
 // DELETE /api/umbra/bots/<id>/messages — clear the chat (the bot itself stays)
 // Add ?thread=<thread id> to read or clear one of its threads instead of its main chat
-// (lib/umbra/threads.ts).
+// (features/umbra/server/threads.ts).
 
 import { NextResponse } from 'next/server';
 import { getCurrentUserId, noProfile } from '@/core/db/user';
-import { clearMessages, getBot, listMessages } from '@/lib/umbra/bots';
-import { workHeaders } from '@/lib/umbra/busy';
-import { activeRun, chatBusy, queuedFor } from '@/lib/umbra/runs';
-import { getThread } from '@/lib/umbra/threads';
+import { clearMessages, getBot, listMessages } from '@/features/umbra/server/bots';
+import { workHeaders } from '@/features/umbra/server/busy';
+import { activeRun, chatBusy, queuedFor } from '@/features/umbra/server/runs';
+import { getThread } from '@/features/umbra/server/threads';
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -30,7 +30,7 @@ export async function GET(req: Request, { params }: Params) {
   const found = await ownedBot(req, params);
   if ('error' in found) return found.error;
   const headers = workHeaders(`bot:${found.bot.id}`);
-  // A background run (lib/umbra/runs.ts) also counts, e.g. a job another Flicker handed this one.
+  // A background run (features/umbra/server/runs.ts) also counts, e.g. a job another Flicker handed this one.
   if (chatBusy(found.bot.id)) headers['X-Umbra-Busy'] = '1';
   const queued = queuedFor(found.bot.id, found.threadId).map((q) => ({
     id: `queued-${q.id}`, role: 'user' as const, content: q.message, createdAt: q.createdAt, queued: true,

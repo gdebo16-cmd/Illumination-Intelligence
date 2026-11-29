@@ -5,7 +5,7 @@ import { NextResponse } from 'next/server';
 import db from '@/core/db/db';
 import { getCurrentUserId, noProfile } from '@/core/db/user';
 import { addMemory, FACT_MAX_CHARS, isCategory } from '@/core/chat/memory';
-import { getBot } from '@/lib/umbra/bots';
+import { getBot } from '@/features/umbra/server/bots';
 
 export async function POST(req: Request) {
   const userId = await getCurrentUserId();

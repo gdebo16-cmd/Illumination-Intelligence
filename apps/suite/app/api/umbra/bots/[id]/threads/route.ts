@@ -1,15 +1,15 @@
 // GET  /api/umbra/bots/<id>/threads — this Flicker's threads, the one used most recently first
 // POST /api/umbra/bots/<id>/threads — start a new thread: { title? }
 //
-// A thread is a separate conversation with the same Flicker (lib/umbra/threads.ts). Its messages
+// A thread is a separate conversation with the same Flicker (features/umbra/server/threads.ts). Its messages
 // are read and sent through the usual chat addresses with the thread's id:
 //   GET  /api/umbra/bots/<id>/messages?thread=<thread id>
 //   POST /api/umbra/bots/<id>/chat      with "thread": "<thread id>"
 
 import { connection, NextResponse } from 'next/server';
 import { getCurrentUserId, noProfile } from '@/core/db/user';
-import { getBot } from '@/lib/umbra/bots';
-import { createThread, listThreads } from '@/lib/umbra/threads';
+import { getBot } from '@/features/umbra/server/bots';
+import { createThread, listThreads } from '@/features/umbra/server/threads';
 
 type Params = { params: Promise<{ id: string }> };
 const notFound = () => NextResponse.json({ error: 'Flicker not found.' }, { status: 404 });

@@ -4,7 +4,7 @@
 
 import { NextResponse } from 'next/server';
 import { getCurrentUserId, noProfile } from '@/core/db/user';
-import { deleteTask, setTaskEnabled, updateTask, validateTask } from '@/lib/umbra/tasks';
+import { deleteTask, setTaskEnabled, updateTask, validateTask } from '@/features/umbra/server/tasks';
 
 type Params = { params: Promise<{ taskId: string }> };
 const notFound = () => NextResponse.json({ error: 'Task not found.' }, { status: 404 });

@@ -157,7 +157,7 @@
 .umbra-edit.is-applied .umbra-edit-status { color: #8be9a8; }
 .umbra-edit.is-failed .umbra-edit-status { color: #ffb4b4; }
 /* #endregion umbra code helper */
-/* #region umbra prod control: the Approve / Deny card for restart_prod (lib/umbra/prod-control.ts) */
+/* #region umbra prod control: the Approve / Deny card for restart_prod (features/umbra/server/prod-control.ts) */
 /* It reuses the code helper's card (.umbra-edit); these are the parts only it has. */
 .umbra-approval-title { font-weight: 600; font-size: 0.9rem; color: #e5e7f0; }
 .umbra-approval-steps { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.8rem; line-height: 1.4; color: #b8bad0; }
@@ -208,7 +208,7 @@
   .umbra-chat .umbra-input { padding-bottom: max(0.75rem, calc(env(safe-area-inset-bottom) + 2px)); }}
 /* #endregion phone fit */
 
-/* #region A handed-off job's steps (lib/umbra/runs.ts) */
+/* #region A handed-off job's steps (features/umbra/server/runs.ts) */
 /* A step done by another Flicker: its flame, its own steps indented underneath. */
 .umbra-step.is-teammate {
   align-items: flex-start;

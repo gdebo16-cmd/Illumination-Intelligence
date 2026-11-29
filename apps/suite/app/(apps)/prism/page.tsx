@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import Prism from '../../../features/prism/components/Prism';
+import Prism from '@/features/prism/components/Prism';
 
 export const metadata: Metadata = { title: 'Prism' };
 

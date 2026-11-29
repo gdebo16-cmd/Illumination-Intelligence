@@ -2,7 +2,7 @@
 
 import { NextResponse } from 'next/server';
 import { getCurrentUserId, noProfile } from '@/core/db/user';
-import { readBlenderJobFile } from '@/lib/umbra/eclipse-tools';
+import { readBlenderJobFile } from '@/features/umbra/server/eclipse-tools';
 
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const userId = await getCurrentUserId();

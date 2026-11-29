@@ -1,6 +1,6 @@
 // GET /api/umbra/looks/<id> — a Flicker look made in Halo (the Lottie .json), for the avatar to play.
 
-import { readLook } from '@/lib/umbra/looks';
+import { readLook } from '@/features/umbra/server/looks';
 
 type Params = { params: Promise<{ id: string }> };
 

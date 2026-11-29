@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 
 // /lumen used to be the Lumen chat app. Chat now lives with your primary Flicker in Umbra
-// (lib/umbra/primary.ts), so this address just sends you there: old links and home-screen
+// (features/umbra/server/primary.ts), so this address just sends you there: old links and home-screen
 // icons keep working. With no primary picked yet it opens Umbra, where you choose one.
 export default function LumenPage() {
   const router = useRouter();

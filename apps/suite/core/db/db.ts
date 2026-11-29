@@ -2,7 +2,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
-import { RETIRED_BOT_MODELS } from '@/config/umbra';
+import { RETIRED_BOT_MODELS } from '@/features/umbra/config/umbra';
 
 const DATA_DIR = path.join(process.cwd(), 'data');
 fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -169,7 +169,7 @@ db.exec(`
     user_id TEXT NOT NULL,
     title TEXT NOT NULL,
     instructions TEXT NOT NULL,
-    schedule TEXT NOT NULL,          -- JSON, see config/umbra-schedule.ts
+    schedule TEXT NOT NULL,          -- JSON, see features/umbra/config/schedule.ts
     enabled INTEGER NOT NULL DEFAULT 1,
     nextRunAt TEXT,                  -- ISO time; NULL = not scheduled
     lastRunAt TEXT,
@@ -212,7 +212,7 @@ addColumn('UmbraBot', 'tools', "TEXT NOT NULL DEFAULT '[]'");
 addColumn('UmbraMessage', 'steps', 'TEXT');
 
 // Teams (a leader Flicker plus teammates) were removed on 2026-11-28: nobody used them, and a
-// Flicker can already hand work to another one (lib/umbra/runs.ts). A database made before then
+// Flicker can already hand work to another one (features/umbra/server/runs.ts). A database made before then
 // still has the empty tables UmbraTeam, UmbraTeamMember and UmbraTeamMessage; nothing reads them.
 // The team_id columns below are left from then too: always empty now.
 addColumn('UmbraTask', 'team_id', 'TEXT');
@@ -269,10 +269,10 @@ addColumn('UmbraBot', 'think', 'INTEGER NOT NULL DEFAULT 0');
 // Its folder is code_folder; notes_file is the project's notes (like AGENTS.md), '' to look for one.
 addColumn('UmbraBot', 'kind', "TEXT NOT NULL DEFAULT 'flicker'");
 addColumn('UmbraBot', 'notes_file', "TEXT NOT NULL DEFAULT ''");
-// Which side of Umbra a Flicker belongs to: 'helper' (everyday) or 'coder' (config/umbra.ts BotMode).
+// Which side of Umbra a Flicker belongs to: 'helper' (everyday) or 'coder' (features/umbra/config/umbra.ts BotMode).
 addColumn('UmbraBot', 'mode', "TEXT NOT NULL DEFAULT 'helper'");
 // The Code tutor's learning log: per project, what you understand ('understood') and what is still
-// fuzzy ('fuzzy'), one row per topic. Kept apart from the shared Memory facts. lib/umbra/tutor.ts
+// fuzzy ('fuzzy'), one row per topic. Kept apart from the shared Memory facts. features/umbra/server/tutor.ts
 db.exec(`
   CREATE TABLE IF NOT EXISTS UmbraLearning (
     id TEXT PRIMARY KEY,
@@ -286,7 +286,7 @@ db.exec(`
   );
   CREATE UNIQUE INDEX IF NOT EXISTS idx_umbra_learning_topic ON UmbraLearning (bot_id, topic);
 `);
-// Changes the Code helper suggested, waiting for (or after) your OK. lib/umbra/code.ts
+// Changes the Code helper suggested, waiting for (or after) your OK. features/umbra/server/code.ts
 db.exec(`
   CREATE TABLE IF NOT EXISTS UmbraCodeEdit (
     id TEXT PRIMARY KEY,
@@ -354,7 +354,7 @@ addColumn('UmbraMessage', 'work_log', 'TEXT');
 // Why a reply is waiting for the user to say continue (shown as a Continue button in the chat).
 addColumn('UmbraMessage', 'continue_reason', 'TEXT');
 // Threads: a Flicker can have several conversations besides its main, ongoing chat
-// (lib/umbra/threads.ts). A message with no thread_id belongs to the main chat, as every message
+// (features/umbra/server/threads.ts). A message with no thread_id belongs to the main chat, as every message
 // did before threads existed.
 addColumn('UmbraMessage', 'thread_id', 'TEXT');
 db.exec(`

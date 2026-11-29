@@ -3,7 +3,7 @@
 
 import { NextResponse } from 'next/server';
 import { getCurrentUserId, noProfile } from '@/core/db/user';
-import { deleteRun, markRunRead } from '@/lib/umbra/tasks';
+import { deleteRun, markRunRead } from '@/features/umbra/server/tasks';
 
 type Params = { params: Promise<{ runId: string }> };
 const notFound = () => NextResponse.json({ error: 'Report not found.' }, { status: 404 });

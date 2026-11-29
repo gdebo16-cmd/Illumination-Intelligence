@@ -1,4 +1,4 @@
-import BotGallery from './_components/BotGallery';
+import BotGallery from '@/features/umbra/components/BotGallery';
 
 export default function UmbraPage() {
   return <BotGallery />;

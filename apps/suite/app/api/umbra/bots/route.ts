@@ -3,8 +3,8 @@
 
 import { connection, NextResponse } from 'next/server';
 import { getCurrentUserId, noProfile } from '@/core/db/user';
-import { createBot, listBots, validateBot } from '@/lib/umbra/bots';
-import { isBotMode } from '@/config/umbra';
+import { createBot, listBots, validateBot } from '@/features/umbra/server/bots';
+import { isBotMode } from '@/features/umbra/config/umbra';
 
 export async function GET(req: Request) {
   await connection();

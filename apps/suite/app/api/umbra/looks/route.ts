@@ -3,7 +3,7 @@
 
 import { NextResponse } from 'next/server';
 import { getCurrentUserId, noProfile } from '@/core/db/user';
-import { listLooks, saveLook } from '@/lib/umbra/looks';
+import { listLooks, saveLook } from '@/features/umbra/server/looks';
 
 export async function POST(req: Request) {
   const userId = await getCurrentUserId();

@@ -1,4 +1,4 @@
-import BotForm from '../_components/BotForm';
+import BotForm from '@/features/umbra/components/BotForm';
 
 export default function NewBotPage() {
   return <BotForm />;

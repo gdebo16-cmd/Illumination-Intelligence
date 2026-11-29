@@ -36,7 +36,7 @@ export interface ChatRef {
   table: 'Message' | 'UmbraMessage';
   column: 'conversationId' | 'bot_id';
   id: string;
-  /** A Flicker's chat only: which thread (lib/umbra/threads.ts). Left out or null for its main chat. */
+  /** A Flicker's chat only: which thread (features/umbra/server/threads.ts). Left out or null for its main chat. */
   thread?: string | null;
 }
 
@@ -127,7 +127,7 @@ type Row = { rid: number; role: string; content: string; images: string | null; 
 
 function messagesAfter(chat: ChatRef, rowid: number, limit = -1): (HistoryMessage & { createdAt: string })[] {
   // Table and column come from the fixed ChatRef makers above, never from a request.
-  // Only a Flicker's own chat keeps work logs (lib/umbra/bots.ts addMessage).
+  // Only a Flicker's own chat keeps work logs (features/umbra/server/bots.ts addMessage).
   const workLog = chat.table === 'UmbraMessage' ? 'work_log AS workLog' : 'NULL AS workLog';
   // A Flicker's messages are split by thread; no thread is its main chat.
   const flicker = chat.table === 'UmbraMessage';
@@ -176,7 +176,7 @@ const EPISODE_COUNT = 3;
 
 /**
  * Recall looks through every conversation with the same Flicker (its main chat and all its threads,
- * lib/umbra/threads.ts), not only the one being talked in: "we went over this last week" should work
+ * features/umbra/server/threads.ts), not only the one being talked in: "we went over this last week" should work
  * even when last week was another conversation. It never crosses to a different Flicker.
  */
 const flickerChats = (chat: ChatRef): [string, string] => [chatKey.umbra(chat.id), `${chatKey.umbra(chat.id)}:%`];
@@ -460,7 +460,7 @@ function ownedChats(userId: string): Map<string, { kind: ChatMemoryView['kind'];
   for (const b of db.prepare('SELECT id, name FROM UmbraBot WHERE user_id = ?').all(userId) as { id: string; name: string }[]) {
     owned.set(chatKey.umbra(b.id), { kind: 'flicker', title: b.name, href: `/umbra/${b.id}` });
   }
-  // A Flicker's threads each keep their own summary (lib/umbra/threads.ts).
+  // A Flicker's threads each keep their own summary (features/umbra/server/threads.ts).
   const threads = db
     .prepare('SELECT t.id, t.bot_id AS botId, t.title, b.name FROM UmbraThread t JOIN UmbraBot b ON b.id = t.bot_id WHERE t.user_id = ?')
     .all(userId) as { id: string; botId: string; title: string; name: string }[];

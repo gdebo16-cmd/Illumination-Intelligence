@@ -7,7 +7,7 @@
 //
 // The rest of the app talks to models in Ollama's format (core/models/ollama.ts). claudeChat()
 // takes that same request, rewrites it for Claude's Messages API, and hands back a response in
-// Ollama's format again, whole or in pieces. So the agent loop (lib/umbra/agent.ts) treats Claude
+// Ollama's format again, whole or in pieces. So the agent loop (features/umbra/server/agent.ts) treats Claude
 // like any other online model. Like them, it uses none of this PC's graphics memory.
 //
 // Setup (once): on claude.ai open Settings > Billing > API credits and link a Console

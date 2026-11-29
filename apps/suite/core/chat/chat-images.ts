@@ -32,7 +32,7 @@ const fileFor = (id: string) => path.join(IMAGE_DIR, `${id}.jpg`);
 /** Which chat a photo belongs to. */
 export const chatKey = {
   lumen: (conversationId: string) => `lumen:${conversationId}`,
-  // A Flicker's main chat, or one of its threads (lib/umbra/threads.ts).
+  // A Flicker's main chat, or one of its threads (features/umbra/server/threads.ts).
   umbra: (botId: string, threadId?: string | null) => (threadId ? `umbra:${botId}:${threadId}` : `umbra:${botId}`),
 };
 

@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
-import UmbraShell from './_components/UmbraShell';
+import UmbraShell from '@/features/umbra/components/UmbraShell';
 
 export const metadata: Metadata = { title: 'Umbra' };
 

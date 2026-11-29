@@ -1,10 +1,10 @@
 // GET /api/umbra/primary — your primary Flicker: { botId } (null when none is picked)
 // PUT /api/umbra/primary — pick it: { botId }, or { botId: null } for none. Picking one also brings
-// the profile's older Lumen chats into it (lib/umbra/lumen-import.ts): { botId, imported }.
+// the profile's older Lumen chats into it (features/umbra/server/lumen-import.ts): { botId, imported }.
 
 import { connection, NextResponse } from 'next/server';
 import { getCurrentUserId, noProfile } from '@/core/db/user';
-import { clearPrimaryFlicker, getPrimaryFlicker, importLumenToPrimary, setPrimaryFlicker } from '@/lib/umbra/primary';
+import { clearPrimaryFlicker, getPrimaryFlicker, importLumenToPrimary, setPrimaryFlicker } from '@/features/umbra/server/primary';
 
 export async function GET() {
   await connection();

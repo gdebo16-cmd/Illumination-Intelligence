@@ -3,8 +3,8 @@
 
 import { NextResponse } from 'next/server';
 import { getCurrentUserId, noProfile } from '@/core/db/user';
-import { getBot } from '@/lib/umbra/bots';
-import { forgetLearning, listLearning } from '@/lib/umbra/tutor';
+import { getBot } from '@/features/umbra/server/bots';
+import { forgetLearning, listLearning } from '@/features/umbra/server/tutor';
 
 type Params = { params: Promise<{ id: string }> };
 const notFound = () => NextResponse.json({ error: 'Project not found.' }, { status: 404 });

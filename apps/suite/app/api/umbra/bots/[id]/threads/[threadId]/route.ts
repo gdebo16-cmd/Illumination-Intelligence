@@ -3,8 +3,8 @@
 
 import { NextResponse } from 'next/server';
 import { getCurrentUserId, noProfile } from '@/core/db/user';
-import { activeRun } from '@/lib/umbra/runs';
-import { deleteThread, getThread, renameThread } from '@/lib/umbra/threads';
+import { activeRun } from '@/features/umbra/server/runs';
+import { deleteThread, getThread, renameThread } from '@/features/umbra/server/threads';
 
 type Params = { params: Promise<{ id: string; threadId: string }> };
 const notFound = () => NextResponse.json({ error: 'Conversation not found.' }, { status: 404 });

@@ -1,4 +1,4 @@
-// core/creators/index.ts - the shared capability registry. Flickers (lib/umbra/tools.ts) and, later, the
+// core/creators/index.ts - the shared capability registry. Flickers (features/umbra/server/tools.ts) and, later, the
 // Creator's Canvas plugins read the same list. Add a creator's actions here once.
 
 import { asTool, type Capability } from './contract';

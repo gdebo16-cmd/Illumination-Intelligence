@@ -52,7 +52,7 @@ Every path in this file is written from the top of the repo, so `apps/suite/lib/
 
 - **Claude is a model Flickers can use (2026-11-28).** `apps/suite/core/models/claude.ts` takes the same request
   the local Ollama takes, rewrites it for Anthropic's Messages API and hands the reply back in Ollama's format,
-  so `lib/umbra/agent.ts` needs no special handling. Two models are offered (`claude-sonnet-5-5`,
+  so `features/umbra/server/agent.ts` needs no special handling. Two models are offered (`claude-sonnet-5-5`,
   `claude-haiku-5-5`), only when a Flicker is set to one by name. Spending is tallied in its own pot
   (`core/models/cloud-budget.ts`, "claude", $100 a month by default: the API credit that comes with Gabriel's Claude
   plan). Needs `ANTHROPIC_API_KEY` in `apps/suite/.env`, which Gabriel adds himself. It works
@@ -60,10 +60,10 @@ Every path in this file is written from the top of the repo, so `apps/suite/lib/
 - **Refract was removed (2026-11-28).** The VirtualBox workshop, its pages, its Flicker tools (`refract_*`), the
   repo dropdown and the GitHub pull-request code are gone; it had been used once. The virtual machine itself is
   still on the PC in VirtualBox (about 9.5 GB) until Gabriel deletes it. `check_page` now opens localhost pages only.
-  A run can still carry a `workshop` repo (`lib/umbra/runs.ts`), but nothing sets one.
+  A run can still carry a `workshop` repo (`features/umbra/server/runs.ts`), but nothing sets one.
 - **The Lumen chat app was removed (2026-11-28).** Chat is the primary Flicker's chat in Umbra. `/lumen` only
   redirects there. Picking a primary copies that profile's old Lumen conversations into its threads and moves
-  their artifacts (`lib/umbra/lumen-import.ts`). The old `Conversation` and `Message` tables are kept, unread,
+  their artifacts (`features/umbra/server/lumen-import.ts`). The old `Conversation` and `Message` tables are kept, unread,
   as a backup. "lumen" is still the id of the suite's base color theme and of the home-screen icons.
 - **Teams were removed (2026-11-28).** Nobody had made one, and a Flicker can already hand a job to
   another Flicker from its own chat (`delegate_to_flicker` in `apps/suite/lib/umbra/runs.ts`). An older
@@ -89,8 +89,8 @@ Every path in this file is written from the top of the repo, so `apps/suite/lib/
 
 - `npm run dev` (port 3001) while working on the code; changes to pages show up straight away.
   Changes to server code under `apps/suite/lib/` that the server has already loaded do NOT show up: the old
-  code keeps running, even though routes that call it are new (seen 2026-11-28 with `lib/umbra/bots.ts` and
-  `lib/umbra/primary.ts`). Stop the dev server and start it again after changing `lib/`. Saving a change
+  code keeps running, even though routes that call it are new (seen 2026-11-28 with `features/umbra/server/bots.ts` and
+  `features/umbra/server/primary.ts`). Stop the dev server and start it again after changing `lib/`. Saving a change
   to `apps/suite/next.config.ts` also makes it restart itself.
 - The live app (port 3000) is what the phone uses. Run it ONLY through `suite.cmd` in the top folder
   (`tools/suite/suite.ps1`): `suite status`, `start`, `stop`, `restart`, `rebuild`, `rollback`.

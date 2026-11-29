@@ -1,4 +1,4 @@
-// /api/umbra/bots/<id>/coder - a Coder Flicker's settings and Checklist queue (lib/umbra/coder-queue.ts).
+// /api/umbra/bots/<id>/coder - a Coder Flicker's settings and Checklist queue (features/umbra/server/coder-queue.ts).
 //   GET                                              -> { testFirst, queue }
 //   POST { testFirst: boolean }                      -> turn Test-first mode on or off
 //   POST { action: 'start', checklist, workspace }   -> start working through a checklist, one item per run
@@ -7,12 +7,12 @@
 
 import { NextResponse } from 'next/server';
 import { getCurrentUserId, noProfile } from '@/core/db/user';
-import { getBot } from '@/lib/umbra/bots';
-import { drainQueue, enqueueChat } from '@/lib/umbra/runs';
-import { getQueue, setTestFirst, startQueue, stopQueue, testFirstOn } from '@/lib/umbra/coder-queue';
-import { resolveWorkspaceRoot } from '@/lib/umbra/workspace-root';
-import { CODER_ENGINE } from '@/config/umbra';
-import { aiderBusy, startAiderQueue, stopAider } from '@/lib/umbra/aider-engine';
+import { getBot } from '@/features/umbra/server/bots';
+import { drainQueue, enqueueChat } from '@/features/umbra/server/runs';
+import { getQueue, setTestFirst, startQueue, stopQueue, testFirstOn } from '@/features/umbra/server/coder-queue';
+import { resolveWorkspaceRoot } from '@/features/umbra/server/workspace-root';
+import { CODER_ENGINE } from '@/features/umbra/config/umbra';
+import { aiderBusy, startAiderQueue, stopAider } from '@/features/umbra/server/aider-engine';
 
 async function coderBot(params: Promise<{ id: string }>) {
   const userId = await getCurrentUserId();
@@ -46,7 +46,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     const workspace = given ? resolveWorkspaceRoot(given) : null;
     if (given && !workspace) return NextResponse.json({ error: 'That project folder doesn\u2019t exist.' }, { status: 400 });
     if (CODER_ENGINE === 'aider') {
-      // Umbra plans, Aider builds, Umbra gates (lib/umbra/aider-engine.ts). Needs a project folder.
+      // Umbra plans, Aider builds, Umbra gates (features/umbra/server/aider-engine.ts). Needs a project folder.
       if (!workspace) return NextResponse.json({ error: 'Say which project folder to work in.' }, { status: 400 });
       if (aiderBusy(bot.id)) return NextResponse.json({ error: 'An Aider run is already going for this Flicker.' }, { status: 409 });
       startQueue(userId, bot.id, checklist, workspace, Number(body.maxItems) || undefined);
