@@ -90,8 +90,16 @@ switch ($Command.ToLower()) {
     $target = Get-SuiteNextDir
     $before = Get-SuiteLiveDir
     Write-Host "Building into $target. The running app (on $before) is not touched. This takes a few minutes..."
+    # Each build leaves a "types" folder listing the pages it had. The build's type check reads
+    # every build folder's list (tsconfig.json), so a list from before a page was removed makes
+    # the new build fail. Only the type check reads these: the running app does not.
+    foreach ($dir in @('.next', '.next-check', '.next-a', '.next-b')) {
+      if ($dir -eq $target) { continue }
+      $stale = Join-Path $SuiteApp (Join-Path $dir 'types')
+      if (Test-Path -LiteralPath $stale) { Remove-Item -LiteralPath $stale -Recurse -Force -ErrorAction SilentlyContinue }
+    }
     $env:SUITE_DIST_DIR = $target
-    $build = Start-Process -FilePath 'cmd.exe' -ArgumentList "/d /c npm run build > `"$SuiteBuildLog`" 2>&1" -WorkingDirectory $SuiteApp -WindowStyle Hidden -PassThru
+    $build =Start-Process -FilePath 'cmd.exe' -ArgumentList "/d /c npm run build > `"$SuiteBuildLog`" 2>&1" -WorkingDirectory $SuiteApp -WindowStyle Hidden -PassThru
     $null = $build.Handle
     $build.WaitForExit()
     if ($build.ExitCode -ne 0 -or -not (Test-SuiteBuild $target)) {
