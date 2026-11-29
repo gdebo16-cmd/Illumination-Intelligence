@@ -20,6 +20,7 @@
 
 import 'server-only';
 import { CLAUDE_PRICES } from '@/config/cloud-prices';
+import { CLAUDE_WORKSPACE_ID } from '@/config/models';
 import { limitProblem, record } from '@/lib/cloud-budget';
 
 const API_URL = (process.env.ANTHROPIC_API_URL ?? 'https://api.anthropic.com').replace(/\/+$/, '');
@@ -31,6 +32,8 @@ const TIMEOUT_MS = 15 * 60_000;
 
 const NOT_SET_UP = 'Claude isn’t set up yet. Add ANTHROPIC_API_KEY to apps/suite/.env and restart, or pick a local fish.';
 const claudeKey = () => process.env.ANTHROPIC_API_KEY?.trim() || null;
+/** The Console workspace to bill, for a key that isn't tied to one (config/models.ts). */
+const claudeWorkspace = () => process.env.ANTHROPIC_WORKSPACE_ID?.trim() || CLAUDE_WORKSPACE_ID;
 /** Why Claude can't be used right now, or null when it can: no key, or the monthly limit is used up. */
 export const claudeProblem = () => (claudeKey() ? limitProblem('claude') : NOT_SET_UP);
 
@@ -179,7 +182,12 @@ async function send(key: string, body: Block): Promise<Response> {
   try {
     return await fetch(`${API_URL}/v1/messages`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-api-key': key, 'anthropic-version': API_VERSION },
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': key,
+        'anthropic-version': API_VERSION,
+        ...(claudeWorkspace() ? { 'anthropic-workspace-id': claudeWorkspace() } : {}),
+      },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
@@ -199,6 +207,9 @@ async function problemFrom(res: Response): Promise<string> {
     // not JSON: keep the text
   }
   if (res.status === 401 || res.status === 403) return 'Claude turned the key down. Check ANTHROPIC_API_KEY in apps/suite/.env.';
+  if (/anthropic-workspace-id|scoped to a workspace/i.test(detail)) {
+    return 'Claude needs to know which workspace to use. Put its id in CLAUDE_WORKSPACE_ID (apps/suite/config/models.ts), or use an API key made inside a workspace.';
+  }
   if (/credit balance/i.test(detail)) return 'This month’s Claude credit is used up. It comes back with your next billing month. Local fish still work.';
   if (res.status === 429) return 'Claude is being asked too much at once. Wait a minute and try again.';
   if (res.status === 529 || res.status >= 500) return 'Claude’s servers are busy right now. Try again in a moment, or pick a local fish.';
