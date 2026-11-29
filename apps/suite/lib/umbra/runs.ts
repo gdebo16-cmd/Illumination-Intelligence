@@ -293,7 +293,8 @@ async function waitForRun(runId: string, userId: string, ms: number): Promise<Ru
 export function friendlyRunError(err: unknown, bot: Bot): string {
   const text = (err as Error)?.message ?? '';
   if (/fetch failed|ECONNREFUSED/i.test(text)) return 'Ollama isn’t running, so the bot can’t think right now.';
-  if (/not found/i.test(text)) return `The model ${bot.model} isn’t installed. Pick another in the bot’s settings.`;
+  // An online model's own refusal ("Cloud error …") is passed on as it is, further down.
+  if (/not found/i.test(text) && !/^Cloud error/i.test(text)) return `The model ${bot.model} isn’t installed. Pick another in the bot’s settings.`;
   return text || 'Something went wrong.';
 }
 

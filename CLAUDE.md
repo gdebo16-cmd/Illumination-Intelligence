@@ -55,8 +55,8 @@ Every path in this file is written from the top of the repo, so `apps/suite/lib/
   so `lib/umbra/agent.ts` needs no special handling. Two models are offered (`claude-sonnet-5-5`,
   `claude-haiku-5-5`), only when a Flicker is set to one by name. Spending is tallied in its own pot
   (`lib/cloud-budget.ts`, "claude", $100 a month by default: the API credit that comes with Gabriel's Claude
-  plan). Needs `ANTHROPIC_API_KEY` in `apps/suite/.env`, which Gabriel adds himself. It was checked against a
-  stand-in server only; the first real chat is the real test.
+  plan). Needs `ANTHROPIC_API_KEY` in `apps/suite/.env`, which Gabriel adds himself. It works
+  against the real service (tested 2026-11-28 with both models and a tool call).
 - **Refract was removed (2026-11-28).** The VirtualBox workshop, its pages, its Flicker tools (`refract_*`), the
   repo dropdown and the GitHub pull-request code are gone; it had been used once. The virtual machine itself is
   still on the PC in VirtualBox (about 9.5 GB) until Gabriel deletes it. `check_page` now opens localhost pages only.

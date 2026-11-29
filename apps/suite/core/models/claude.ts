@@ -15,8 +15,9 @@
 //   ANTHROPIC_API_KEY=...
 // and restart the app.
 //
-// NOT YET TRIED AGAINST THE REAL SERVICE (written 2026-11-28, before a key existed). The request
-// rules for these models are in the notes at claudeThinking() below.
+// First worked against the real service on 2026-11-28: Haiku and Sonnet, each asking for the
+// calculator tool and using its result. The request rules for these models are in the notes at
+// claudeThinking() below.
 
 import 'server-only';
 import { CLAUDE_PRICES } from '@/config/cloud-prices';
@@ -178,7 +179,18 @@ function requestBody(req: ClaudeRequest, withThinking: boolean): Block {
 
 // ------------------------------------------------------------------ sending
 
+/**
+ * Send one request. A key made inside a workspace needs nothing more. A key that isn't tied to one
+ * is refused until the request names a workspace, so then it is sent again with the id on file.
+ */
 async function send(key: string, body: Block): Promise<Response> {
+  const first = await post(key, body, false);
+  if (first.status !== 400 || !claudeWorkspace()) return first;
+  const why = await first.clone().text().catch(() => '');
+  return /anthropic-workspace-id|scoped to a workspace/i.test(why) ? post(key, body, true) : first;
+}
+
+async function post(key: string, body: Block, nameWorkspace: boolean): Promise<Response> {
   try {
     return await fetch(`${API_URL}/v1/messages`, {
       method: 'POST',
@@ -186,7 +198,7 @@ async function send(key: string, body: Block): Promise<Response> {
         'Content-Type': 'application/json',
         'x-api-key': key,
         'anthropic-version': API_VERSION,
-        ...(claudeWorkspace() ? { 'anthropic-workspace-id': claudeWorkspace() } : {}),
+        ...(nameWorkspace ? { 'anthropic-workspace-id': claudeWorkspace() } : {}),
       },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(TIMEOUT_MS),
