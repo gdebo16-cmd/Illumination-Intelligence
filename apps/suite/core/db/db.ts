@@ -54,7 +54,7 @@ db.exec('CREATE INDEX IF NOT EXISTS idx_conversation_user ON Conversation (user_
 db.exec(`
   CREATE TABLE IF NOT EXISTS memories (
     id                     INTEGER PRIMARY KEY AUTOINCREMENT,
-    user_id                TEXT    NOT NULL,                 -- separates you and your wife
+    user_id                TEXT    NOT NULL,                 -- keeps one profile apart from another
     fact                   TEXT    NOT NULL,                 -- one short, self-contained statement
     category               TEXT    NOT NULL DEFAULT 'other', -- profile | preference | project | people | other
     source_conversation_id TEXT,                             -- which chat it came from

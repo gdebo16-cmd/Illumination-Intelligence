@@ -58,3 +58,6 @@ apps/*/data/
 *.db-shm
 *.sqlite
 *.sqlite3
+
+# The Project Twilight plan documents: kept on this PC only (they name the people who use the app).
+docs/twilight/

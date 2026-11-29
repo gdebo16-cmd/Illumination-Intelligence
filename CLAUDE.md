@@ -73,7 +73,9 @@ When one app needs something another app has, it asks core, and core hands over 
 ### The asset index (Project Twilight step B1, 2026-11-28)
 
 The plan and the contract it follows are in `docs/twilight/` (`twilight-plan.md`, `twilight-contract.md`, and
-`twilight-status.md` for where things stand). Read them before changing anything about assets or plugins.
+`twilight-status.md` for where things stand). Read them before changing anything about assets or plugins. That folder is
+kept out of git (`.gitignore`): the documents name the people who use the app, and the GitHub repo is public.
+Never add it, or anyone's name, to a commit.
 
 - An **asset** is one made thing. `apps/suite/core/assets/assets.ts` keeps two tables, `Asset` (id, whose, type,
   which creator, who made it, title, state, when) and `AssetLink` (parent, child, relation such as `edit`,
