@@ -1,5 +1,5 @@
 // GET  /api/aria/sounds[?asset=<id>] — your sounds, newest first (and that one too, however old it is)
-// POST /api/aria/sounds — start making one: { prompt, kind, seconds, expand } and, for a song, { lyrics, speed, mood }. Answers right away; the sound is made in the background.
+// POST /api/aria/sounds — start making one: { prompt, kind, seconds, expand } and, for a song, { lyrics, speed, mood }; for a video, { video: <asset id> }. Answers right away; the sound is made in the background.
 
 import { connection, NextResponse } from 'next/server';
 import { getCurrentUserId, noProfile } from '@/core/db/user';
@@ -19,7 +19,7 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const userId = await getCurrentUserId();
   if (!userId) return noProfile();
-  const body = (await req.json().catch(() => ({}))) as { prompt?: unknown; kind?: unknown; seconds?: unknown; expand?: unknown; lyrics?: unknown; speed?: unknown; mood?: unknown };
+  const body = (await req.json().catch(() => ({}))) as { prompt?: unknown; kind?: unknown; seconds?: unknown; expand?: unknown; lyrics?: unknown; speed?: unknown; mood?: unknown; video?: unknown };
   try {
     return NextResponse.json(startSound(userId, body), { status: 201 });
   } catch (err) {

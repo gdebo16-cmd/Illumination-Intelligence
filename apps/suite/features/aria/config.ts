@@ -3,6 +3,7 @@
 // Aria makes sound from a description, running in ComfyUI like Prism's pictures. Two models:
 //   - Stable Audio 3 (medium) for sound effects, ambience and instrumental music. It does not sing.
 //   - ACE-Step 1.5 for songs: a style plus lyrics, sung.
+//   - MMAudio for a video: it watches one of your videos and makes sound that fits what happens in it.
 
 /** What kind of sound it is. Each kind suggests a length, and tells the person what to describe. */
 export const SOUND_KINDS = [
@@ -10,6 +11,7 @@ export const SOUND_KINDS = [
   { id: 'ambience', name: 'Ambience', seconds: 30, hint: 'A place: rain on a tin roof, a tavern at night, wind in pines.' },
   { id: 'music', name: 'Music', seconds: 45, hint: 'Style, instruments and mood: slow lute and flute, medieval, calm.' },
   { id: 'song', name: 'Song', seconds: 60, hint: 'The style of the song: folk ballad, acoustic guitar, warm female voice, gentle.' },
+  { id: 'video', name: 'For a video', seconds: 8, hint: 'What should be heard (or leave empty and Aria goes by what it sees): footsteps on gravel, a crackling fire.' },
 ] as const;
 export type SoundKindId = (typeof SOUND_KINDS)[number]['id'];
 export const findSoundKind = (id: unknown) => SOUND_KINDS.find((k) => k.id === id) ?? SOUND_KINDS[0];
@@ -18,6 +20,8 @@ export const findSoundKind = (id: unknown) => SOUND_KINDS.find((k) => k.id === i
 export const MIN_SECONDS = 1;
 export const MAX_SECONDS = 120;
 export const SONG_MAX_SECONDS = 240;
+/** The longest video Aria makes sound for. The model works best on short clips. */
+export const VIDEO_MAX_SECONDS = 30;
 export const maxSecondsFor = (kind: SoundKindId) => (kind === 'song' ? SONG_MAX_SECONDS : MAX_SECONDS);
 export const cleanSeconds = (value: unknown, fallback: number, max: number = MAX_SECONDS) => {
   // A Flicker's model often sends a number as text ("20"), so that counts too.

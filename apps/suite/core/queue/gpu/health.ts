@@ -28,14 +28,15 @@ export const LOADERS: Record<string, string> = {
   'RIFE VFI': 'ckpt_name', // Smooth: RIFE frame interpolation (the names it offers, downloaded or not)
   LoadBackgroundRemovalModel: 'bg_removal_name', // Prism's Remove background button, and Eclipse
   CLIPVisionLoader: 'clip_name', // Eclipse's TRELLIS.2 picture reader (dino_v3)
-  CheckpointLoaderSimple: 'ckpt_name', // an all-in-one model file: Aria's Stable Audio 3
+  CheckpointLoaderSimple: 'ckpt_name', // an all-in-one model file: Aria's Stable Audio 3 and ACE-Step
+  MMAudioModelLoader: 'mmaudio_model', // Aria's sound for a video (the names in ComfyUI's models/mmaudio folder)
 };
 
 // Load boxes that come from an add-on (custom node) rather than ComfyUI itself. A machine
 // without the add-on simply offers none of their files; it isn't counted as offline.
 // UnetLoaderGGUF is from ComfyUI-GGUF (city96) and RIFE VFI from ComfyUI-Frame-Interpolation
-// (Fannovel16), both installed with ComfyUI Manager.
-const ADD_ON_LOADERS = new Set(['UnetLoaderGGUF', 'RIFE VFI']);
+// (Fannovel16), both installed with ComfyUI Manager. MMAudioModelLoader is from ComfyUI-MMAudio (kijai).
+const ADD_ON_LOADERS = new Set(['UnetLoaderGGUF', 'RIFE VFI', 'MMAudioModelLoader']);
 
 const ONLINE_FOR_MS = 3_000; // re-check a machine that answered after this long
 const OFFLINE_FOR_MS = 15_000; // and one that didn't after this long

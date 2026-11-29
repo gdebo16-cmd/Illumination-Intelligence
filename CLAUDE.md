@@ -20,7 +20,7 @@ Gabriel is new to coding. Explain in plain words, in small steps, and define ter
 | Aegis | `/aegis` | Scans a repo for messy structure and writes suggestions | `apps/suite/features/aegis/` |
 | Halo | `/halo` | Makes Lottie animations from templates, and saves them | `apps/suite/features/halo/` |
 | Eclipse | `/eclipse` | Turns a picture into a 3D figure (.glb) with ComfyUI (TRELLIS.2) | `apps/suite/features/eclipse/` |
-| Aria | `/aria` | Makes sound from a description with ComfyUI: effects, ambience and instrumental music (Stable Audio 3), and songs with singing (ACE-Step 1.5) | `apps/suite/features/aria/` |
+| Aria | `/aria` | Makes sound with ComfyUI: effects, ambience and instrumental music (Stable Audio 3), songs with singing (ACE-Step 1.5), and sound that fits a video (MMAudio) | `apps/suite/features/aria/` |
 
 The launcher's list of apps is `apps/suite/core/shell/apps.ts`.
 
@@ -164,6 +164,17 @@ Never add it, or anyone's name, to a commit.
   a major or minor key (picked by the seed) in `startSound()`; the lists are in `apps/suite/features/aria/config.ts`.
   Empty lyrics are sent as `[instrumental]`. One model file: `checkpoints/ace_step_1.5_turbo_aio.safetensors`
   (9.3 GB). A 30 second song takes about 8 seconds. A song may be up to 240 seconds; other sounds 120.
+- **Aria makes sound for a video with an add-on (2026-11-29).** The kind "For a video" has MMAudio watch a video
+  from the asset index (so far Prism's) and make sound that fits; the result is a sound (.mp3) and the video with
+  the sound on it (.mp4), linked to the video in the Library (relation `sound`). Unlike everything else, MMAudio is
+  NOT built into ComfyUI: it is the add-on `ComfyUI\custom_nodes\ComfyUI-MMAudio` (kijai), which added 23 Python
+  packages to ComfyUI's own Python (the lists from before and after are `pip-before-mmaudio.txt` and
+  `pip-after-mmaudio.txt` in the ComfyUI folder). Its files are in `ComfyUI\models\mmaudio\`. The model is for
+  personal use only (CC-BY-NC). Three things learned the hard way, all in
+  `apps/suite/features/aria/server/video-sound-workflow.json` and `sounds.ts`: the add-on's "fp16" setting fills the
+  whole graphics card and takes minutes, so the recipe says "bf16" (about 15 seconds for a 5 second video); the
+  frames are shrunk before the add-on sees them; and ComfyUI's memory is cleared first, because the add-on does
+  not ask ComfyUI for room. Videos longer than 30 seconds get sound for their first 30.
 - **A new app needs three pictures** in `apps/suite/public/brand/` named after its id: the banner (`<id>.png`,
   2560×300), the icon (`icons/<id>.png`, 192×192, see-through) and the header mark (`cutouts/<id>.png`, about
   1600×700, see-through, symbol and name). Then an entry in `apps/suite/core/shell/apps.ts`.
