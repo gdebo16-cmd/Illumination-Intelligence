@@ -89,14 +89,15 @@ export default function Conversations({ botId }: { botId: string }) {
     <main className="umbra" style={{ '--bot-color': flameColor(bot.flame) } as React.CSSProperties}>
       <div className="umbra-page">
         <Link href={chat()} className="umbra-back">← Back to the chat</Link>
-        <header className="umbra-conversations-head">
+        {/* A div, not <header>: the app styles every <header> as its top bar (core/shell/styles). */}
+        <div className="umbra-conversations-head">
           <Flame flame={bot.flame} size={56} />
           <div>
             <h1>Conversations with {bot.name}</h1>
             <p className="umbra-muted">{threads.length + 1} in all. The one you used last is at the top.</p>
           </div>
           <button type="button" className="umbra-primary" onClick={() => void start()}>+ New conversation</button>
-        </header>
+        </div>
         {error && <p className="umbra-error" role="alert">{error}</p>}
         <ul className="umbra-conversations">
           <li>

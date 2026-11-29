@@ -894,6 +894,10 @@ main.umbra > .umbra-form { flex-shrink: 0; overflow: visible; }
 .umbra-conversations-head h1 { margin: 0; font-size: 1.3rem; }
 .umbra-conversations-head p { margin: 0.15rem 0 0; }
 .umbra-conversations-head > div { flex: 1; min-width: 12rem; }
+/* On a phone the button gets its own full-width row under the title. */
+@media (max-width: 640px) {
+  .umbra-conversations-head .umbra-primary { width: 100%; }
+  .umbra-conversation-act { padding: 0.4rem 0.55rem; } }
 .umbra-conversations {
   list-style: none;
   margin: 0;
