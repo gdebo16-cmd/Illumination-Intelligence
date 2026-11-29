@@ -6,7 +6,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { AssetView, CreatorView } from '@/core/creators/views';
-import type { PlanData, Region } from './config';
+import { pageRegions, type PlanData, type Region } from './config';
 
 function EosPreview({ asset }: { asset: AssetView }) {
   const box = useRef<HTMLSpanElement>(null);
@@ -23,7 +23,7 @@ function EosPreview({ asset }: { asset: AssetView }) {
       fetch(`/api/eos/plans/${asset.id}`)
         .then((res) => (res.ok ? res.json() : Promise.reject(new Error('missing'))))
         .then((plan: { data: PlanData }) => {
-          if (!cancelled) setRegions(plan.data.pages[0]?.regions ?? []);
+          if (!cancelled) setRegions(pageRegions(plan.data, plan.data.pages[0])); // the first page stands for the plan
         })
         .catch(() => {
           if (!cancelled) setFailed(true);

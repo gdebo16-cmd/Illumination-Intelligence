@@ -3,8 +3,9 @@
 // Eos is the drawing board: a place to plan an app's pages before anything is built. A plan is
 // data, never code (docs/twilight/twilight-plan.md, step B6):
 //
-//   a plan    holds pages (one page for now; several come in step 2)
-//   a page    has regions on a 12-column grid: a header, a sidebar, a main area
+//   a plan    holds pages, and the SHARED regions: ones drawn once and shown on every page
+//             (a top bar, a sidebar). Change a shared region on any page and it changes on all.
+//   a page    has its own regions on a 12-column grid, fitted around the shared ones
 //   a region  holds a stack of parts, in order
 //   a part    is one typed thing: a text input, a button, a table...
 //
@@ -80,17 +81,22 @@ export interface Region {
   /** How many columns wide (1 to 12) and how many rows tall. */
   w: number;
   h: number;
+  /** True for a region that is on every page. Those live in the plan's `shared` list, not in a page. */
+  shared: boolean;
   parts: Part[];
 }
 
 export interface PlanPage {
   id: string;
   name: string;
+  /** This page's own regions. What the page shows is the plan's shared regions and then these (pageRegions). */
   regions: Region[];
 }
 
 export interface PlanData {
   version: 1;
+  /** The regions that are on every page. Each has `shared: true`. */
+  shared: Region[];
   pages: PlanPage[];
 }
 
@@ -131,17 +137,25 @@ export function rowsNeeded(region: Pick<Region, 'kind' | 'parts'>): number {
  * given, and the others give way. One that is in its way first tries to slide sideways along its
  * own row (so dropping the sidebar on the right slides the main area to the left: they swap), and
  * goes underneath only if there is no room beside. Then everything moves up to close any gap.
+ *
+ * `fixed` are regions that never give way to anything here: the shared regions, when one page is
+ * being settled. Even the region just dropped goes around those.
  * The order of the list is kept; only x and y change.
  */
-export function settle(regions: Region[], firstId?: string): Region[] {
+export function settle(regions: Region[], firstId?: string, fixed?: ReadonlySet<string>): Region[] {
   const placed: Region[] = [];
   const hits = (r: Region, x: number, y: number) => placed.some((p) => x < p.x + p.w && p.x < x + r.w && y < p.y + p.h && p.y < y + r.h);
   const byRow = (a: Region, b: Region) => a.y - b.y || a.x - b.x;
+  // Who goes before whom when two start on the same row: fixed ones, then the one just dropped.
+  const rank = (r: Region) => (fixed?.has(r.id) ? 0 : r.id === firstId ? 1 : 2);
 
-  // 1. The first one stays put; the rest are fitted around it, top row first.
-  const first = regions.find((r) => r.id === firstId);
-  if (first) placed.push(first);
-  for (const r of regions.filter((x) => x !== first).sort(byRow)) {
+  // 1. Fixed ones stay exactly where they are. Then the one just dropped, then the rest, top row
+  //    first: each takes its place if it is free, else slides sideways, else goes underneath.
+  const still = regions.filter((r) => fixed?.has(r.id));
+  placed.push(...still);
+  const first = regions.find((r) => r.id === firstId && !fixed?.has(r.id));
+  const rest = regions.filter((r) => r !== first && !still.includes(r)).sort(byRow);
+  for (const r of first ? [first, ...rest] : rest) {
     let { x, y } = r;
     if (hits(r, x, y)) {
       // Sideways first: the free column nearest to where it was.
@@ -153,25 +167,64 @@ export function settle(regions: Region[], firstId?: string): Region[] {
   }
 
   // 2. Close the gaps: top row first, each one moves up until something is in the way.
-  const order = [...placed].sort((a, b) => a.y - b.y || (a.id === firstId ? -1 : b.id === firstId ? 1 : 0) || a.x - b.x);
+  const order = [...placed].sort((a, b) => a.y - b.y || rank(a) - rank(b) || a.x - b.x);
   placed.length = 0;
   for (const r of order) {
     let y = r.y;
-    while (y > 0 && !hits(r, r.x, y - 1)) y--;
+    if (!fixed?.has(r.id)) while (y > 0 && !hits(r, r.x, y - 1)) y--;
     placed.push(y === r.y ? r : { ...r, y });
   }
   return regions.map((r) => placed.find((p) => p.id === r.id) ?? r);
+}
+
+/** No region may be shorter than its parts need. */
+const tallEnough = (regions: Region[]) =>
+  regions.map((r) => {
+    const least = rowsNeeded(r);
+    return r.h < least ? { ...r, h: least } : r;
+  });
+
+/** What one page shows: the shared regions, then its own. */
+export const pageRegions = (plan: PlanData, page: PlanPage | undefined): Region[] => [...plan.shared, ...(page?.regions ?? [])];
+
+/**
+ * Put a whole plan in order after any change. The shared regions are settled among themselves
+ * first: they are the frame, the same on every page. Then each page's own regions are fitted
+ * around that frame. `firstId` is the region just dropped, resized or filled, on whichever
+ * page it is.
+ */
+export function layoutPlan(plan: PlanData, firstId?: string): PlanData {
+  const shared = settle(tallEnough(plan.shared.map((r) => (r.shared ? r : { ...r, shared: true }))), firstId);
+  const frame = new Set(shared.map((r) => r.id));
+  const pages = plan.pages.map((page) => {
+    const own = tallEnough(page.regions.map((r) => (r.shared ? { ...r, shared: false } : r)));
+    return { ...page, regions: settle([...shared, ...own], firstId, frame).filter((r) => !frame.has(r.id)) };
+  });
+  return { ...plan, shared, pages };
+}
+
+/**
+ * Where a region would end up if it were given this place or size: the same sum layoutPlan does,
+ * for the one page being looked at. The grid shows this while a region is held (RegionGrid.tsx).
+ */
+export function landingOf(regions: Region[], moved: Region): Region {
+  const all = regions.map((r) => (r.id === moved.id ? moved : r));
+  const sharedOnes = all.filter((r) => r.shared);
+  const settled = moved.shared ? settle(sharedOnes, moved.id) : settle(all, moved.id, new Set(sharedOnes.map((r) => r.id)));
+  return settled.find((r) => r.id === moved.id) ?? moved;
 }
 
 /** A new region of this kind, placed under everything already there. */
 export function newRegion(kind: RegionKind, existing: readonly Region[]): Region {
   const k = regionKind(kind);
   const bottom = existing.reduce((low, r) => Math.max(low, r.y + r.h), 0);
-  return { id: newId(), kind: k.id, name: k.name, x: 0, y: bottom, w: k.w, h: k.h, parts: [] };
+  return { id: newId(), kind: k.id, name: k.name, x: 0, y: bottom, w: k.w, h: k.h, shared: false, parts: [] };
 }
 
 /**
- * The regions a brand-new plan starts with.
+ * What a brand-new plan starts with: the most common shape of an app. A bar across the top and a
+ * sidebar down the left (a quarter of the width) are shared, so they are on every page; the first
+ * page has a main area in the rest. Anything not wanted is one tap to remove.
  *
  * Each region is placed with four numbers on the 12-column grid:
  *   x = which column its left edge is on (0 is the far left, 11 the far right)
@@ -179,14 +232,22 @@ export function newRegion(kind: RegionKind, existing: readonly Region[]): Region
  *   w = how many columns wide (x + w must not pass 12)
  *   h = how many rows tall (a row is 24 pixels)
  */
-export function startingRegions(): Region[] {
-  const region = (kind: RegionKind, x: number, y: number, w: number, h: number): Region => ({ id: newId(), kind, name: regionKind(kind).name, x, y, w, h, parts: [] });
-  // The most common shape of an app's page: a bar across the top, a sidebar down the left (a
-  // quarter of the width), and the main area in the rest. Anything not wanted is one tap to remove.
-  return [region('header', 0, 0, 12, 3), region('sidebar', 0, 3, 3, 14), region('main', 3, 3, 9, 14)];
+export function emptyPlan(): PlanData {
+  const region = (kind: RegionKind, x: number, y: number, w: number, h: number, shared: boolean): Region => ({ id: newId(), kind, name: regionKind(kind).name, x, y, w, h, shared, parts: [] });
+  return layoutPlan({
+    version: 1,
+    shared: [region('header', 0, 0, 12, 3, true), region('sidebar', 0, 3, 3, 14, true)],
+    pages: [{ id: newId(), name: 'Page 1', regions: [region('main', 3, 3, 9, 14, false)] }],
+  });
 }
 
-export const emptyPlan = (): PlanData => ({ version: 1, pages: [{ id: newId(), name: 'Page 1', regions: startingRegions() }] });
+/** A new, empty page for a plan: a main area, which settles into the room the shared regions leave. */
+export function newPage(plan: PlanData): PlanPage {
+  const taken = new Set(plan.pages.map((p) => p.name));
+  let n = plan.pages.length + 1;
+  while (taken.has(`Page ${n}`)) n++;
+  return { id: newId(), name: `Page ${n}`, regions: [{ ...newRegion('main', []), x: COLUMNS - regionKind('main').w }] };
+}
 
 const text = (value: unknown, limit: number, fallback = '') => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, limit) : fallback);
 const whole = (value: unknown, min: number, max: number, fallback: number) => {
@@ -198,11 +259,13 @@ const list = (value: unknown, limit: number): Record<string, unknown>[] =>
 
 /**
  * Whatever comes in, a well-formed plan comes out: unknown part types are dropped, numbers are
- * kept on the grid, regions that overlap are moved apart (settle), text is trimmed, ids are unique. The server runs everything through this
- * before storing it, so a plan read back can be trusted by the page (and later by a Flicker).
+ * kept on the grid, regions that overlap are moved apart (layoutPlan), text is trimmed, ids are
+ * unique. The server runs everything through this before storing it, so a plan read back can be
+ * trusted by the page (and later by a Flicker). A plan saved before there were shared regions
+ * (step 1) has none: it comes out with an empty `shared` list.
  */
 export function cleanPlan(input: unknown): PlanData {
-  const source = input !== null && typeof input === 'object' ? (input as { pages?: unknown }) : {};
+  const source = input !== null && typeof input === 'object' ? (input as { pages?: unknown; shared?: unknown }) : {};
   const seen = new Set<string>();
   const id = (value: unknown) => {
     let found = typeof value === 'string' && /^[\w-]{1,40}$/.test(value) ? value : newId();
@@ -210,38 +273,42 @@ export function cleanPlan(input: unknown): PlanData {
     seen.add(found);
     return found;
   };
+  const region = (r: Record<string, unknown>, shared: boolean): Region => {
+    const kind = regionKind(String(r.kind));
+    const parts = list(r.parts, LIMITS.parts)
+      .filter((p) => PART_TYPES.some((t) => t.id === p.type))
+      .map((p): Part => ({
+        id: id(p.id),
+        type: p.type as PartType,
+        label: text(p.label, LIMITS.text),
+        inputType: INPUT_TYPES.some((t) => t.id === p.inputType) ? (p.inputType as InputType) : 'text',
+        placeholder: text(p.placeholder, LIMITS.text),
+      }));
+    const w = whole(r.w, 1, COLUMNS, kind.w);
+    return {
+      id: id(r.id),
+      kind: kind.id,
+      name: text(r.name, LIMITS.name) || kind.name,
+      x: whole(r.x, 0, COLUMNS - w, 0),
+      y: whole(r.y, 0, LIMITS.rows, 0),
+      w,
+      h: whole(r.h, rowsNeeded({ kind: kind.id, parts }), LIMITS.rows, kind.h),
+      shared,
+      parts,
+    };
+  };
+  const shared = list(source.shared, LIMITS.regions).map((r) => region(r, true));
+  // A page shows the shared regions and its own, and LIMITS.regions is for the two together.
   const pages = list(source.pages, LIMITS.pages).map((page, n): PlanPage => ({
     id: id(page.id),
     name: text(page.name, LIMITS.name) || `Page ${n + 1}`,
-    regions: settle(list(page.regions, LIMITS.regions).map((r): Region => {
-      const kind = regionKind(String(r.kind));
-      const parts = list(r.parts, LIMITS.parts)
-        .filter((p) => PART_TYPES.some((t) => t.id === p.type))
-        .map((p): Part => ({
-          id: id(p.id),
-          type: p.type as PartType,
-          label: text(p.label, LIMITS.text),
-          inputType: INPUT_TYPES.some((t) => t.id === p.inputType) ? (p.inputType as InputType) : 'text',
-          placeholder: text(p.placeholder, LIMITS.text),
-        }));
-      const w = whole(r.w, 1, COLUMNS, kind.w);
-      return {
-        id: id(r.id),
-        kind: kind.id,
-        name: text(r.name, LIMITS.name) || kind.name,
-        x: whole(r.x, 0, COLUMNS - w, 0),
-        y: whole(r.y, 0, LIMITS.rows, 0),
-        w,
-        h: whole(r.h, rowsNeeded({ kind: kind.id, parts }), LIMITS.rows, kind.h),
-        parts,
-      };
-    })),
+    regions: list(page.regions, LIMITS.regions - shared.length).map((r) => region(r, false)),
   }));
-  return { version: 1, pages: pages.length ? pages : [{ id: id(null), name: 'Page 1', regions: [] }] };
+  return layoutPlan({ version: 1, shared, pages: pages.length ? pages : [{ id: id(null), name: 'Page 1', regions: [] }] });
 }
 
 /** How much is in a plan, for a one-line description of it. */
-export function planCounts(plan: PlanData): { pages: number; regions: number; parts: number } {
-  const regions = plan.pages.flatMap((p) => p.regions);
-  return { pages: plan.pages.length, regions: regions.length, parts: regions.reduce((sum, r) => sum + r.parts.length, 0) };
+export function planCounts(plan: PlanData): { pages: number; regions: number; shared: number; parts: number } {
+  const regions = [...plan.shared, ...plan.pages.flatMap((p) => p.regions)];
+  return { pages: plan.pages.length, regions: regions.length, shared: plan.shared.length, parts: regions.reduce((sum, r) => sum + r.parts.length, 0) };
 }

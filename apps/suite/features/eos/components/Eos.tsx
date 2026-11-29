@@ -1,7 +1,8 @@
 'use client';
 
-// Eos: the drawing board. Plan one page of an app: put regions (header, sidebar, main) on a
-// 12-column grid, fill each with parts from the palette, and set each part's properties.
+// Eos: the drawing board. Plan the pages of an app: put regions (header, sidebar, main) on a
+// 12-column grid, fill each with parts from the palette, and set each part's properties. A plan
+// has several pages, and a region can be SHARED: drawn once, shown on every page.
 //
 // The plan is data (features/eos/config.ts). This page only ever changes that data and draws it;
 // every change is saved by itself a moment later (PUT /api/eos/plans/<id>), so there is no Save button.
@@ -10,8 +11,8 @@
 //   parts    are reordered, or moved to another region  -> startDrag() below
 // Both use the browser's pointer events, and neither redraws the page while a finger is moving.
 //
-// Step 1 of B6 (docs/twilight/twilight-plan.md): one page only. Several pages, shared parts, links,
-// the preview and Flicker tools come later.
+// Steps 1 and 2 of B6 (docs/twilight/twilight-plan.md). Links between pages, the clickable
+// preview and Flicker tools come later.
 
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import AppShell from '@/core/shell/AppShell';
@@ -20,15 +21,16 @@ import {
   COLUMNS,
   hasField,
   INPUT_TYPES,
+  layoutPlan,
   LIMITS,
+  newPage,
   newPart,
   newRegion,
+  pageRegions,
   PART_TYPES,
   partType,
   REGION_KINDS,
   regionKind,
-  rowsNeeded,
-  settle,
   type InputType,
   type Part,
   type PartType,
@@ -68,13 +70,6 @@ interface Drag {
   target: { regionId: string; index: number } | null;
 }
 
-/** No region may be shorter than its parts need. */
-const fit = (regions: Region[]) =>
-  regions.map((r) => {
-    const least = rowsNeeded(r);
-    return r.h < least ? { ...r, h: least } : r;
-  });
-
 /**
  * Where a dragged part would land: the region under the pointer, and the place in its stack.
  * The place is counted among the region's OTHER parts: how many of them have their middle before
@@ -101,6 +96,8 @@ export default function Eos() {
   const [error, setError] = useState<string | null>(null);
   const [saveState, setSaveState] = useState<'saved' | 'saving' | 'failed'>('saved');
   const [selected, setSelected] = useState<Selection | null>(null);
+  // Which page of the plan is on screen. Null means the first.
+  const [pageId, setPageId] = useState<string | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
   const ghost = useRef<HTMLDivElement>(null);
 
@@ -166,6 +163,7 @@ export default function Eos() {
       const full = (await res.json()) as OpenPlan;
       setPlan({ id: full.id, name: full.name, data: full.data });
       setSelected(null);
+      setPageId(null);
       setSaveState('saved');
       window.history.replaceState(null, '', `/eos?asset=${full.id}`);
     },
@@ -230,15 +228,52 @@ export default function Eos() {
     setSaveState('saving');
     setPlan((p) => (p ? fn(p) : p));
   };
-  // Step 1 has one page: the first. After any change the regions are made tall enough for their
-  // parts (fit) and moved apart if they now overlap (settle). `firstId` is the region that keeps
-  // its place while the others give way: the one just dropped, resized or added to.
+  // After any change the whole plan is put in order (layoutPlan in config.ts): regions are made
+  // tall enough for their parts and moved apart if they now overlap, on every page. `firstId` is
+  // the region that keeps its place while others give way: the one just dropped, resized or added to.
+  const changeData = (fn: (d: PlanData) => PlanData, firstId?: string) => change((p) => ({ ...p, data: layoutPlan(fn(p.data), firstId) }));
+
+  // The page on screen, and what it shows: the plan's shared regions, then the page's own.
+  const pages = plan?.data.pages ?? [];
+  const page = pages.find((p) => p.id === pageId) ?? pages[0];
+  const regions = plan ? pageRegions(plan.data, page) : [];
+
+  // The regions on screen are changed as ONE list, shared and own together. Afterwards each goes
+  // back where it is kept, by its `shared` flag: the plan's shared list, or this page. So turning
+  // a region's "On every page" on or off is just flipping that flag.
   const changeRegions = (fn: (regions: Region[]) => Region[], firstId?: string) =>
-    change((p) => ({ ...p, data: { ...p.data, pages: p.data.pages.map((page, n) => (n === 0 ? { ...page, regions: settle(fit(fn(page.regions)), firstId) } : page)) } }));
+    changeData((d) => {
+      const current = d.pages.find((p) => p.id === page?.id) ?? d.pages[0];
+      const next = fn(pageRegions(d, current));
+      return { ...d, shared: next.filter((r) => r.shared), pages: d.pages.map((p) => (p.id === current.id ? { ...p, regions: next.filter((r) => !r.shared) } : p)) };
+    }, firstId);
   const changeRegion = (id: string, fn: (r: Region) => Region) => changeRegions((all) => all.map((r) => (r.id === id ? fn(r) : r)), id);
   const changePart = (id: string, edit: Partial<Part>) => changeRegions((all) => all.map((r) => ({ ...r, parts: r.parts.map((p) => (p.id === id ? { ...p, ...edit } : p)) })));
 
-  const regions = plan?.data.pages[0]?.regions ?? [];
+  const showPage = (id: string) => {
+    setPageId(id);
+    setSelected(null);
+  };
+  const addPage = () => {
+    if (!plan || pages.length >= LIMITS.pages) return;
+    const made = newPage(plan.data);
+    changeData((d) => ({ ...d, pages: [...d.pages, made] }));
+    showPage(made.id);
+  };
+  const renamePage = (name: string) => page && changeData((d) => ({ ...d, pages: d.pages.map((p) => (p.id === page.id ? { ...p, name } : p)) }));
+  const removePage = () => {
+    if (!page || pages.length < 2) return;
+    const own = page.regions.length;
+    if (own && !window.confirm(`Delete the page “${page.name}” and the ${own === 1 ? 'region' : `${own} regions`} that are only on it? Regions that are on every page stay.`)) return;
+    const at = pages.findIndex((p) => p.id === page.id);
+    changeData((d) => ({ ...d, pages: d.pages.filter((p) => p.id !== page.id) }));
+    showPage((pages[at + 1] ?? pages[at - 1]).id);
+  };
+  // A page shows at most LIMITS.regions regions, shared and own together. Sharing one more must
+  // not push any OTHER page over that.
+  const fullestPage = pages.reduce((most, p) => Math.max(most, p.regions.length), 0);
+  const canShareMore = (plan?.data.shared.length ?? 0) + fullestPage < LIMITS.regions;
+
   const selectedRegion = regions.find((r) => r.id === selected?.regionId) ?? null;
   const selectedPart = selectedRegion?.parts.find((p) => p.id === selected?.partId) ?? null;
 
@@ -252,7 +287,8 @@ export default function Eos() {
     setSelected({ regionId: made.id, partId: null });
   };
   const removeRegion = (region: Region) => {
-    if (region.parts.length && !window.confirm(`Remove “${region.name}” and the ${region.parts.length === 1 ? 'part' : `${region.parts.length} parts`} in it?`)) return;
+    const everywhere = region.shared && pages.length > 1 ? ' It is on every page, and will go from all of them.' : '';
+    if ((region.parts.length || everywhere) && !window.confirm(`Remove “${region.name}”${region.parts.length ? ` and the ${region.parts.length === 1 ? 'part' : `${region.parts.length} parts`} in it` : ''}?${everywhere}`)) return;
     changeRegions((all) => all.filter((r) => r.id !== region.id));
     if (selected?.regionId === region.id) setSelected(null);
   };
@@ -368,7 +404,7 @@ export default function Eos() {
 
     const picked = selected?.regionId === region.id;
     return (
-      <section className={`eos-region is-${region.kind} ${picked ? 'is-selected' : ''}`} data-eos-region={region.id} data-flow={kind.flow} aria-label={region.name}>
+      <section className={`eos-region is-${region.kind} ${region.shared ? 'is-shared' : ''} ${picked ? 'is-selected' : ''}`} data-eos-region={region.id} data-flow={kind.flow} aria-label={region.name}>
         {/* A <div>, not a <header>: the suite styles every <header> as the app's own top bar (core/shell/styles/base.css). */}
         <div className="eos-region-title">
           <span className="eos-region-grip" title="Drag to move" aria-hidden="true">⠿</span>
@@ -376,6 +412,7 @@ export default function Eos() {
             {region.name}
             {region.name !== kind.name && <small>{kind.name}</small>}
           </button>
+          {region.shared && <span className="eos-region-badge" title="This region is on every page">Every page</span>}
           <button type="button" className="eos-region-remove" aria-label={`Remove ${region.name}`} title="Remove" onClick={() => removeRegion(region)}>
             ×
           </button>
@@ -427,7 +464,7 @@ export default function Eos() {
 
         {!plan && !loading && (
           <section className="eos-welcome">
-            <h1>Plan a page before it’s built</h1>
+            <h1>Plan an app’s pages before it’s built</h1>
             <p>Lay out a header, a sidebar and a main area, then fill them with inputs, buttons and tables. It’s a plan, not a drawing: everything snaps into place.</p>
             <button type="button" className="eos-action is-main" onClick={() => void startPlan()}>
               Start a plan
@@ -456,6 +493,16 @@ export default function Eos() {
                 <span className={`eos-saved is-${saveState}`} role="status">
                   {saveState === 'saved' ? 'Saved' : saveState === 'saving' ? 'Saving…' : 'Not saved. It will try again when you change something.'}
                 </span>
+              </div>
+              <div className="eos-pages" role="tablist" aria-label="Pages">
+                {pages.map((p) => (
+                  <button key={p.id} type="button" role="tab" aria-selected={p.id === page?.id} className={`eos-page-tab ${p.id === page?.id ? 'is-current' : ''}`} onClick={() => showPage(p.id)}>
+                    {p.name || 'Untitled page'}
+                  </button>
+                ))}
+                <button type="button" className="eos-page-tab is-add" disabled={pages.length >= LIMITS.pages} onClick={addPage}>
+                  + Page
+                </button>
               </div>
               <div className="eos-bar">
                 <span className="eos-bar-label">Add a region</span>
@@ -524,13 +571,39 @@ export default function Eos() {
                       ))}
                     </select>
                   </label>
+                  <label className="eos-check">
+                    <input
+                      type="checkbox"
+                      checked={selectedRegion.shared}
+                      disabled={!selectedRegion.shared && !canShareMore}
+                      onChange={(e) => changeRegion(selectedRegion.id, (r) => ({ ...r, shared: e.target.checked }))}
+                    />
+                    On every page
+                  </label>
+                  <p className="eos-help">
+                    {selectedRegion.shared
+                      ? 'Drawn once: change it here and it changes on every page. Turn this off to keep it on this page only.'
+                      : canShareMore
+                        ? 'Turn this on for a top bar, sidebar or menu that every page should have.'
+                        : 'Another page is already full, so no more regions can be on every page.'}
+                  </p>
                   <button type="button" className="eos-action is-danger" onClick={() => removeRegion(selectedRegion)}>
                     Remove this region
                   </button>
                 </>
-              ) : (
-                <p className="eos-help">Tap a region’s name or a part to change it here.</p>
-              )}
+              ) : page ? (
+                <>
+                  <p className="eos-help">This page. Tap a region’s name or a part to change that instead.</p>
+                  <label className="eos-field">
+                    Page name
+                    <input value={page.name} maxLength={LIMITS.name} onChange={(e) => renamePage(e.target.value)} />
+                  </label>
+                  <button type="button" className="eos-action is-danger" disabled={pages.length < 2} onClick={removePage}>
+                    Delete this page
+                  </button>
+                  {pages.length < 2 && <p className="eos-help">A plan keeps at least one page.</p>}
+                </>
+              ) : null}
             </aside>
           </div>
         )}

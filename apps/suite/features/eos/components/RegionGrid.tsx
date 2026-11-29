@@ -12,7 +12,7 @@
 //     screen refresh). React draws nothing during a drag.
 //   - The other regions stay still. A dashed box (the "mark") shows where the region will END UP
 //     if let go now: not just the nearest grid cell, but the place after room has been made and
-//     gaps closed (settle() in features/eos/config.ts, the same sum that runs when the finger
+//     gaps closed (landingOf() in features/eos/config.ts, the same sum that runs when the finger
 //     lifts). So letting go holds no surprise: the region glides into the box it was shown.
 //   - A region moves only by the grip in its title (".eos-region-grip") and is resized only by its
 //     corner (".eos-region-corner"). Both have "touch-action: none" (eos.css), which tells the
@@ -21,7 +21,7 @@
 // "Pointer events" are the browser's one set of events for a mouse, a finger and the Pencil.
 
 import { useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
-import { COLUMNS, GAP, ROW_HEIGHT, rowsNeeded, settle, type Region } from '../config';
+import { COLUMNS, GAP, ROW_HEIGHT, landingOf, rowsNeeded, type Region } from '../config';
 
 export interface RegionBox {
   id: string;
@@ -117,8 +117,7 @@ export default function RegionGrid({
       const key = `${next.x},${next.y},${next.w},${next.h}`;
       if (key === shown) return;
       shown = key;
-      const after = settle(regions.map((r) => (r.id === region.id ? { ...r, ...next } : r)), region.id).find((r) => r.id === region.id);
-      put(markEl, after ?? next);
+      put(markEl, landingOf(regions, { ...region, ...next }));
     };
 
     held.current = region.id;

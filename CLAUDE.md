@@ -264,13 +264,21 @@ Never add it, or anyone's name, to a commit.
   an asset of its own (type `video`, creator Aria): its id is the sound's id with `-video` on the end
   (`videoAssetId` and `fromAssetId` in `apps/suite/features/aria/config.ts`). A finished video in Prism has an
   "Add sound" button, which opens `/aria?video=<id>` with that video picked.
-- **Eos, the drawing board (2026-11-29, Project Twilight step B6, its step 1 of 4).** One page only so far. A
-  **plan** is data, never code: `apps/suite/features/eos/config.ts` has its shape (plan → pages → regions on a
-  12-column grid → a stack of typed parts) and `cleanPlan()`, the one gate everything passes before it is stored
-  (table `EosPlan`, `features/eos/server/plans.ts`, `/api/eos/plans`). A plan is stored with a `pages` list
-  although the page shows only the first, so step 2 (several pages) needs no change to saved plans. The page
+- **Eos, the drawing board (2026-11-29, Project Twilight step B6, its steps 1 and 2 of 4).** A **plan** is data,
+  never code: `apps/suite/features/eos/config.ts` has its shape and `cleanPlan()`, the one gate everything passes
+  before it is stored (table `EosPlan`, `features/eos/server/plans.ts`, `/api/eos/plans`). The page
   (`features/eos/components/Eos.tsx`) saves by itself 0.7 seconds after a change; there is no Save button. A plan
-  is an asset of the new type `plan` (Library tab "Plans"; opens at `/eos?asset=<id>`). No Flicker tools yet.
+  is an asset of type `plan` (Library tab "Plans"; opens at `/eos?asset=<id>`). No Flicker tools yet; links
+  between pages and the clickable preview are step 3.
+  - The shape: a plan has `pages` and `shared`. A page has its own regions on a 12-column grid; a region holds a
+    stack of typed parts. A **shared** region ("On every page" in its properties) is kept ONCE, in the plan's
+    `shared` list, and every page shows the shared regions and then its own (`pageRegions()`). So changing a
+    shared region on one page changes it on all, with nothing to keep in step. A region's `shared` flag says
+    which list it belongs in; the page changes both kinds as one list and `changeRegions()` sorts them back.
+  - `layoutPlan()` puts a whole plan in order after any change: the shared regions are settled among themselves
+    (they are the frame, the same on every page), then each page's own regions are fitted around them
+    (`settle()` with the shared ones as `fixed`). A page shows at most 12 regions, shared and own together.
+  - A plan saved before step 2 has no `shared` list and comes out of `cleanPlan()` with an empty one.
   - Regions are moved and resized by our own grid, `features/eos/components/RegionGrid.tsx`, with the browser's
     pointer events. The library `react-grid-layout` was tried first and removed the same day: on the iPad it felt
     jumpy, because on every finger movement it rearranged the other regions and redrew through React.
@@ -279,7 +287,8 @@ Never add it, or anyone's name, to a commit.
     once, when the finger lifts. `RegionGrid.tsx` places every region by hand after each draw for the same
     reason (React's `style` and a drag must not both set the place). Parts follow the same rule (`startDrag()`
     and `landing()` in `Eos.tsx`): only the landing line goes through React, a handful of times per drag.
-  - Other regions stay still during a drag and make room once it ends: `settle()` in `config.ts`. The region just
+  - Other regions stay still during a drag and make room once it ends: `settle()` in `config.ts`. The dashed
+    box shown while a region is held is where it will really end up (`landingOf()`, the same sum). The region just
     dropped, resized or added to keeps its place; one in its way slides sideways along its row if there is room
     (so dropping the sidebar on the right swaps it with the main area), else goes underneath; then gaps close
     upward. `cleanPlan()` runs it too, so a stored plan never has overlapping regions.
