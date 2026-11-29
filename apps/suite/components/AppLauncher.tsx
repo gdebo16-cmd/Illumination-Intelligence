@@ -15,10 +15,8 @@ const NineDots = () => (
 
 // placement 'up' opens the app grid above the button, for when it sits at the bottom of the screen.
 // dock pins it to the bottom-left corner, for pages with no message box to sit beside.
-// Pages whose message box has its own switcher: Lumen and a Flicker's chat.
+// Pages whose message box has its own switcher: a Flicker's chat.
 const hasMessageBar = (path: string) =>
-  path === '/lumen' ||
-  path.startsWith('/lumen/') ||
   /^\/umbra\/(?!new$|inbox$)[^/]+$/.test(path);
 
 const AppLauncher = ({ placement = 'down', dock = false }: { placement?: 'down' | 'up'; dock?: boolean }) => {
@@ -61,7 +59,7 @@ const AppLauncher = ({ placement = 'down', dock = false }: { placement?: 'down' 
 
       {open && (
         <div className="app-launcher-panel">
-          <nav className="app-launcher-grid" aria-label="Illumination Intelligence apps">
+          <nav className="app-launcher-grid" aria-label="Lumen apps">
             {APPS.map((app) => {
               const current = pathname === app.href || pathname.startsWith(`${app.href}/`);
               return (

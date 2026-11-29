@@ -1,7 +1,7 @@
 import { APPS } from '@/config/apps';
 
 // Each app has its own colors in app/theme.css, under [data-theme="<app id>"].
-// The first part of the address picks the theme: /umbra/... → "umbra". Anything else → "lumen".
+// The first part of the address picks the theme: /umbra/... → "umbra". Anything else (the home page) → "lumen", the suite's own colors.
 const IDS = APPS.map((a) => a.id);
 
 export function themeFor(pathname: string): string {

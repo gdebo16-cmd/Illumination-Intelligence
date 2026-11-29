@@ -1,5 +1,5 @@
 // POST /api/umbra/primary/import — copy your Lumen conversations into threads of your primary
-// Flicker. Answers { threads, messages, empty }: how many were copied this time. Running it again
+// Flicker. Answers { threads, messages, empty, artifacts }: how many were copied this time. Running it again
 // copies only conversations that are new since. See lib/umbra/lumen-import.ts.
 
 import { NextResponse } from 'next/server';

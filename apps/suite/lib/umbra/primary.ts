@@ -12,7 +12,7 @@ import 'server-only';
 import db from '@/lib/db';
 import { chatKey } from '@/lib/chat-images';
 import { getBot, type Bot } from './bots';
-import { importLumenChats, type LumenImportResult, type SqlDb } from './lumen-import';
+import { importLumenChats, moveLumenArtifacts, type LumenImportResult, type SqlDb } from './lumen-import';
 
 const g = globalThis as unknown as { umbraPrimaryReady?: boolean };
 
@@ -57,11 +57,16 @@ export function setPrimaryFlicker(userId: string, botId: string): Bot | { error:
 /**
  * Copy the profile's Lumen conversations into threads of its primary Flicker (lib/umbra/lumen-import.ts).
  * Safe to run again: each conversation is copied once. The Lumen conversations themselves are left alone.
+ * Their artifacts move to the Flicker's list. This runs whenever a primary is picked (the old Lumen
+ * chat page is gone, so this is how a profile's older chats reach it).
  */
 export function importLumenToPrimary(userId: string): LumenImportResult | { error: string } {
   const bot = getPrimaryFlicker(userId);
   if (!bot) return { error: 'Pick a primary Flicker first.' };
-  return importLumenChats(db as unknown as SqlDb, { lumen: chatKey.lumen, thread: (botId, threadId) => chatKey.umbra(botId, threadId) }, userId, bot.id);
+  const sql = db as unknown as SqlDb;
+  const result = importLumenChats(sql, { lumen: chatKey.lumen, thread: (botId, threadId) => chatKey.umbra(botId, threadId) }, userId, bot.id);
+  result.artifacts = moveLumenArtifacts(sql, userId, bot.id, bot.name);
+  return result;
 }
 
 /** Go back to having no primary Flicker. */

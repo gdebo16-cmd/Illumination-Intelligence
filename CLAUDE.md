@@ -1,4 +1,6 @@
-# Illumination Intelligence: project notes
+# Lumen (formerly Illumination Intelligence): project notes
+
+The suite is called **Lumen** since Project Twilight (2026-11). The folder and GitHub repo keep the old name `Illumination-Intelligence`; don't rename them (the start scripts, supervisor and Tailscale setup point at the path).
 
 Gabriel's suite of local AI apps, all in one Next.js app (`apps/suite`). This file is the project's
 memory: what is where, how it runs, and the decisions behind it. Claude Code reads it at the start of
@@ -12,7 +14,6 @@ Gabriel is new to coding. Explain in plain words, in small steps, and define ter
 
 | App | Route | What it does | Main code |
 | --- | --- | --- | --- |
-| Lumen | `/lumen` | Chat with local models through Ollama | `apps/suite/app/(apps)/lumen`, `apps/suite/app/api/lumen`, `apps/suite/lib/chat-memory.ts` |
 | Umbra | `/umbra` | Flickers: chat bots with a look, a personality and tools; conversations; tasks; the Code tutor | `apps/suite/app/(apps)/umbra`, `apps/suite/lib/umbra/` |
 | Prism | `/prism` | Pictures and short videos with ComfyUI (FLUX.2 Klein, Wan 2.2), upscaling, background removal | `apps/suite/lib/prism/` |
 | Astra | `/astra` | Font maker: draw or trace letters | `apps/suite/lib/astra/` |
@@ -50,6 +51,10 @@ Every path in this file is written from the top of the repo, so `apps/suite/lib/
 
 ## Decisions to remember
 
+- **The Lumen chat app was removed (2026-11-28).** Chat is the primary Flicker's chat in Umbra. `/lumen` only
+  redirects there. Picking a primary copies that profile's old Lumen conversations into its threads and moves
+  their artifacts (`lib/umbra/lumen-import.ts`). The old `Conversation` and `Message` tables are kept, unread,
+  as a backup. "lumen" is still the id of the suite's base color theme and of the home-screen icons.
 - **Teams were removed (2026-11-28).** Nobody had made one, and a Flicker can already hand a job to
   another Flicker from its own chat (`delegate_to_flicker` in `apps/suite/lib/umbra/runs.ts`). An older
   database still has the empty tables `UmbraTeam`, `UmbraTeamMember` and `UmbraTeamMessage`.
@@ -57,7 +62,7 @@ Every path in this file is written from the top of the repo, so `apps/suite/lib/
   are *parked*: hidden from the Flicker form, code kept (`PARKED_TOOL_IDS` in `apps/suite/config/umbra.ts`).
   Coding help is now the **Code tutor** (`/umbra/tutor`), which only reads and explains. Small local
   models explain one piece of code well but lose the thread on long editing jobs.
-- **Three kinds of memory.** Facts about Gabriel are shared by Lumen and Flickers with Memory on
+- **Three kinds of memory.** Facts about Gabriel are shared by Flickers with Memory on
   (`apps/suite/lib/memory.ts`). Each chat keeps a running summary (`apps/suite/lib/chat-memory.ts`). The Code tutor keeps a
   learning log per project (what Gabriel understands, what is still fuzzy), apart from the shared facts.
 - **One graphics card is shared** by Ollama and ComfyUI. Jobs wait their turn in `apps/suite/lib/queue.ts`.

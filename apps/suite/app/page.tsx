@@ -2,12 +2,12 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { APPS } from '@/config/apps';
 
-export const metadata: Metadata = { title: 'Illumination' };
+export const metadata: Metadata = { title: 'Lumen' };
 
 export default function Home() {
   return (
     <main className="landing">
-      <h1 className="landing-title">Illumination Intelligence</h1>
+      <h1 className="landing-title">Lumen</h1>
       <p className="landing-lead">Your future in the palm of your hand.</p>
       <ul className="landing-grid">
         {APPS.map((app) => (

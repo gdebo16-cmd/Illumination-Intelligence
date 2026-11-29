@@ -1,15 +1,15 @@
 import type { MetadataRoute } from 'next';
 
 // Tells iPhone that the whole site is one app. Without this, iOS guesses the app's scope from
-// the page you were on when you tapped "Add to Home Screen" (usually /lumen/...), and any other
+// the page you were on when you tapped "Add to Home Screen" (usually /umbra/...), and any other
 // app (/umbra, /prism, ...) opens in Safari's overlay with the X button and address bar.
 // After changing this file, delete the home-screen icon and add it again: iOS saves the
 // manifest when the app is installed.
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: '/',
-    name: 'Illumination Intelligence',
-    short_name: 'Illumination',
+    name: 'Lumen',
+    short_name: 'Lumen',
     start_url: '/',
     scope: '/',
     display: 'standalone',

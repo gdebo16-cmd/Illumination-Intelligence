@@ -176,7 +176,7 @@ export function renameArtifactSource(userId: string, sourceId: string, sourceNam
 
 // ------------------------------------------------------------------ backfill
 // Replies written before artifacts existed (or before ```markdown documents counted) are collected
-// the first time artifacts are listed: Lumen chats and Flicker chats. Oldest first, so
+// the first time artifacts are listed. Oldest first, so
 // a revised document ends up with its last version. Saving is an upsert, so running it again is safe.
 const BACKFILL_KEY = 'backfill-v2';
 let backfilled = false;
@@ -188,14 +188,6 @@ function backfillOnce(): void {
     // Another copy of the app (production and dev may both run) already did it.
     if (done.changes === 0) return;
     const like = "(m.content LIKE '%<document%' OR m.content LIKE '%<artifact%' OR m.content LIKE '%```%' OR m.content LIKE '%~~~%')";
-    const lumen = db
-      .prepare(
-        `SELECT m.content, m.createdAt, c.id AS sourceId, c.title AS name, c.user_id AS userId
-         FROM Message m JOIN Conversation c ON c.id = m.conversationId
-         WHERE m.role = 'assistant' AND c.user_id IS NOT NULL AND ${like}
-         ORDER BY m.createdAt ASC, m.rowid ASC`,
-      )
-      .all() as BackfillRow[];
     const bots = db
       .prepare(
         `SELECT m.content, m.createdAt, b.id AS sourceId, b.name, b.user_id AS userId
@@ -209,7 +201,6 @@ function backfillOnce(): void {
         saveDocumentArtifacts({ userId: r.userId, app, sourceKind, sourceId: r.sourceId, sourceName: r.name }, r.content, r.createdAt);
       }
     };
-    collect(lumen, 'lumen', 'chat');
     collect(bots, 'umbra', 'bot');
   } catch (err) {
     console.error('Collecting older documents failed:', err);

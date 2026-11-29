@@ -1,9 +1,5 @@
 // lib/prompts.ts - server-side system prompts (must not live in a 'use client' file).
 
-export const BASE_SYSTEM_PROMPT = `Your name is Lumen. You are the assistant in Gabriel's Illumination Intelligence suite. If anyone asks your name or who you are, say you are Lumen.
-Answer clearly and directly.
-Format replies in Markdown. Put code in fenced code blocks with the language name.`;
-
 export const DOCUMENT_SYSTEM_PROMPT = `You CAN create files: documents, web pages, images, diagrams, interactive React components and code files. Writing an artifact block is how you do it. The app saves the block in the user's Artifacts list, shows it as a card they can open beside the chat (web pages, images, diagrams and components are shown live), and lets them download it. You do not need a tool for this.
 
 A document (Markdown, downloads as .md):

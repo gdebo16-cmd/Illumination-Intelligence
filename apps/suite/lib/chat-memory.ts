@@ -9,7 +9,7 @@
 //      extra model call.
 //   3. Recall: past exchanges that match what's being talked about now (recall). Every exchange is
 //      saved with an embedding (embedNewEpisodes), so "what did we decide about the garden?" finds
-//      the answer even if it was said months ago, or in another Lumen chat.
+//      the answer even if it was said months ago.
 //
 // It also adds what's known about the person (lib/memory.ts): Lumen the shared facts, a Flicker
 // with Memory on the shared facts and its own notes.
@@ -17,7 +17,7 @@
 // Summaries and embeddings live in SQLite and cost no graphics memory. Embedding runs on the
 // processor; the summary is written by the chat's own model, which is already loaded.
 //
-// Used by Lumen's chats and each Flicker's chats. The Memory page
+// Used by each Flicker's chats. The Memory page
 // (/umbra/memory) shows each chat's summary and what was last recalled, from here.
 
 import 'server-only';
@@ -30,7 +30,7 @@ import { askOllama } from '@/core/models/ollama';
 
 /** Which chat, and where its messages are kept. */
 export interface ChatRef {
-  /** "lumen:<conversation id>", "umbra:<bot id>" or "umbra:<bot id>:<thread id>". */
+  /** "umbra:<bot id>" or "umbra:<bot id>:<thread id>". */
   key: string;
   userId: string;
   table: 'Message' | 'UmbraMessage';
@@ -38,15 +38,10 @@ export interface ChatRef {
   id: string;
   /** A Flicker's chat only: which thread (lib/umbra/threads.ts). Left out or null for its main chat. */
   thread?: string | null;
-  /** Where recall looks: every Lumen chat of this profile, or only this chat (a Flicker's). */
-  recallScope: 'all-lumen' | 'this-chat';
 }
 
-export const lumenChat = (userId: string, conversationId: string): ChatRef => ({
-  key: chatKey.lumen(conversationId), userId, table: 'Message', column: 'conversationId', id: conversationId, recallScope: 'all-lumen',
-});
 export const umbraChat = (userId: string, botId: string, threadId?: string | null): ChatRef => ({
-  key: chatKey.umbra(botId, threadId), userId, table: 'UmbraMessage', column: 'bot_id', id: botId, thread: threadId ?? null, recallScope: 'this-chat',
+  key: chatKey.umbra(botId, threadId), userId, table: 'UmbraMessage', column: 'bot_id', id: botId, thread: threadId ?? null,
 });
 
 export interface HistoryMessage {
@@ -180,25 +175,16 @@ const EPISODE_MIN_SCORE = 0.5;
 const EPISODE_COUNT = 3;
 
 function hasEpisodes(chat: ChatRef): boolean {
-  const found =
-    chat.recallScope === 'all-lumen'
-      ? db.prepare("SELECT 1 FROM ChatEpisode WHERE user_id = ? AND chat LIKE 'lumen:%' LIMIT 1").get(chat.userId)
-      : db.prepare('SELECT 1 FROM ChatEpisode WHERE user_id = ? AND chat = ? LIMIT 1').get(chat.userId, chat.key);
+  const found = db.prepare('SELECT 1 FROM ChatEpisode WHERE user_id = ? AND chat = ? LIMIT 1').get(chat.userId, chat.key);
   return Boolean(found);
 }
 
 function episodeBlock(chat: ChatRef, queries: Float32Array[], terms: string[], visibleFrom: number): string {
   type Episode = { chat: string; lastRowId: number; text: string; embedding: Uint8Array; createdAt: string };
   const columns = 'chat, last_row_id AS lastRowId, text, embedding, createdAt';
-  const rows = (
-    chat.recallScope === 'all-lumen'
-      ? db
-          .prepare(`SELECT ${columns} FROM ChatEpisode WHERE user_id = ? AND embedding_model = ? AND chat LIKE 'lumen:%'`)
-          .all(chat.userId, EMBED_TAG)
-      : db
-          .prepare(`SELECT ${columns} FROM ChatEpisode WHERE user_id = ? AND embedding_model = ? AND chat = ?`)
-          .all(chat.userId, EMBED_TAG, chat.key)
-  ) as Episode[];
+  const rows = db
+    .prepare(`SELECT ${columns} FROM ChatEpisode WHERE user_id = ? AND embedding_model = ? AND chat = ?`)
+    .all(chat.userId, EMBED_TAG, chat.key) as Episode[];
 
   const best = rows
     // Leave out what the model is about to read anyway (the newest messages of this chat).
@@ -446,8 +432,8 @@ export function maintainChat(chat: ChatRef, chatModel: string, numCtx: number, b
 
 export interface ChatMemoryView {
   key: string;
-  kind: 'lumen' | 'flicker';
-  /** The chat's title, or the Flicker's name. */
+  kind: 'flicker';
+  /** The Flicker's name, with the conversation's title for a thread. */
   title: string;
   /** Where to open the chat. */
   href: string;
@@ -462,9 +448,6 @@ export interface ChatMemoryView {
 /** The chats this profile owns: key → title and link. Only these can be shown or reset. */
 function ownedChats(userId: string): Map<string, { kind: ChatMemoryView['kind']; title: string; href: string }> {
   const owned = new Map<string, { kind: ChatMemoryView['kind']; title: string; href: string }>();
-  for (const c of db.prepare('SELECT id, title FROM Conversation WHERE user_id = ?').all(userId) as { id: string; title: string }[]) {
-    owned.set(chatKey.lumen(c.id), { kind: 'lumen', title: c.title, href: '/lumen' });
-  }
   for (const b of db.prepare('SELECT id, name FROM UmbraBot WHERE user_id = ?').all(userId) as { id: string; name: string }[]) {
     owned.set(chatKey.umbra(b.id), { kind: 'flicker', title: b.name, href: `/umbra/${b.id}` });
   }

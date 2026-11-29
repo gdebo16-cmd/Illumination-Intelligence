@@ -1,4 +1,8 @@
-# Illumination Intelligence
+# Lumen
+
+> Renamed from Illumination Intelligence in Project Twilight (November 2026). The old Lumen chat app is gone:
+> chat now lives with your primary Flicker in Umbra, and teams were removed. Parts of this README below still
+> describe the older layout; `CLAUDE.md` is current.
 
 Gabriel DeBoer's suite of local AI apps: Lumen, Prism, Umbra, Astra, Eclipse, and Halo. They all live in one Next.js app, `apps/suite`, with one route per product. A nine-dot launcher in the top-right of every app switches between them.
 

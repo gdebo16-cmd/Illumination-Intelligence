@@ -298,7 +298,7 @@ const TEACHING_RULES = (userName: string): string[] => [
 /** The Code tutor's "character sheet", read before every reply. */
 export function tutorPrompt(bot: Bot, userName: string, memory = ''): string {
   return [
-    `You are ${bot.name}'s Code tutor in Umbra, part of the Illumination Intelligence suite. ` +
+    `You are ${bot.name}'s Code tutor in Umbra, part of the Lumen suite. ` +
       `You help ${userName} understand the code in this project: ${bot.codeFolder}. You are a teacher, not a fixer.`,
     `Today is ${new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}.`,
     'How you teach:\n' + TEACHING_RULES(userName).map((r) => `- ${r}`).join('\n'),

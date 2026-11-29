@@ -1,4 +1,4 @@
-// The products in Illumination Intelligence. The nine-dot launcher shows this list in order.
+// The products in Lumen (the suite; it was called Illumination Intelligence until Project Twilight). The nine-dot launcher shows this list in order.
 // To add a product: add an entry here and a folder at app/(apps)/<id>/page.tsx, then put its
 // banner at public/brand/<id>.png and its icon at public/brand/icons/<id>.png.
 // If a product moves to its own server later, set href to its full URL.
@@ -31,8 +31,8 @@ const app = (id: string, name: string, tagline: string, color: string, status: A
 });
 
 export const APPS: readonly SuiteApp[] = [
-  app('lumen', 'Lumen', 'AI Assistant', '#c9cedb', 'live'),
-  app('umbra', 'Umbra', 'Agentic Flickers', '#9b6bff', 'live'),
+  // Chat lives in Umbra now: your primary Flicker's chat took over from the old Lumen chat app.
+  app('umbra', 'Umbra', 'Chat and Flickers', '#9b6bff', 'live'),
   app('prism', 'Prism', 'Imagination Station', '#b07cff', 'live'),
   app('astra', 'Astra', 'Font Forger', '#4cd08a', 'live'),
   app('refract', 'Refract', 'Virtual Playground', '#30c9a5', 'live'),

@@ -490,7 +490,7 @@ export function systemPrompt(
   const usesWeb = bot.tools.includes('web_search') || bot.tools.includes('read_webpage');
 
   return [
-    `You are ${bot.name}, a Flicker (an AI helper) created by ${userName} in Umbra, part of the Illumination Intelligence suite.`,
+    `You are ${bot.name}, a Flicker (an AI helper) created by ${userName} in Umbra, part of the Lumen suite.`,
     // e.g. "violet flame spirit" or "water droplet spirit" (a picked color is named by its look, not its code).
     `You appear as a small ${flameWords(bot.flame)}.`,
     bot.purpose && `What you're for: ${bot.purpose}`,

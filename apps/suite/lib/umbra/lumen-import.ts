@@ -38,6 +38,8 @@ export interface LumenImportResult {
   messages: number;
   /** Conversations with no messages: nothing to copy, and not looked at again. */
   empty: number;
+  /** Documents and files those conversations made, moved to the Flicker's Artifacts list. */
+  artifacts: number;
 }
 
 export function importLumenChats(db: SqlDb, keys: ChatKeys, userId: string, botId: string): LumenImportResult {
@@ -48,7 +50,7 @@ export function importLumenChats(db: SqlDb, keys: ChatKeys, userId: string, botI
     importedAt TEXT NOT NULL
   )`);
 
-  const result: LumenImportResult = { threads: 0, messages: 0, empty: 0 };
+  const result: LumenImportResult = { threads: 0, messages: 0, empty: 0, artifacts: 0 };
   const conversations = db
     .prepare(
       `SELECT c.id, c.title, c.createdAt, c.updatedAt FROM Conversation c
@@ -141,4 +143,19 @@ export function importLumenChats(db: SqlDb, keys: ChatKeys, userId: string, botI
     throw err;
   }
   return result;
+}
+
+/**
+ * The artifacts (documents, pages, images...) made in conversations that were copied to this
+ * Flicker move to its Artifacts list, since the Lumen page that listed them is gone. Unlike the
+ * conversations these are moved, not copied: an artifact has no second home to keep a backup in.
+ * Safe to run again. Returns how many moved.
+ */
+export function moveLumenArtifacts(db: SqlDb, userId: string, botId: string, botName: string): number {
+  const where = `user_id = ? AND app = 'lumen' AND source_kind = 'chat'
+    AND source_id IN (SELECT conversation_id FROM UmbraLumenImport WHERE bot_id = ?)`;
+  const found = db.prepare(`SELECT COUNT(*) AS n FROM Artifact WHERE ${where}`).get(userId, botId) as { n: number };
+  if (!found.n) return 0;
+  db.prepare(`UPDATE Artifact SET app = 'umbra', source_kind = 'bot', source_id = ?, source_name = ? WHERE ${where}`).run(botId, botName, userId, botId);
+  return found.n;
 }

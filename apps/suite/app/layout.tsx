@@ -8,11 +8,11 @@ import { THEME_SCRIPT } from "@/lib/theme";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: { default: "Illumination Intelligence", template: "%s · Illumination Intelligence" },
-  description: "Illumination Intelligence",
+  title: { default: "Lumen", template: "%s · Lumen" },
+  description: "Lumen: your creative AI suite",
   // "Add to Home Screen" on iPhone opens full screen. black-translucent draws the app under
   // the status bar, so the CSS pads the header by env(safe-area-inset-top).
-  appleWebApp: { capable: true, title: "Illumination", statusBarStyle: "black-translucent" },
+  appleWebApp: { capable: true, title: "Lumen", statusBarStyle: "black-translucent" },
 };
 
 export const viewport: Viewport = {

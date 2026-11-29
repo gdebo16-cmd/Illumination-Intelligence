@@ -30,7 +30,7 @@ interface FlickerMemory {
 }
 interface ChatMemory {
   key: string;
-  kind: 'lumen' | 'flicker';
+  kind: 'flicker';
   title: string;
   href: string;
   summary: string;
@@ -51,7 +51,7 @@ const CATEGORY_NAMES: Record<Category, string> = {
   project: 'Projects',
   other: 'Other',
 };
-const KIND_NAMES: Record<ChatMemory['kind'], string> = { lumen: 'Lumen chat', flicker: 'Flicker chat' };
+const KIND_NAMES: Record<ChatMemory['kind'], string> = { flicker: 'Flicker chat' };
 
 // SQLite times ("2026-11-14 16:06:26", UTC) and ISO times both read as a short date.
 const day = (time: string | null) => {
