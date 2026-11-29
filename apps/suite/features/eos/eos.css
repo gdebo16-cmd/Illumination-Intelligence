@@ -1,0 +1,238 @@
+/* Eos (app/(apps)/eos): the drawing board. Dawn rose accent, from core/shell/styles/theme.css.
+   The pixel sizes of a region's title, padding and gaps are also in features/eos/config.ts
+   (rowsNeeded), which works out how tall a region must be: change them in both places. */
+
+/* #region eos */
+.eos {
+  --eos: var(--app-accent);
+  padding: var(--header-h) 1.25rem calc(5.5rem + env(safe-area-inset-bottom));
+  color: var(--text-color);
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.eos::-webkit-scrollbar { display: none; }
+/* While a part is dragged, nothing gets selected as text by accident. */
+.eos.is-dragging { user-select: none; -webkit-user-select: none; cursor: grabbing; }
+
+.eos-error { margin: 0 0 0.75rem; color: #ff8f8f; }
+.eos-help { margin: 0 0 0.75rem; font-size: 0.85rem; opacity: 0.75; }
+.eos-help strong { color: var(--eos); font-weight: 600; }
+
+.eos-welcome { max-width: 34rem; margin: 12vh auto 0; text-align: center; display: grid; gap: 1rem; justify-items: center; }
+.eos-welcome h1 { margin: 0; font-size: 1.6rem; }
+.eos-welcome p { margin: 0; opacity: 0.8; line-height: 1.5; }
+
+.eos-sidebar-content { display: flex; flex-direction: column; gap: 0.5rem; padding: 1rem; }
+.eos-sidebar-content button { width: 100%; text-align: left; padding: 0.5rem; border-radius: 0.5rem; }
+
+/* Parts list | the page | properties. */
+.eos-work { display: grid; grid-template-columns: 11rem minmax(0, 1fr) 16rem; gap: 1rem; align-items: start; }
+.eos-palette, .eos-props {
+  position: sticky; top: 0;
+  padding: 0.9rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--border-radius);
+  background: rgb(255 255 255 / 0.02);
+}
+.eos-palette h2, .eos-props h2 { margin: 0 0 0.5rem; font-size: 1rem; }
+.eos-palette-list { display: grid; gap: 0.35rem; }
+.eos-palette-item {
+  display: flex; align-items: center; gap: 0.55rem;
+  min-height: 2.4rem; padding: 0.35rem 0.55rem;
+  border: 1px solid var(--border-color); border-radius: 0.5rem;
+  font: inherit; font-size: 0.9rem; text-align: left; color: inherit; background: transparent; cursor: pointer;
+}
+.eos-palette-item:disabled { opacity: 0.4; cursor: default; }
+.eos-palette-item:focus-visible, .eos-action:focus-visible, .eos-part-body:focus-visible, .eos-part-grip:focus-visible,
+.eos-region-name:focus-visible, .eos-region-remove:focus-visible { outline: 2px solid var(--eos); outline-offset: 2px; }
+/* The small picture beside each part's name. */
+.eos-glyph { flex: none; width: 1.15rem; height: 0.8rem; border: 1.5px solid var(--eos); border-radius: 3px; opacity: 0.9; }
+.eos-glyph.is-checkbox { width: 0.8rem; }
+.eos-glyph.is-toggle { border-radius: 1rem; background: linear-gradient(to right, transparent 55%, var(--eos) 55%); }
+.eos-glyph.is-button { background: var(--eos); border-radius: 1rem; }
+.eos-glyph.is-menu { height: 0; border-width: 1.5px 0 0; border-radius: 0; box-shadow: 0 4px 0 var(--eos), 0 -4px 0 var(--eos); }
+.eos-glyph.is-table { background: repeating-linear-gradient(to bottom, transparent 0 3px, var(--eos) 3px 4px); }
+.eos-glyph.is-card { height: 1rem; }
+.eos-glyph.is-picture { height: 1rem; background: linear-gradient(135deg, transparent 50%, var(--eos) 50%); }
+
+/* A tablet held upright, and phones: one column. The parts become a strip of chips above the page. */
+@media (max-width: 900px) {
+  .eos-work { grid-template-columns: minmax(0, 1fr); }
+  .eos-palette, .eos-props { position: static; }
+  .eos-palette-list { display: flex; flex-wrap: wrap; }
+}
+
+.eos-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-bottom: 0.6rem; }
+.eos-bar-label { font-size: 0.85rem; opacity: 0.75; }
+.eos-name {
+  flex: 1; min-width: 10rem; padding: 0.25rem 0.5rem;
+  font: inherit; font-size: 1.3rem; font-weight: 700; color: inherit;
+  background: transparent; border: 1px solid transparent; border-radius: 0.5rem;
+}
+.eos-name:focus-visible { outline: none; border-color: currentColor; }
+.eos-saved { font-size: 0.8rem; opacity: 0.6; }
+.eos-saved.is-failed { color: #ff8f8f; opacity: 1; }
+
+.eos-action {
+  min-height: 2.25rem; padding: 0.4rem 0.8rem;
+  border: 1px solid var(--eos); border-radius: 0.5rem;
+  font: inherit; font-size: 0.9rem; color: var(--eos); background: transparent; cursor: pointer;
+}
+.eos-action:disabled { opacity: 0.4; cursor: default; }
+.eos-action.is-main { padding: 0.6rem 1.2rem; font-weight: 600; color: #1d0a12; background: var(--eos); }
+.eos-action.is-danger { border-color: #e0484f; color: #ff8f8f; }
+
+.eos-props { display: grid; gap: 0.7rem; }
+.eos-props h2, .eos-props .eos-help { margin-bottom: 0; }
+.eos-field { display: grid; gap: 0.25rem; font-size: 0.85rem; }
+.eos-field input, .eos-field select {
+  width: 100%; min-height: 2.4rem; padding: 0.4rem 0.6rem;
+  /* 16px: anything smaller makes an iPhone zoom the page in when the box is tapped. */
+  font: inherit; font-size: 16px; color: inherit;
+  background: var(--grad-color-2); border: 1px solid var(--border-color); border-radius: 0.5rem;
+}
+.eos-field input:focus-visible, .eos-field select:focus-visible { outline: none; border-color: var(--eos); }
+.eos-props-row { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+
+/* ---- The grid. The stripes are its 12 columns (--eos-col and --eos-gap come from RegionGrid.tsx). ---- */
+.eos-grid {
+  min-height: 12rem;
+  border-radius: 0.5rem;
+  background: repeating-linear-gradient(to right, rgb(255 255 255 / 0.035) 0 var(--eos-col), transparent var(--eos-col) calc(var(--eos-col) + var(--eos-gap)));
+}
+/* Where a region will land while it is dragged or resized. */
+.eos-grid .react-grid-item.react-grid-placeholder { background: var(--eos); opacity: 0.18; border-radius: 0.6rem; }
+/* The resize corner. The library shows it only under a mouse and makes it 20px: a finger needs it
+   always there and bigger. touch-action: none stops the browser scrolling when a finger lands on it. */
+.eos-grid .react-grid-item > .react-resizable-handle {
+  width: 36px; height: 36px; right: 0; bottom: 0;
+  opacity: 1; touch-action: none; z-index: 2; background: none;
+}
+.eos-grid .react-grid-item > .react-resizable-handle::after {
+  right: 7px; bottom: 7px; width: 12px; height: 12px;
+  border-right: 3px solid var(--eos); border-bottom: 3px solid var(--eos); border-radius: 0 0 4px 0;
+}
+
+.eos-region {
+  display: flex; flex-direction: column;
+  height: 100%; overflow: hidden;
+  border: 1px solid var(--border-color); border-radius: 0.6rem;
+  background: var(--accent-color);
+}
+.eos-region.is-selected { border-color: var(--eos); box-shadow: 0 0 0 1px var(--eos); }
+.react-draggable-dragging > .eos-region { box-shadow: 0 10px 30px rgb(0 0 0 / 0.5); }
+.eos-region-title {
+  flex: none; display: flex; align-items: center;
+  height: 36px;
+  border-bottom: 1px solid var(--border-color);
+  background: rgb(255 255 255 / 0.04);
+}
+/* The one place a region is moved from. */
+.eos-region-grip {
+  flex: none; display: grid; place-items: center;
+  width: 40px; height: 100%;
+  font-size: 1.1rem; color: var(--eos);
+  cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none;
+}
+.eos-region-name {
+  flex: 1; min-width: 0; height: 100%; padding: 0 0.25rem;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  border: none; font: inherit; font-size: 0.85rem; font-weight: 600; text-align: left; color: inherit; background: transparent; cursor: pointer;
+}
+.eos-region-name small { margin-left: 0.4rem; font-weight: 400; opacity: 0.55; }
+.eos-region-remove {
+  flex: none; width: 36px; height: 100%;
+  border: none; font: inherit; font-size: 1.1rem; color: inherit; background: transparent; opacity: 0.55; cursor: pointer;
+}
+
+/* A region's parts: stacked top to bottom, or side by side in a header. */
+.eos-stack { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; padding: 8px; overflow: hidden; }
+.eos-stack.is-row { flex-direction: row; align-items: flex-start; }
+.eos-stack.is-row > .eos-part { flex: 1 1 0; min-width: 0; }
+.eos-empty { margin: auto; padding: 0 0.5rem; font-size: 0.8rem; text-align: center; opacity: 0.5; }
+.eos-empty.is-board { padding: 3rem 1rem; border: 1px dashed var(--border-color); border-radius: 0.6rem; }
+
+.eos-part {
+  flex: none; display: flex; box-sizing: border-box;
+  border: 1px solid transparent; border-radius: 0.45rem;
+}
+.eos-part.is-selected { border-color: var(--eos); background: rgb(255 255 255 / 0.04); }
+.eos-part.is-dragged { opacity: 0.35; }
+.eos-part-grip {
+  flex: none; width: 28px; padding: 0;
+  border: none; font: inherit; color: inherit; background: transparent; opacity: 0.45;
+  cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none;
+}
+.eos-part-body {
+  flex: 1; min-width: 0; display: flex; align-items: center; padding: 0 6px 0 0;
+  border: none; font: inherit; text-align: left; color: inherit; background: transparent; cursor: pointer; overflow: hidden;
+}
+/* Where a dragged part will land. It takes no room (the negative margin cancels the stack's gap),
+   so nothing shifts under the finger. */
+.eos-drop { flex: none; position: relative; height: 0; margin: -3px 0; }
+.eos-drop::before { content: ''; position: absolute; left: 0; right: 0; top: -1.5px; height: 3px; border-radius: 3px; background: var(--eos); }
+.eos-stack.is-row > .eos-drop { align-self: stretch; height: auto; width: 0; margin: 0 -3px; }
+.eos-stack.is-row > .eos-drop::before { left: -1.5px; right: auto; top: 0; bottom: 0; width: 3px; height: auto; }
+/* The name that follows the finger. pointer-events: none, so it never hides what is under it. */
+.eos-ghost {
+  position: fixed; z-index: 50; transform: translate(14px, 14px);
+  padding: 0.35rem 0.7rem; border-radius: 0.5rem;
+  font-size: 0.85rem; font-weight: 600; color: #1d0a12; background: var(--app-accent);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.5); pointer-events: none; white-space: nowrap;
+}
+
+/* ---- How each part is drawn (PartView.tsx): plain sketches, nothing works. ---- */
+.eos-w { display: flex; width: 100%; min-width: 0; font-size: 0.8rem; }
+.eos-w-label, .eos-w-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.eos-w-label { font-size: 0.72rem; line-height: 16px; opacity: 0.75; }
+.eos-w-input, .eos-w-block { flex-direction: column; gap: 3px; }
+.eos-w-field {
+  display: flex; align-items: center; justify-content: space-between; gap: 0.4rem;
+  height: 32px; padding: 0 0.55rem; overflow: hidden; white-space: nowrap;
+  border: 1px solid color-mix(in srgb, currentColor 35%, transparent); border-radius: 0.4rem;
+  color: color-mix(in srgb, currentColor 50%, transparent); background: rgb(0 0 0 / 0.2);
+}
+.eos-w-field.is-long { align-items: flex-start; padding-top: 0.3rem; border-style: dashed; }
+.eos-w-mark { flex: none; font-size: 0.7rem; }
+.eos-w-line { align-items: center; gap: 0.5rem; }
+.eos-w-line .eos-w-text { flex: 1; }
+.eos-w-box { flex: none; width: 16px; height: 16px; border: 1.5px solid color-mix(in srgb, currentColor 60%, transparent); border-radius: 4px; }
+.eos-w-switch { flex: none; position: relative; width: 34px; height: 18px; border-radius: 18px; background: var(--app-accent); }
+.eos-w-switch::after { content: ''; position: absolute; top: 2px; right: 2px; width: 14px; height: 14px; border-radius: 50%; background: #1d0a12; }
+.eos-w-button { justify-content: center; align-items: center; height: 30px; padding: 0 0.8rem; border-radius: 0.45rem; font-weight: 600; color: #1d0a12; background: var(--app-accent); }
+.eos-w-menu { align-items: center; height: 26px; padding: 0 0.5rem; border-left: 3px solid var(--app-accent); }
+.eos-w-table {
+  flex: 1; min-height: 86px; border: 1px solid color-mix(in srgb, currentColor 35%, transparent); border-radius: 0.4rem;
+  background:
+    linear-gradient(rgb(255 255 255 / 0.1), rgb(255 255 255 / 0.1)) 0 0 / 100% 21px no-repeat,
+    repeating-linear-gradient(to bottom, transparent 0 20px, color-mix(in srgb, currentColor 22%, transparent) 20px 21px),
+    repeating-linear-gradient(to right, transparent 0 calc(33.33% - 1px), color-mix(in srgb, currentColor 22%, transparent) calc(33.33% - 1px) 33.33%);
+}
+.eos-w-card { flex-direction: column; gap: 8px; height: 80px; padding: 0.55rem 0.65rem; border: 1px solid color-mix(in srgb, currentColor 35%, transparent); border-radius: 0.6rem; background: rgb(255 255 255 / 0.03); }
+.eos-w-card .eos-w-text { font-weight: 600; }
+.eos-w-lines { height: 22px; background: repeating-linear-gradient(to bottom, color-mix(in srgb, currentColor 25%, transparent) 0 5px, transparent 5px 12px); border-radius: 2px; }
+.eos-w-picture {
+  align-items: flex-end; height: 92px; padding: 0.4rem 0.55rem; border: 1px dashed color-mix(in srgb, currentColor 40%, transparent); border-radius: 0.5rem;
+  background: linear-gradient(to top right, transparent calc(50% - 0.5px), color-mix(in srgb, currentColor 18%, transparent) 50%, transparent calc(50% + 0.5px)),
+    linear-gradient(to bottom right, transparent calc(50% - 0.5px), color-mix(in srgb, currentColor 18%, transparent) 50%, transparent calc(50% + 0.5px));
+}
+
+/* A plan drawn small, for the Library (plugin-view.tsx): its regions as boxes on the same 12 columns. */
+.eos-mini { display: grid; place-items: center; width: 100%; height: 100%; padding: 12%; box-sizing: border-box; background: #140b10; }
+.eos-mini-grid { display: grid; grid-template-columns: repeat(12, 1fr); grid-auto-rows: 1fr; gap: 3%; width: 100%; aspect-ratio: 4 / 3; }
+.eos-mini-grid > span { min-width: 0; min-height: 0; overflow: hidden; border: 1px solid #f78fb3; border-radius: 3px; background: rgb(247 143 179 / 0.14); }
+.eos-mini-grid > span.is-header { background: rgb(247 143 179 / 0.4); }
+.eos-mini-grid > span.is-sidebar { background: rgb(255 201 139 / 0.28); border-color: #ffc98b; }
+
+/* Lifts and tints under a mouse only: on a touch screen they would stick to the last thing touched. */
+@media (hover: hover) {
+  .eos-palette-item:hover:not(:disabled), .eos-action:hover:not(:disabled) { background: color-mix(in srgb, var(--eos) 12%, transparent); }
+  .eos-action.is-main:hover { background: var(--app-highlight); }
+  .eos-name:hover { border-color: color-mix(in srgb, currentColor 30%, transparent); }
+  .eos-region-remove:hover { opacity: 1; color: #ff8f8f; }
+  .eos-part-grip:hover { opacity: 1; color: var(--eos); }
+  .eos-part:hover { background: rgb(255 255 255 / 0.03); }
+}
+/* #endregion eos */

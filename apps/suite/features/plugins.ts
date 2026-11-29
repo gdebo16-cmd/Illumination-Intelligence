@@ -12,8 +12,9 @@ import type { Plugin } from '@/core/creators/plugin';
 import { ARIA_PLUGIN } from './aria/plugin';
 import { ASTRA_PLUGIN } from './astra/plugin';
 import { ECLIPSE_PLUGIN } from './eclipse/plugin';
+import { EOS_PLUGIN } from './eos/plugin';
 import { HALO_PLUGIN } from './halo/plugin';
 import { PRISM_PLUGIN } from './prism/plugin';
 import { UMBRA_PLUGIN } from './umbra/plugin';
 
-export const PLUGINS: readonly Plugin[] = [PRISM_PLUGIN, ECLIPSE_PLUGIN, ASTRA_PLUGIN, HALO_PLUGIN, ARIA_PLUGIN, SUITE_PLUGIN, UMBRA_PLUGIN];
+export const PLUGINS: readonly Plugin[] = [PRISM_PLUGIN, ECLIPSE_PLUGIN, ASTRA_PLUGIN, HALO_PLUGIN, ARIA_PLUGIN, EOS_PLUGIN, SUITE_PLUGIN, UMBRA_PLUGIN];

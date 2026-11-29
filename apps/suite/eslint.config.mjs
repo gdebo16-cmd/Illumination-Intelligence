@@ -6,7 +6,7 @@ import nextTs from "eslint-config-next/typescript";
 // from itself, never from another app, and core/ imports from no app. What one app needs from
 // another goes through its plugin. app/ (the routes) and features/plugins.ts (the list of plugins)
 // are the two places that may import any app.
-const APPS = ["aegis", "aria", "astra", "eclipse", "halo", "prism", "umbra"];
+const APPS = ["aegis", "aria", "astra", "eclipse", "eos", "halo", "prism", "umbra"];
 const crossing = (message, apps) => ({
   "no-restricted-imports": ["error", { patterns: [{
     // "@/features/prism/…" and the same folder reached with "../" steps.

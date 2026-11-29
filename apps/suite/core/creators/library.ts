@@ -41,7 +41,7 @@ export const listCreations: Capability = {
 // ------------------------------------------------------------------ tidying up
 
 /** What each kind of asset is called in a sentence. */
-const WORDS: Record<AssetType, string> = { image: 'picture', video: 'video', font: 'font', animation: 'animation', figure: '3D figure', sound: 'sound', vector: 'drawing', shader: 'shader' };
+const WORDS: Record<AssetType, string> = { image: 'picture', video: 'video', font: 'font', animation: 'animation', figure: '3D figure', sound: 'sound', vector: 'drawing', shader: 'shader', plan: 'plan' };
 const capital = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 const named = (asset: Asset) => `${WORDS[asset.type]} “${asset.title.slice(0, 70) || 'untitled'}”`;
 const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });

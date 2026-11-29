@@ -26,7 +26,7 @@ import 'server-only';
 import db from '@/core/db/db';
 import { pluginOf, plugins, type AssetFiles } from '@/core/creators/plugin';
 
-export const ASSET_TYPES = ['image', 'video', 'font', 'animation', 'figure', 'sound', 'vector', 'shader'] as const;
+export const ASSET_TYPES = ['image', 'video', 'font', 'animation', 'figure', 'sound', 'vector', 'shader', 'plan'] as const;
 export type AssetType = (typeof ASSET_TYPES)[number];
 export type AssetStatus = 'working' | 'done' | 'failed';
 

@@ -21,6 +21,7 @@ Gabriel is new to coding. Explain in plain words, in small steps, and define ter
 | Halo | `/halo` | Makes Lottie animations from templates, and saves them | `apps/suite/features/halo/` |
 | Eclipse | `/eclipse` | Turns a picture into a 3D figure (.glb) with ComfyUI (TRELLIS.2) | `apps/suite/features/eclipse/` |
 | Aria | `/aria` | Makes sound with ComfyUI: effects, ambience and instrumental music (Stable Audio 3), songs with singing (ACE-Step 1.5), and sound that fits a video (MMAudio); a soundboard at `/aria/soundboard` | `apps/suite/features/aria/` |
+| Eos | `/eos` | The drawing board: plan an app's page before it is built. Regions on a 12-column grid, each holding a stack of typed parts | `apps/suite/features/eos/` |
 
 The launcher's list of apps is `apps/suite/core/shell/apps.ts`.
 
@@ -263,9 +264,32 @@ Never add it, or anyone's name, to a commit.
   an asset of its own (type `video`, creator Aria): its id is the sound's id with `-video` on the end
   (`videoAssetId` and `fromAssetId` in `apps/suite/features/aria/config.ts`). A finished video in Prism has an
   "Add sound" button, which opens `/aria?video=<id>` with that video picked.
+- **Eos, the drawing board (2026-11-29, Project Twilight step B6, its step 1 of 4).** One page only so far. A
+  **plan** is data, never code: `apps/suite/features/eos/config.ts` has its shape (plan → pages → regions on a
+  12-column grid → a stack of typed parts) and `cleanPlan()`, the one gate everything passes before it is stored
+  (table `EosPlan`, `features/eos/server/plans.ts`, `/api/eos/plans`). A plan is stored with a `pages` list
+  although the page shows only the first, so step 2 (several pages) needs no change to saved plans. The page
+  (`features/eos/components/Eos.tsx`) saves by itself 0.7 seconds after a change; there is no Save button. A plan
+  is an asset of the new type `plan` (Library tab "Plans"; opens at `/eos?asset=<id>`). No Flicker tools yet.
+  - Regions are moved and resized with the library `react-grid-layout` (version 2), and ONLY
+    `features/eos/components/RegionGrid.tsx` imports it. For touch: a region moves only by its grip (the library
+    takes over a finger on anything draggable, which would stop the page scrolling), and its resize corner is
+    restyled in `eos.css` (the library's is 20 pixels and shows only under a mouse).
+  - Parts are reordered, and moved between regions, with the browser's own pointer events (`startDrag()` and
+    `landing()` in `Eos.tsx`), no library. A header lays its parts side by side; other regions stack them.
+  - Each part type is drawn at a fixed height (`PART_TYPES` in `config.ts`), so `rowsNeeded()` can say how tall a
+    region must be. The title, padding and gap sizes are in both `config.ts` and `eos.css`: change both.
+  - Inside a region use a `<div>`, not a `<header>`: `core/shell/styles/base.css` styles EVERY `<header>` as the
+    app's top bar.
+  - Touch was checked with simulated touch events only. A real try on the iPad is still to do.
+  - Its three brand pictures are a stand-in drawn by `tools/brand/make-eos-brand.cjs`, until a real mark is supplied.
+- **A hidden test browser does not run animations (2026-11-29).** A size read from the page while Claude's Browser
+  pane is hidden can be the size from BEFORE a CSS transition. Read the element's `style`, or what was saved.
 - **A new app needs three pictures** in `apps/suite/public/brand/` named after its id: the banner (`<id>.png`,
   2560×300), the icon (`icons/<id>.png`, 192×192, see-through) and the header mark (`cutouts/<id>.png`, about
-  1600×700, see-through, symbol and name). Then an entry in `apps/suite/core/shell/apps.ts`.
+  1600×700, see-through, symbol and name). Then an entry in `apps/suite/core/shell/apps.ts`, its colours in
+  `apps/suite/core/shell/styles/theme.css`, its stylesheet in `apps/suite/app/globals.css`, and its id in the `APPS`
+  list of `apps/suite/eslint.config.mjs` (the no-importing-another-app rule).
 - **If nothing can be made and ComfyUI's `/system_stats` answers 500** with "CUDA error: unknown error", ComfyUI
   has lost the graphics card (seen 2026-11-28). The app then treats this PC's ComfyUI as offline. Since 2026-11-29
   it says so ("ComfyUI on Raider isn't answering", `noWorkerMessage` in `apps/suite/core/queue/gpu/router.ts`); before,

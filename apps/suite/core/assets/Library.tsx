@@ -36,9 +36,10 @@ const TABS = [
   { id: 'font', name: 'Fonts' },
   { id: 'animation', name: 'Animations' },
   { id: 'sound', name: 'Sounds' },
+  { id: 'plan', name: 'Plans' },
 ] as const;
 
-const TYPE_NAME: Record<string, string> = { image: 'Picture', video: 'Video', figure: '3D figure', font: 'Font', animation: 'Animation', sound: 'Sound', vector: 'Drawing', shader: 'Shader' };
+const TYPE_NAME: Record<string, string> = { image: 'Picture', video: 'Video', figure: '3D figure', font: 'Font', animation: 'Animation', sound: 'Sound', vector: 'Drawing', shader: 'Shader', plan: 'Plan' };
 
 // How a link reads from each end: "Edited from" on the newer thing, "Edited into" on the older one.
 const FROM: Record<string, string> = { edit: 'Edited from', upscale: 'Enlarged from', cutout: 'Cut out from', animate: 'Animated from', smooth: 'Smoothed from', sound: 'Sound made for', trim: 'Trimmed from', to_3d: 'Made 3D from', from_sketch: 'Made from the sketch' };
@@ -179,7 +180,7 @@ export default function Library() {
       <div className="umbra-page asset-library">
         <Link href="/" className="umbra-back">← Home</Link>
         <h1 className="artifact-heading">Library</h1>
-        <p className="asset-library-intro">Everything you’ve made, from every creator: pictures and videos from Prism, 3D figures from Eclipse, fonts from Astra, animations from Halo, sounds from Aria.</p>
+        <p className="asset-library-intro">Everything you’ve made, from every creator: pictures and videos from Prism, 3D figures from Eclipse, fonts from Astra, animations from Halo, sounds from Aria, plans from Eos.</p>
 
         <div className="artifact-bar">
           <div className="artifact-tabs" role="group" aria-label="Kind of thing">

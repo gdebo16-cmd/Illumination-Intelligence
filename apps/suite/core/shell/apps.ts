@@ -39,6 +39,7 @@ export const APPS: readonly SuiteApp[] = [
   app('halo', 'Halo', 'Motion Maker', '#f2c14e', 'live'),
   app('eclipse', 'Eclipse', '3D Figure Forge', '#e0484f', 'live'),
   app('aria', 'Aria', 'Sound Studio', '#cfd6dc', 'live'),
+  app('eos', 'Eos', 'Drawing Board', '#f78fb3', 'live'),
   // Not a creator: the one place that shows everything the creators made (core/assets/Library.tsx).
   app('library', 'Library', 'Everything you’ve made', '#bfe3f2', 'live'),
   

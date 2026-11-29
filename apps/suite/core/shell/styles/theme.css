@@ -164,3 +164,25 @@
   --box-shadow: 0 0 30px 2px rgb(7, 7, 7);
 }
 
+/* Eos: dawn rose */
+[data-theme="eos"] {
+  --app-bg: #140B10;
+  --app-accent: #F78FB3;
+  --app-second: #FFC98B;
+  --app-highlight: #FFE9F0;
+  --background-color: #140B10;
+  --text-color: #FFFCFD;
+  --primary-color: rgb(247 143 179 / 0.14);
+  --secondary-color: rgb(20 11 16 / 0.82);
+  --grad-color-1: #43212F;
+  --grad-color-2: #140B10;
+  --accent-color: #29141D;
+  --border-color: #5A2C3F;
+  --edge-color: #140B10;
+  --chat-user: #FFC98B;
+  --chat-assistant: #FFE9F0;
+  --load: #94506A;
+  --placeholder: #3f414567;
+  --border-radius: 10px;
+  --box-shadow: 0 0 30px 2px rgb(7, 7, 7);
+}
