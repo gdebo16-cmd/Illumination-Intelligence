@@ -41,7 +41,7 @@ export const isClaudeModel = (modelId: string) => modelId.startsWith('claude-');
 // Which Claude Console workspace the requests belong to (it looks like "wrkspc_..."; Console > Workspaces).
 // Needed when the API key isn't tied to one workspace. It is a label, not a secret. ANTHROPIC_WORKSPACE_ID
 // in apps/suite/.env wins over this when set.
-export const CLAUDE_WORKSPACE_ID = '';
+export const CLAUDE_WORKSPACE_ID = 'wrkspc_01WedfMiReM5iv5SpHtqG4BN';
 // Every cloud model the app knows, with its short name. Mistral Large 4 was the old everyday one:
 // kept so older replies still say who answered.
 const CLOUD_NAMES: Record<string, string> = {

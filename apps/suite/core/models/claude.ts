@@ -210,7 +210,7 @@ async function problemFrom(res: Response): Promise<string> {
   if (/anthropic-workspace-id|scoped to a workspace/i.test(detail)) {
     return 'Claude needs to know which workspace to use. Put its id in CLAUDE_WORKSPACE_ID (apps/suite/config/models.ts), or use an API key made inside a workspace.';
   }
-  if (/credit balance/i.test(detail)) return 'This month’s Claude credit is used up. It comes back with your next billing month. Local fish still work.';
+  if (/credit balance/i.test(detail)) return 'Claude says this account has no credit to spend. Either this month’s credit is used up (it comes back with your next billing month), or the monthly credit hasn’t been linked to this Console organization yet (claude.ai > Settings > Billing > API credits). Local fish still work.';
   if (res.status === 429) return 'Claude is being asked too much at once. Wait a minute and try again.';
   if (res.status === 529 || res.status >= 500) return 'Claude’s servers are busy right now. Try again in a moment, or pick a local fish.';
   return `Claude refused the request (${res.status}): ${detail}`;
