@@ -5,7 +5,7 @@
 //   - the picture it was made from, in data/eclipse/<id>-source.png
 //   - the finished figure, in data/eclipse/<id>.glb (once it's done)
 //
-// Figures are made in the background, like Prism's pictures (lib/prism/imageJobs.ts):
+// Figures are made in the background, like Prism's pictures (features/prism/server/imageJobs.ts):
 //   1. startFigure() saves the picture, writes a row with status 'working' and answers right away;
 //   2. the GPU queue makes the figure, saves the .glb and marks the row 'done' (or 'failed');
 //   3. the page checks GET /api/eclipse/figures every few seconds until it's done.
@@ -17,7 +17,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import db from '@/lib/db';
 import { gpuQueue } from '@/lib/queue';
-import { ranOutOfMemory } from '@/lib/prism/comfy';
+import { ranOutOfMemory } from '@/features/prism/server/comfy';
 import { findEclipseQuality, type EclipseQualityId } from '@/config/eclipse';
 import { cleanEdits, type EclipseEdits } from '@/config/eclipse';
 import { figureNeeds, makeFigure } from './figure';
@@ -26,7 +26,7 @@ import { runBlender } from './blender';
 const FIGURE_DIR = path.join(process.cwd(), 'data', 'eclipse');
 
 // The table is set up the first time it's needed, not when this file loads (`next build` loads
-// every route in many workers at once; see lib/prism/imageJobs.ts). That first use also marks
+// every route in many workers at once; see features/prism/server/imageJobs.ts). That first use also marks
 // figures left 'working' by a restart as failed: the GPU queue forgot them.
 const g = globalThis as unknown as { eclipseFiguresReady?: boolean };
 function ready(): void {

@@ -307,7 +307,7 @@ export function tutorPrompt(bot: Bot, userName: string, memory = ''): string {
       'and project_notes reads the project’s own notes. You cannot change files, run commands or restart anything, and you never pretend to. ' +
       `If ${userName} asks for a change, explain what would need to change and where, so they can make it themselves (or ask Claude Code).`,
     'Always read the code before explaining it; never guess what a file says. Every time you explain code, name the file and the line numbers ' +
-      '(like lib/prism/cutout.ts, lines 30-42) and quote the lines that matter, so it can be checked.',
+      '(like features/prism/server/cutout.ts, lines 30-42) and quote the lines that matter, so it can be checked.',
     'If you are not sure, say so plainly and say where to look. A wrong explanation is worse than "I don\'t know".',
     'Work on one small piece at a time: one function or one file per answer. If a question is too big, pick the first piece and say what comes next.',
     `When ${userName} asks what changed, use recent_changes (uncommitted true for work that isn't committed yet), then explain the change in plain words: what it does and why it was needed.`,

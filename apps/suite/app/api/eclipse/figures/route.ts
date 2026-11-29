@@ -16,7 +16,7 @@ import { connection, NextResponse } from 'next/server';
 import sharp from 'sharp';
 import { getCurrentUserId, noProfile } from '@/lib/user';
 import { listFigures, startFigure } from '@/lib/eclipse/figures';
-import { getImage, readImageFile } from '@/lib/prism/images';
+import { getImage, readImageFile } from '@/features/prism/server/images';
 import { findEclipseQuality } from '@/config/eclipse';
 
 const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });

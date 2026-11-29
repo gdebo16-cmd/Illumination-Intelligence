@@ -6,11 +6,11 @@
 //
 // Refused (409, with `reasons`) while ComfyUI is busy or another job runs, and refused (409, with
 // `reasons` listing the files) when training needs a download that allowDownload doesn't allow.
-// Starting frees ComfyUI's graphics memory first. See lib/lora/jobs.ts.
+// Starting frees ComfyUI's graphics memory first. See features/prism/server/lora/jobs.ts.
 
 import { NextResponse } from 'next/server';
 import { getCurrentUserId, noProfile } from '@/lib/user';
-import { LoraError, cancelJob, startJob } from '@/lib/lora/jobs';
+import { LoraError, cancelJob, startJob } from '@/features/prism/server/lora/jobs';
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const userId = await getCurrentUserId();

@@ -14,16 +14,16 @@
 //
 // Fast 4× and Photo 4× only enlarge. Enhance (4K and 8K) uses SeedVR2, which can invent fine
 // detail. Model files and an older ComfyUI are reported as a failed job, not a hang.
-// See docs/prism-upscale.md and lib/prism/upscale.ts.
+// See docs/prism-upscale.md and features/prism/server/upscale.ts.
 
 import { NextResponse } from 'next/server';
 import sharp from 'sharp';
 import { getCurrentUserId, noProfile } from '@/lib/user';
-import { pictureForUpscale, needsForPlan, upscaleImage } from '@/lib/prism/upscale';
-import { startImageJob } from '@/lib/prism/imageJobs';
-import { getImage, readImageFile, saveImage } from '@/lib/prism/images';
-import { MAX_SOURCE_BYTES } from '@/lib/prism/source';
-import { findPrismModel, type PrismModelId } from '@/config/prism-models';
+import { pictureForUpscale, needsForPlan, upscaleImage } from '@/features/prism/server/upscale';
+import { startImageJob } from '@/features/prism/server/imageJobs';
+import { getImage, readImageFile, saveImage } from '@/features/prism/server/images';
+import { MAX_SOURCE_BYTES } from '@/features/prism/server/source';
+import { findPrismModel, type PrismModelId } from '@/features/prism/config/models';
 import {
   isFastModel,
   isUpscaleTarget,
@@ -31,7 +31,7 @@ import {
   upscaleBlockReason,
   type FastModelId,
   type UpscaleTargetId,
-} from '@/lib/prism/upscale-plan';
+} from '@/features/prism/server/upscale-plan';
 
 const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });
 

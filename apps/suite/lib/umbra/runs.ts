@@ -3,7 +3,7 @@
 // A chat message starts a "run": the agent loop (lib/umbra/agent.ts) with the bot's tools. The run
 // doesn't depend on the request that started it, so leaving the app, minimizing it on a phone, or
 // losing the connection changes nothing: the tools keep going and the reply is saved to the chat.
-// Like Prism's background pictures (lib/prism/imageJobs.ts), each run has a row that the page can
+// Like Prism's background pictures (features/prism/server/imageJobs.ts), each run has a row that the page can
 // check while it's away: its status and its steps so far, saved as they happen.
 //
 //   startRun()   starts the work and answers right away with a run id and a promise of the outcome.

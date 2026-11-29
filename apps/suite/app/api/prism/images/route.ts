@@ -2,7 +2,7 @@
 
 import { connection, NextResponse } from 'next/server';
 import { getCurrentUserId, noProfile } from '@/lib/user';
-import { listImages } from '@/lib/prism/images';
+import { listImages } from '@/features/prism/server/images';
 
 export async function GET() {
   // Run on every request, never a saved copy from build time.

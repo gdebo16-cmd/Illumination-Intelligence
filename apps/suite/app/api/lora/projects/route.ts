@@ -7,10 +7,10 @@
 
 import { connection, NextResponse } from 'next/server';
 import { getCurrentUserId, noProfile } from '@/lib/user';
-import { LORA_BASES } from '@/config/lora-bases';
-import { createProject, listProjects } from '@/lib/lora/projects';
-import { gpuStatus } from '@/lib/lora/jobs';
-import { readRegistry } from '@/lib/lora/registry';
+import { LORA_BASES } from '@/features/prism/config/lora-bases';
+import { createProject, listProjects } from '@/features/prism/server/lora/projects';
+import { gpuStatus } from '@/features/prism/server/lora/jobs';
+import { readRegistry } from '@/features/prism/server/lora/registry';
 
 export async function GET() {
   await connection();

@@ -14,11 +14,11 @@
 
 import { connection, NextResponse } from 'next/server';
 import { getCurrentUserId, noProfile } from '@/lib/user';
-import { readImageFile } from '@/lib/prism/images';
-import { MAX_SOURCE_BYTES, prepareSource, type PreparedSource } from '@/lib/prism/source';
-import { findLength, findVideoModel, findVideoShape, isCloudVideo, videoSize } from '@/config/prism-video-models';
-import { cloudProblem } from '@/lib/prism/cloud';
-import { lengthChoices, listVideos, smoothWait, startVideo, videoModelStatus } from '@/lib/prism/videos';
+import { readImageFile } from '@/features/prism/server/images';
+import { MAX_SOURCE_BYTES, prepareSource, type PreparedSource } from '@/features/prism/server/source';
+import { findLength, findVideoModel, findVideoShape, isCloudVideo, videoSize } from '@/features/prism/config/video-models';
+import { cloudProblem } from '@/features/prism/server/cloud';
+import { lengthChoices, listVideos, smoothWait, startVideo, videoModelStatus } from '@/features/prism/server/videos';
 
 const MAX_PROMPT = 2000;
 
@@ -69,7 +69,7 @@ export async function POST(req: Request) {
 
   if (fields.model !== undefined && findVideoModel(fields.model).id !== fields.model) return bad('Pick a video model.');
   const model = findVideoModel(fields.model);
-  // Cloud Movies (lib/prism/cloud.ts) are only ever used when the request names one, as here.
+  // Cloud Movies (features/prism/server/cloud.ts) are only ever used when the request names one, as here.
   const cloud = isCloudVideo(model.id);
   if (cloud && cloudProblem()) return bad(cloudProblem()!);
   const imageId = typeof fields.imageId === 'string' && fields.imageId ? fields.imageId : null;

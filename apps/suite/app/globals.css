@@ -1,7 +1,7 @@
 /* Every stylesheet, in cascade order: later files override earlier ones, so keep this order. */
 @import './theme.css';
 @import './styles/base.css';
-@import './styles/prism.css';
+@import '../features/prism/prism.css';
 @import './styles/umbra.css';
 @import './styles/shell.css';
 @import './styles/astra.css';

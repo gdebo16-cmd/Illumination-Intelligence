@@ -2,7 +2,7 @@
 
 import { NextResponse } from 'next/server';
 import { getCurrentUserId, noProfile } from '@/lib/user';
-import { deleteImage, readImageFile } from '@/lib/prism/images';
+import { deleteImage, readImageFile } from '@/features/prism/server/images';
 
 // DELETE /api/prism/images/<id> — delete that picture for good (the ✕ on its thumbnail).
 export async function DELETE(_req: Request, { params }: { params: Promise<{ id: string }> }) {

@@ -5,15 +5,15 @@
 // a NEW picture: the same subject on a see-through background. The original is kept. The page
 // checks GET /api/prism/jobs until then.
 //
-// See lib/prism/cutout.ts for how it's done.
+// See features/prism/server/cutout.ts for how it's done.
 
 import { NextResponse } from 'next/server';
 import sharp from 'sharp';
 import { getCurrentUserId, noProfile } from '@/lib/user';
-import { cutoutImage, cutoutNeeds } from '@/lib/prism/cutout';
-import { startImageJob } from '@/lib/prism/imageJobs';
-import { getImage, readImageFile, saveImage } from '@/lib/prism/images';
-import { findPrismModel } from '@/config/prism-models';
+import { cutoutImage, cutoutNeeds } from '@/features/prism/server/cutout';
+import { startImageJob } from '@/features/prism/server/imageJobs';
+import { getImage, readImageFile, saveImage } from '@/features/prism/server/images';
+import { findPrismModel } from '@/features/prism/config/models';
 
 const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });
 

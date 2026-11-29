@@ -3,13 +3,13 @@
 //   node scripts/try-prism.mjs "a lighthouse on a sea cliff at night" watercolor     (run from apps/suite)
 //   node scripts/try-prism.mjs "a lighthouse on a sea cliff at night" none qwen-image
 //
-// The second word is an optional art style id from config/prism-styles.ts ("none" for no style).
-// The third is an optional model id from config/prism-models.ts.
+// The second word is an optional art style id from features/prism/config/styles.ts ("none" for no style).
+// The third is an optional model id from features/prism/config/models.ts.
 //
 // Saves to data/prism/try.png. ComfyUI must be running.
 
 import fs from 'node:fs';
-import { generateImage } from '../lib/prism/comfy.ts';
+import { generateImage } from '../features/prism/server/comfy.ts';
 
 const prompt = process.argv[2] ?? 'a lighthouse on a sea cliff at night, stars, glowing beam';
 const style = process.argv[3];

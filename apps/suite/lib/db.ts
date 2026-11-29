@@ -246,7 +246,7 @@ if (db.prepare('SELECT 1 FROM UmbraNote LIMIT 1').get()) {
 // and which Prism picture it was edited from (empty for an uploaded picture).
 addColumn('PrismImage', 'mode', "TEXT NOT NULL DEFAULT 'create'");
 addColumn('PrismImage', 'source_id', 'TEXT');
-// Prism model switcher: which model painted the picture (an id from config/prism-models.ts).
+// Prism model switcher: which model painted the picture (an id from features/prism/config/models.ts).
 // Every picture from before the switcher was made with FLUX.2 Klein.
 addColumn('PrismImage', 'model', "TEXT NOT NULL DEFAULT 'flux2-klein'");
 // What the model's prompt expander turned the prompt into (empty when it wasn't used).
@@ -325,7 +325,7 @@ db.exec(`
   );
   CREATE INDEX IF NOT EXISTS idx_prism_video_user ON PrismVideo (user_id, createdAt);
 `);
-// Which video model made it (config/prism-video-models.ts; empty means the 5B, the only one
+// Which video model made it (features/prism/config/video-models.ts; empty means the 5B, the only one
 // there was at first), and whether it started from a picture ('image') or from words ('text').
 addColumn('PrismVideo', 'model', 'TEXT');
 addColumn('PrismVideo', 'mode', "TEXT NOT NULL DEFAULT 'image'");

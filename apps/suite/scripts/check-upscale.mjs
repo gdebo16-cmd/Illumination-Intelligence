@@ -7,14 +7,14 @@
 import assert from 'node:assert/strict';
 import sharp from 'sharp';
 import { noWorkerMessage, rankWorkers } from '../lib/gpu/router.ts';
-import { buildUpscaleWorkflow, filesIn, needsForPlan, pictureForUpscale } from '../lib/prism/upscale.ts';
+import { buildUpscaleWorkflow, filesIn, needsForPlan, pictureForUpscale } from '../features/prism/server/upscale.ts';
 import {
   SEEDVR_INPUT_MEGAPIXELS,
   SEEDVR_UNET,
   SEEDVR_VAE,
   choicesFor,
   planUpscale,
-} from '../lib/prism/upscale-plan.ts';
+} from '../features/prism/server/upscale-plan.ts';
 
 const raider = { id: 'raider', name: 'Raider', url: 'http://127.0.0.1:8188', vramGB: 16, ramGB: 32, local: true };
 const alienware = { id: 'alienware', name: 'Alienware', url: 'http://192.168.1.102:8188', vramGB: 8, ramGB: 64 };

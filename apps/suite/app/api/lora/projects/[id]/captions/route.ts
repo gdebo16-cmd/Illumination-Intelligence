@@ -3,8 +3,8 @@
 
 import { NextResponse } from 'next/server';
 import { getCurrentUserId, noProfile } from '@/lib/user';
-import { getProject, saveCaption } from '@/lib/lora/projects';
-import { readJobFile } from '@/lib/lora/running';
+import { getProject, saveCaption } from '@/features/prism/server/lora/projects';
+import { readJobFile } from '@/features/prism/server/lora/running';
 
 export async function PUT(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const userId = await getCurrentUserId();

@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import LoraMaker from './_components/LoraMaker';
+import LoraMaker from '../../../../features/prism/components/lora/LoraMaker';
 
 export const metadata: Metadata = { title: 'LoRA Maker · Prism' };
 

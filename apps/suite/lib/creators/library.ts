@@ -1,10 +1,10 @@
 // lib/creators/library.ts - read-only look at what the user has made, for a Flicker to pick from.
 
-import { listImages } from '@/lib/prism/images';
+import { listImages } from '@/features/prism/server/images';
 import { listFonts } from '@/lib/astra/fonts';
-import { PRISM_STYLES } from '@/config/prism-styles';
-import { PRISM_MODELS } from '@/config/prism-models';
-import { customStyles } from '@/lib/lora/registry';
+import { PRISM_STYLES } from '@/features/prism/config/styles';
+import { PRISM_MODELS } from '@/features/prism/config/models';
+import { customStyles } from '@/features/prism/server/lora/registry';
 import { listFigures } from '@/lib/eclipse/figures';
 import { params, str, type Capability } from './contract';
 

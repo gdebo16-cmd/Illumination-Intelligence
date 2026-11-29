@@ -24,7 +24,7 @@ import {
   startEditedFigure,
   type EclipseFigure,
 } from '@/lib/eclipse/figures';
-import { getImage, readImageFile } from '@/lib/prism/images';
+import { getImage, readImageFile } from '@/features/prism/server/images';
 import { isSecretPath } from './host-tools';
 import { currentApproval, requestApproval, setApprovalOutcome } from './prod-control';
 import type { ApprovalView, ToolContext, ToolDef, ToolResult } from './types';

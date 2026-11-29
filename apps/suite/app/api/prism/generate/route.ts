@@ -7,26 +7,26 @@
 // Edit a picture from your device (a form upload, multipart/form-data):
 //   fields prompt, model?, expand?, style?, seed?, and the file in "image"
 //
-// `model` is an id from config/prism-models.ts; leave it out for the default model.
+// `model` is an id from features/prism/config/models.ts; leave it out for the default model.
 // `expand: false` sends the prompt exactly as typed; otherwise a model with a prompt expander
 // (FLUX.3) rewrites it into a long, detailed one first.
 //
 // Get back (status 202, right away): a picture job with status 'working'. The picture is made in
 // the background, so leaving the page (or minimizing the iPhone app) doesn't stop it. The page
 // checks GET /api/prism/jobs until the job is 'done' (its `imageId` is the new picture in
-// GET /api/prism/images) or 'failed' (with an `error`). See lib/prism/imageJobs.ts.
+// GET /api/prism/images) or 'failed' (with an `error`). See features/prism/server/imageJobs.ts.
 // An edit keeps the shape of the picture you started from, so width/height are ignored.
 
 import { NextResponse } from 'next/server';
 import { getCurrentUserId, noProfile } from '@/lib/user';
-import { generateImage, imageNeeds, type ImageRequest } from '@/lib/prism/comfy';
-import { startImageJob } from '@/lib/prism/imageJobs';
-import { readImageFile, saveImage } from '@/lib/prism/images';
-import { MAX_SOURCE_BYTES, prepareSource, type PreparedSource } from '@/lib/prism/source';
-import { PRISM_STYLES } from '@/config/prism-styles';
-import { customStyles } from '@/lib/lora/registry';
-import { findPrismModel, isCloudPainting } from '@/config/prism-models';
-import { cloudProblem, generateCloudImage } from '@/lib/prism/cloud';
+import { generateImage, imageNeeds, type ImageRequest } from '@/features/prism/server/comfy';
+import { startImageJob } from '@/features/prism/server/imageJobs';
+import { readImageFile, saveImage } from '@/features/prism/server/images';
+import { MAX_SOURCE_BYTES, prepareSource, type PreparedSource } from '@/features/prism/server/source';
+import { PRISM_STYLES } from '@/features/prism/config/styles';
+import { customStyles } from '@/features/prism/server/lora/registry';
+import { findPrismModel, isCloudPainting } from '@/features/prism/config/models';
+import { cloudProblem, generateCloudImage } from '@/features/prism/server/cloud';
 
 const MAX_PROMPT = 2000;
 
@@ -60,7 +60,7 @@ export async function POST(req: Request) {
 
   const style = [...PRISM_STYLES, ...customStyles()].some((s) => s.id === fields.style) ? (fields.style as string) : 'none';
   const model = findPrismModel(fields.model); // anything unknown → the default model
-  // Cloud Painting (lib/prism/cloud.ts) is only ever used when the request names it, as here.
+  // Cloud Painting (features/prism/server/cloud.ts) is only ever used when the request names it, as here.
   const cloud = isCloudPainting(model.id);
   if (cloud && cloudProblem()) return bad(cloudProblem()!);
   // On unless switched off. (A form sends everything as text, so "false" counts too.)

@@ -1,13 +1,13 @@
 // lib/creators/prism.ts - Prism's picture actions as capabilities (make / edit), for Flickers now and the canvas later.
 
 import { gpuQueue } from '@/lib/queue';
-import { generateImage, imageNeeds, type ImageRequest } from '@/lib/prism/comfy';
-import { readImageFile, saveImage } from '@/lib/prism/images';
-import { prepareSource } from '@/lib/prism/source';
-import { PRISM_STYLES } from '@/config/prism-styles';
-import { customStyles } from '@/lib/lora/registry';
+import { generateImage, imageNeeds, type ImageRequest } from '@/features/prism/server/comfy';
+import { readImageFile, saveImage } from '@/features/prism/server/images';
+import { prepareSource } from '@/features/prism/server/source';
+import { PRISM_STYLES } from '@/features/prism/config/styles';
+import { customStyles } from '@/features/prism/server/lora/registry';
 import { JOB_MODELS, jobModel, type JobKind } from '@/config/job-models';
-import { findPrismModel } from '@/config/prism-models';
+import { findPrismModel } from '@/features/prism/config/models';
 import { params, str, type Capability, type CreatorContext } from './contract';
 import type { ToolResult } from '@/lib/umbra/types';
 

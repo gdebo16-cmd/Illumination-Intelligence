@@ -1,10 +1,10 @@
 // POST /api/prism/videos/<id>/smooth — "Smooth" a finished video: make a copy with an
-// in-between frame after every frame (RIFE, lib/prism/smooth.ts). Answers straight away with
+// in-between frame after every frame (RIFE, features/prism/server/smooth.ts). Answers straight away with
 // the new video, status 'working'; check GET /api/prism/videos until it says 'done'.
 
 import { NextResponse } from 'next/server';
 import { getCurrentUserId, noProfile } from '@/lib/user';
-import { startSmooth } from '@/lib/prism/videos';
+import { startSmooth } from '@/features/prism/server/videos';
 
 export async function POST(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const userId = await getCurrentUserId();

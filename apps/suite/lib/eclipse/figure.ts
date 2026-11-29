@@ -1,6 +1,6 @@
 // lib/eclipse/figure.ts — turning one picture into a 3D figure with ComfyUI.
 //
-// It works like a Prism picture (lib/prism/comfy.ts): UPLOAD the picture, ORDER the recipe,
+// It works like a Prism picture (features/prism/server/comfy.ts): UPLOAD the picture, ORDER the recipe,
 // WAIT for it, PICK UP the result. The difference is the recipe and what comes back: a .glb
 // file (one file holding the shape and its textures) instead of a PNG.
 //
@@ -19,7 +19,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { LOCAL_WORKER, type GpuWorker } from '@/config/gpu-workers';
 import type { GpuNeeds } from '@/lib/gpu/router';
-import { freeMemory, modelFiles, order, pickUp, ranOutOfMemory, upload, type ImageInfo, type Workflow } from '@/lib/prism/comfy';
+import { freeMemory, modelFiles, order, pickUp, ranOutOfMemory, upload, type ImageInfo, type Workflow } from '@/features/prism/server/comfy';
 import type { EclipseQuality } from '@/config/eclipse';
 
 const RECIPE = 'figure-workflow.json';
