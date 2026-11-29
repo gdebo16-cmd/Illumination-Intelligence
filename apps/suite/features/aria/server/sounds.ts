@@ -11,6 +11,11 @@
 // The recipe's numbered boxes: 1 loads the model, 2 the text reader, 3 is the description,
 // 4 an empty "what to avoid", 5 the length, 6 the sampler (seed), 7 turns the result into sound,
 // 8 saves it.
+//
+// "Expand my description" adds three more boxes in front (ComfyUI's template does the same): 9 loads
+// a small language model (Qwen), 10 has it rewrite the short description into a detailed one, using
+// the instructions in sound-prompts.json (taken from that template), and 11 shows what it wrote so
+// the app can keep it. Box 3 then reads its description from box 10.
 
 import 'server-only';
 import crypto from 'node:crypto';
@@ -19,13 +24,17 @@ import path from 'node:path';
 import db from '@/core/db/db';
 import { gpuQueue } from '@/core/queue/queue';
 import type { GpuWorker } from '@/core/queue/gpu-workers';
-import { freeMemory, modelFiles, order, pickUp, ranOutOfMemory, waitFor, type Workflow } from '@/core/queue/gpu/comfy-client';
+import { askSafely, freeMemory, modelFiles, order, pickUp, ranOutOfMemory, waitFor, type History, type Workflow } from '@/core/queue/gpu/comfy-client';
 import { PROMPT_LIMIT, cleanSeconds, findSoundKind, type SoundKindId } from '@/features/aria/config';
 import recipe from './sound-workflow.json';
+import rewriting from './sound-prompts.json';
 
 const SOUND_DIR = path.join(process.cwd(), 'data', 'aria');
 const soundPath = (id: string) => path.join(SOUND_DIR, `${id}.mp3`);
-const BOX = { prompt: '3', length: '5', sampler: '6', save: '8' };
+const BOX = { prompt: '3', length: '5', sampler: '6', save: '8', reader: '9', rewrite: '10', rewritten: '11' };
+const REWRITER_FILE = 'qwen3.5_2b_bf16.safetensors';
+// Which of the template's instruction texts suits each kind of sound.
+const INSTRUCTIONS: Record<SoundKindId, keyof typeof rewriting> = { effect: 'SFX', ambience: 'SFX', music: 'Music' };
 // About how much graphics-card memory the model takes, for the queue's choice of machine.
 const VRAM_GB = 10;
 // A sound still 'working' after this long is given up on (it can wait behind a video).
@@ -40,6 +49,8 @@ export interface AriaSound {
   seed: number;
   status: 'working' | 'done' | 'failed';
   error: string | null;
+  /** What "Expand my description" turned the description into. Null when it wasn't used. */
+  expandedPrompt: string | null;
   /** How long it took to make, in seconds. */
   took: number | null;
   createdAt: string;
@@ -48,7 +59,7 @@ export interface AriaSound {
 }
 type Row = Omit<AriaSound, 'url'>;
 const withUrl = (row: Row): AriaSound => ({ ...row, url: row.status === 'done' ? `/api/aria/sounds/${row.id}` : null });
-const COLUMNS = 'id, prompt, kind, seconds, seed, status, error, took, createdAt';
+const COLUMNS = 'id, prompt, kind, seconds, seed, status, error, took, createdAt, expanded_prompt AS expandedPrompt';
 
 // The table is made the first time it is needed, not when this file loads (`next build` loads every
 // route in many workers at once; the same reason as features/eclipse/server/figures.ts).
@@ -71,27 +82,69 @@ function ready(): void {
     );
     CREATE INDEX IF NOT EXISTS idx_aria_sound_user ON AriaSound (user_id, createdAt);
   `);
+  // Added with "Expand my description".
+  const columns = (db.prepare('PRAGMA table_info(AriaSound)').all() as { name: string }[]).map((c) => c.name);
+  if (!columns.includes('expanded_prompt')) db.exec('ALTER TABLE AriaSound ADD COLUMN expanded_prompt TEXT');
   g.ariaSoundsReady = true;
 }
 
+interface Job {
+  prompt: string;
+  kind: SoundKindId;
+  seconds: number;
+  seed: number;
+  /** Have the small language model rewrite the description into a detailed one first. */
+  expand: boolean;
+}
+
 /** The recipe with this sound's description, length and seed written in. */
-function buildWorkflow(prompt: string, seconds: number, seed: number): Workflow {
+function buildWorkflow(job: Job): Workflow {
   const workflow = structuredClone(recipe) as unknown as Workflow;
-  workflow[BOX.prompt].inputs.text = prompt;
-  workflow[BOX.length].inputs.seconds = seconds;
-  workflow[BOX.sampler].inputs.seed = seed;
+  workflow[BOX.prompt].inputs.text = job.prompt;
+  workflow[BOX.length].inputs.seconds = job.seconds;
+  workflow[BOX.sampler].inputs.seed = job.seed;
+  if (job.expand) {
+    workflow[BOX.reader] = { class_type: 'CLIPLoader', inputs: { clip_name: REWRITER_FILE, type: 'stable_diffusion', device: 'default' } };
+    workflow[BOX.rewrite] = {
+      class_type: 'TextGenerate',
+      inputs: {
+        clip: [BOX.reader, 0],
+        // The template's own wording: the instructions, then the idea and the length.
+        prompt: `${rewriting[INSTRUCTIONS[job.kind]]}\n\nInput: ${job.prompt}\nTarget audio length: ${job.seconds} seconds.\nOutput:`,
+        max_length: 256,
+        sampling_mode: 'on',
+        'sampling_mode.temperature': 0.7,
+        'sampling_mode.top_k': 64,
+        'sampling_mode.top_p': 0.95,
+        'sampling_mode.min_p': 0.05,
+        'sampling_mode.repetition_penalty': 1.05,
+        'sampling_mode.seed': job.seed,
+        thinking: false,
+        use_default_template: true,
+      },
+    };
+    workflow[BOX.rewritten] = { class_type: 'PreviewAny', inputs: { source: [BOX.rewrite, 0] } };
+    workflow[BOX.prompt].inputs.text = [BOX.rewrite, 0];
+  }
   return workflow;
 }
 
-/** Every model file the recipe loads, for the queue to check a machine has them. */
-export const soundModelFiles = (): string[] => modelFiles(recipe as unknown as Workflow);
+/** Every model file a sound needs, for the queue to check a machine has them. */
+export const soundModelFiles = (expand = false): string[] => [...modelFiles(recipe as unknown as Workflow), ...(expand ? [REWRITER_FILE] : [])];
 
-/** Make the sound on one machine's ComfyUI and hand back the .mp3. */
-async function makeSound(worker: GpuWorker, prompt: string, seconds: number, seed: number): Promise<Buffer> {
+/** Make the sound on one machine's ComfyUI. Hands back the .mp3, and the rewritten description when there is one. */
+async function makeSound(worker: GpuWorker, job: Job): Promise<{ mp3: Buffer; expanded: string | null }> {
   const run = async () => {
-    const ticket = await order(worker.url, buildWorkflow(prompt, seconds, seed));
+    const ticket = await order(worker.url, buildWorkflow(job));
     // A long clip takes a while, and the model may have to load first.
-    return pickUp(worker.url, await waitFor(worker.url, ticket, BOX.save, 15 * 60), 60_000);
+    const mp3 = await pickUp(worker.url, await waitFor(worker.url, ticket, BOX.save, 15 * 60), 60_000);
+    let expanded: string | null = null;
+    if (job.expand) {
+      // What box 11 showed: the description as rewritten. Losing it is no reason to lose the sound.
+      const history = await askSafely(`${worker.url}/history/${ticket}`, 10_000, 'reading the expanded description', async (res) => (await res.json()) as History).catch(() => null);
+      expanded = history?.[ticket]?.outputs?.[BOX.rewritten]?.text?.[0]?.trim() || null;
+    }
+    return { mp3, expanded };
   };
   try {
     return await run();
@@ -115,6 +168,8 @@ export interface StartSound {
   prompt?: unknown;
   kind?: unknown;
   seconds?: unknown;
+  /** Rewrite the description into a detailed one first. On unless set to false. */
+  expand?: unknown;
   priority?: 'high' | 'low';
 }
 
@@ -125,6 +180,7 @@ export function startSound(userId: string, options: StartSound): AriaSound {
   if (!prompt) throw new Error('Describe the sound first.');
   const kind = findSoundKind(options.kind);
   const seconds = cleanSeconds(options.seconds, kind.seconds);
+  const expand = options.expand !== false;
   const id = crypto.randomUUID();
   const seed = Math.floor(Math.random() * 2 ** 31);
   const createdAt = new Date().toISOString();
@@ -135,20 +191,20 @@ export function startSound(userId: string, options: StartSound): AriaSound {
   const started = Date.now();
   // Not awaited on purpose: this keeps going after the page gets its answer.
   void gpuQueue
-    .add((worker) => makeSound(worker, prompt, seconds, seed), options.priority ?? 'high', 'comfy', {
+    .add((worker) => makeSound(worker, { prompt, kind: kind.id, seconds, seed, expand }), options.priority ?? 'high', 'comfy', {
       userId,
-      needs: { label: 'Stable Audio 3 sound', vramGB: VRAM_GB, files: soundModelFiles() },
+      needs: { label: 'Stable Audio 3 sound', vramGB: VRAM_GB, files: soundModelFiles(expand) },
     })
-    .then((mp3) => {
+    .then(({ mp3, expanded }) => {
       fs.writeFileSync(soundPath(id), mp3);
-      db.prepare("UPDATE AriaSound SET status = 'done', took = ? WHERE id = ?").run((Date.now() - started) / 1000, id);
+      db.prepare("UPDATE AriaSound SET status = 'done', took = ?, expanded_prompt = ? WHERE id = ?").run((Date.now() - started) / 1000, expanded, id);
     })
     .catch((err) => {
       console.error('Aria: a sound failed', err);
       db.prepare("UPDATE AriaSound SET status = 'failed', error = ? WHERE id = ?").run(friendly(err), id);
     });
 
-  return withUrl({ id, prompt, kind: kind.id, seconds, seed, status: 'working', error: null, took: null, createdAt });
+  return withUrl({ id, prompt, kind: kind.id, seconds, seed, status: 'working', error: null, took: null, expandedPrompt: null, createdAt });
 }
 
 /** A profile's sounds, newest first. */

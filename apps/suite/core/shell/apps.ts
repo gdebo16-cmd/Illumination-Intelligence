@@ -38,6 +38,7 @@ export const APPS: readonly SuiteApp[] = [
   app('aegis', 'Aegis', 'Digital Guardian', '#3fd8ff', 'live'),
   app('halo', 'Halo', 'Motion Maker', '#f2c14e', 'live'),
   app('eclipse', 'Eclipse', '3D Figure Forge', '#e0484f', 'live'),
+  app('aria', 'Aria', 'Sound Studio', '#cfd6dc', 'live'),
   
 
 ];

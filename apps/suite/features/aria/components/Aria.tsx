@@ -9,6 +9,7 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
+import AppShell from '@/core/shell/AppShell';
 import { MAX_SECONDS, MIN_SECONDS, PROMPT_LIMIT, SOUND_KINDS, findSoundKind, type SoundKindId } from '@/features/aria/config';
 
 interface Sound {
@@ -16,6 +17,7 @@ interface Sound {
   prompt: string;
   kind: SoundKindId;
   seconds: number;
+  expandedPrompt: string | null;
   status: 'working' | 'done' | 'failed';
   error: string | null;
   took: number | null;
@@ -32,6 +34,8 @@ export default function Aria() {
   // The length follows the kind until you move the slider yourself.
   const [chosenSeconds, setChosenSeconds] = useState<number | null>(null);
   const seconds = chosenSeconds ?? findSoundKind(kind).seconds;
+  // Have a small language model turn a short idea into a detailed description first.
+  const [expand, setExpand] = useState(true);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
   // Opened on a chosen sound (/aria?asset=<id>, from the Library): that one is marked.
@@ -72,7 +76,7 @@ export default function Aria() {
       const res = await fetch('/api/aria/sounds', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt, kind, seconds }),
+        body: JSON.stringify({ prompt, kind, seconds, expand }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? 'Could not start the sound.');
@@ -92,11 +96,10 @@ export default function Aria() {
   };
 
   return (
+    <AppShell appId="aria">
     <main className="umbra">
       <div className="umbra-page aria">
-        <Link href="/" className="umbra-back">← Home</Link>
-        <Link href="/library" className="umbra-back artifact-library-link">Library →</Link>
-        <h1 className="artifact-heading">Aria</h1>
+        <Link href="/library" className="umbra-back">Your sounds are also in the Library →</Link>
         <p className="aria-intro">Describe a sound and Aria makes it on this PC: sound effects, ambience and instrumental music. It doesn’t sing or speak.</p>
 
         <form className="aria-form" onSubmit={make}>
@@ -121,6 +124,10 @@ export default function Aria() {
               Length: <strong>{seconds} s</strong>
               <input type="range" min={MIN_SECONDS} max={MAX_SECONDS} value={seconds} onChange={(e) => setChosenSeconds(Number(e.target.value))} />
             </label>
+            <label className="aria-expand" title="A small language model rewrites a short idea into a detailed description before the sound is made.">
+              <input type="checkbox" checked={expand} onChange={(e) => setExpand(e.target.checked)} />
+              Expand my description
+            </label>
             <button type="submit" className="aria-make" disabled={sending || !prompt.trim()}>
               {sending ? 'Starting…' : 'Make the sound'}
             </button>
@@ -140,6 +147,7 @@ export default function Aria() {
                   {findSoundKind(s.kind).name} · {s.seconds} s · {when(s.createdAt)}
                   {s.took != null && ` · made in ${Math.round(s.took)} s`}
                 </span>
+                {s.expandedPrompt && <span className="aria-sound-expanded">Expanded to: {s.expandedPrompt}</span>}
               </div>
               {s.status === 'working' && <p className="aria-sound-state">Being made… It waits its turn for the graphics card.</p>}
               {s.status === 'failed' && <p className="aria-sound-state is-failed">{s.error ?? 'This sound could not be made.'}</p>}
@@ -153,5 +161,6 @@ export default function Aria() {
         </ul>
       </div>
     </main>
+    </AppShell>
   );
 }

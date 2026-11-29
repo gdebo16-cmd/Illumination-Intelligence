@@ -154,10 +154,13 @@ Never add it, or anyone's name, to a commit.
 - **Aria makes sound with ComfyUI too (2026-11-28, Project Twilight step B3).** Stable Audio 3 medium is built
   into ComfyUI 0.44, so sounds wait in the same line for the graphics card as pictures. The recipe is
   `apps/suite/features/aria/server/sound-workflow.json`: ComfyUI's own template, written by hand in the form the
-  app sends (eight boxes), without the template's prompt rewriting. Model files, in ComfyUI's `models` folder:
-  `checkpoints/stable_audio_3_medium.safetensors` and `text_encoders/t5gemma_b_b_ul2.safetensors`
-  (`text_encoders/qwen3.5_2b_bf16.safetensors` is there for prompt rewriting, not used yet). Aria is not in the
-  launcher yet: it needs a banner and an icon picture in `apps/suite/public/brand/`.
+  app sends (eight boxes). "Expand my description" adds three boxes that have a small language model rewrite
+  the description first, with the template's own instructions (`sound-prompts.json`). Model files, in ComfyUI's
+  `models` folder: `checkpoints/stable_audio_3_medium.safetensors`, `text_encoders/t5gemma_b_b_ul2.safetensors`,
+  and for expanding `text_encoders/qwen3.5_2b_bf16.safetensors`. A 5 second clip takes about 6 seconds.
+- **A new app needs three pictures** in `apps/suite/public/brand/` named after its id: the banner (`<id>.png`,
+  2560×300), the icon (`icons/<id>.png`, 192×192, see-through) and the header mark (`cutouts/<id>.png`, about
+  1600×700, see-through, symbol and name). Then an entry in `apps/suite/core/shell/apps.ts`.
 - **If nothing can be made and ComfyUI's `/system_stats` answers 500** with "CUDA error: unknown error", ComfyUI
   has lost the graphics card (seen 2026-11-28). The app then treats this PC's ComfyUI as offline and may say a
   model "isn't downloaded", which is misleading. Close ComfyUI's window and start `run_nvidia_gpu.bat` again.

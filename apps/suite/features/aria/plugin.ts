@@ -28,7 +28,8 @@ const makeSound: Capability = {
   ),
   label: (a) => `Making the sound “${str(a.prompt).slice(0, 50)}”`,
   run: async (a, ctx) => {
-    const started = startSound(ctx.userId, { prompt: a.prompt, kind: a.kind, seconds: a.seconds, priority: ctx.priority });
+    // A Flicker already writes a full description, so its words are used as they are (no rewriting).
+    const started = startSound(ctx.userId, { prompt: a.prompt, kind: a.kind, seconds: a.seconds, expand: false, priority: ctx.priority });
     madeByFlicker(ctx.userId, started.id, ctx.botId);
     ctx.progress?.({ summary: 'Waiting for the graphics card…' });
     const sound = await waitForSound(ctx.userId, started.id);
@@ -53,8 +54,8 @@ export const ARIA_PLUGIN: Plugin = {
   recipe: (userId, id) => {
     const sound = getSound(userId, id);
     if (!sound) return null;
-    const { prompt, kind, seconds, seed } = sound;
-    return { kind: 'sound', prompt, soundKind: kind, seconds, seed, model: 'stable_audio_3_medium' };
+    const { prompt, expandedPrompt, kind, seconds, seed } = sound;
+    return { kind: 'sound', prompt, expandedPrompt, soundKind: kind, seconds, seed, model: 'stable_audio_3_medium' };
   },
   files: (userId, id) => {
     const sound = getSound(userId, id);
