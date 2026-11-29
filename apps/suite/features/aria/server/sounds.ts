@@ -27,6 +27,11 @@
 // takes minutes; bf16 takes seconds and 6 GB, measured 2026-11-29), 5 shrinks the frames (the add-on copies
 // every frame it is given onto the graphics card, and the model only looks at small versions anyway), 6 watches the frames and makes the sound, 8 saves the .mp3, 9 and 10 put the
 // sound on the video and save that as an .mp4. The video is any video in the asset index (one of Prism's).
+//
+// A song can be sung with the sound of a recorded voice (voices.ts). Three boxes are added to the song
+// recipe: 11 loads the recording, 12 turns it into the model's own form, and 13 (ComfyUI's "Set Reference
+// Audio") attaches it to what box 3 wrote; the sampler then reads from 13 instead of 3. Tried
+// 2026-11-29: a 20 second song with a reference took 12 seconds. The result is a likeness of the voice.
 
 import 'server-only';
 import crypto from 'node:crypto';
@@ -36,17 +41,20 @@ import db from '@/core/db/db';
 import { gpuQueue } from '@/core/queue/queue';
 import type { GpuWorker } from '@/core/queue/gpu-workers';
 import { assetFiles, getAsset } from '@/core/assets/assets';
-import { askSafely, freeMemory, modelFiles, order, pickUp, ranOutOfMemory, uploadVideo, waitFor, type History, type Workflow } from '@/core/queue/gpu/comfy-client';
+import { askSafely, freeMemory, modelFiles, order, pickUp, ranOutOfMemory, uploadAudio, uploadVideo, waitFor, type History, type Workflow } from '@/core/queue/gpu/comfy-client';
 import { LYRICS_LIMIT, PROMPT_LIMIT, cleanSeconds, findSongMood, findSongSpeed, findSoundKind, maxSecondsFor, VIDEO_MAX_SECONDS, type SoundKindId } from '@/features/aria/config';
 import recipe from './sound-workflow.json';
 import songRecipe from './song-workflow.json';
 import videoRecipe from './video-sound-workflow.json';
 import rewriting from './sound-prompts.json';
+import { checkVoice, readVoice } from './voices';
 
 const SOUND_DIR = path.join(process.cwd(), 'data', 'aria');
 const soundPath = (id: string) => path.join(SOUND_DIR, `${id}.mp3`);
 const videoPath = (id: string) => path.join(SOUND_DIR, `${id}.mp4`);
 const BOX = { prompt: '3', length: '5', sampler: '6', save: '8', reader: '9', rewrite: '10', rewritten: '11' };
+// The boxes a song gets when it is sung with a recorded voice.
+const VOICE_BOX = { load: '11', encode: '12', attach: '13' };
 // The boxes of the video recipe.
 const VIDEO_BOX = { video: '1', sampler: '6', save: '8', saveVideo: '10' };
 const REWRITER_FILE = 'qwen3.5_2b_bf16.safetensors';
@@ -94,6 +102,8 @@ export interface AriaSound {
   keyscale: string | null;
   /** Sound for a video: the asset id of the video it was made for. Null otherwise. */
   sourceId: string | null;
+  /** A song sung with the sound of a recorded voice. */
+  withVoice: boolean;
   /** How long it took to make, in seconds. */
   took: number | null;
   createdAt: string;
@@ -102,13 +112,14 @@ export interface AriaSound {
   /** Sound for a video: where the browser loads the video WITH the sound from. */
   videoUrl: string | null;
 }
-type Row = Omit<AriaSound, 'url' | 'videoUrl'> & { hasVideo?: number | null };
-const withUrl = ({ hasVideo, ...row }: Row): AriaSound => ({
+type Row = Omit<AriaSound, 'url' | 'videoUrl' | 'withVoice'> & { hasVideo?: number | null; withVoice?: number | boolean | null };
+const withUrl = ({ hasVideo, withVoice, ...row }: Row): AriaSound => ({
   ...row,
+  withVoice: Boolean(withVoice),
   url: row.status === 'done' ? `/api/aria/sounds/${row.id}` : null,
   videoUrl: row.status === 'done' && hasVideo ? `/api/aria/sounds/${row.id}?video=1` : null,
 });
-const COLUMNS = 'id, prompt, kind, seconds, seed, status, error, took, createdAt, expanded_prompt AS expandedPrompt, lyrics, bpm, keyscale, source_id AS sourceId, has_video AS hasVideo';
+const COLUMNS = 'id, prompt, kind, seconds, seed, status, error, took, createdAt, expanded_prompt AS expandedPrompt, lyrics, bpm, keyscale, source_id AS sourceId, has_video AS hasVideo, with_voice AS withVoice';
 
 // The table is made the first time it is needed, not when this file loads (`next build` loads every
 // route in many workers at once; the same reason as features/eclipse/server/figures.ts).
@@ -141,6 +152,8 @@ function ready(): void {
   // Added with sound for a video.
   if (!columns.includes('source_id')) db.exec('ALTER TABLE AriaSound ADD COLUMN source_id TEXT');
   if (!columns.includes('has_video')) db.exec('ALTER TABLE AriaSound ADD COLUMN has_video INTEGER');
+  // Added with songs sung in a recorded voice.
+  if (!columns.includes('with_voice')) db.exec('ALTER TABLE AriaSound ADD COLUMN with_voice INTEGER');
   // Which server process started each sound. The line for the graphics card lives in that process's
   // memory, so a sound whose server has stopped will never finish: say so at once. A sound the OTHER
   // server (dev or live) is still making is left alone.
@@ -165,6 +178,8 @@ interface Job {
   keyscale: string | null;
   /** Only for sound for a video: the video file. */
   video: Buffer | null;
+  /** Only for a song: a recording of the voice to sing with (a .wav). */
+  voice: Buffer | null;
 }
 
 /** How long an .mp4 runs, in seconds, read from its header (the "mvhd" box). Null when it can't be read. */
@@ -185,7 +200,7 @@ function buildVideoWorkflow(job: Job, fileName: string): Workflow {
 }
 
 /** The recipe with this sound's description, length and seed written in. */
-function buildWorkflow(job: Job): Workflow {
+function buildWorkflow(job: Job, voiceFile?: string): Workflow {
   if (job.kind === 'song') {
     const song = structuredClone(songRecipe) as unknown as Workflow;
     Object.assign(song[BOX.prompt].inputs, {
@@ -198,6 +213,12 @@ function buildWorkflow(job: Job): Workflow {
     });
     song[BOX.length].inputs.seconds = job.seconds;
     song[BOX.sampler].inputs.seed = job.seed;
+    if (voiceFile) {
+      song[VOICE_BOX.load] = { class_type: 'LoadAudio', inputs: { audio: voiceFile } };
+      song[VOICE_BOX.encode] = { class_type: 'VAEEncodeAudio', inputs: { audio: [VOICE_BOX.load, 0], vae: ['1', 2] } };
+      song[VOICE_BOX.attach] = { class_type: 'ReferenceTimbreAudio', inputs: { conditioning: [BOX.prompt, 0], latent: [VOICE_BOX.encode, 0] } };
+      song[BOX.sampler].inputs.positive = [VOICE_BOX.attach, 0];
+    }
     return song;
   }
   const workflow = structuredClone(recipe) as unknown as Workflow;
@@ -247,7 +268,7 @@ async function makeSound(worker: GpuWorker, job: Job): Promise<{ mp3: Buffer; ex
       const mp4 = await pickUp(worker.url, await waitFor(worker.url, ticket, VIDEO_BOX.saveVideo, 60), 120_000);
       return { mp3, expanded: null, mp4 };
     }
-    const ticket = await order(worker.url, buildWorkflow(job));
+    const ticket = await order(worker.url, buildWorkflow(job, job.voice ? await uploadAudio(worker.url, job.voice) : undefined));
     // A long clip takes a while, and the model may have to load first.
     const mp3 = await pickUp(worker.url, await waitFor(worker.url, ticket, BOX.save, 15 * 60), 60_000);
     let expanded: string | null = null;
@@ -274,6 +295,7 @@ const friendly = (err: unknown): string => {
   if (/fetch failed|ECONNREFUSED/i.test(message)) return 'Aria can’t make sound right now: ComfyUI isn’t running.';
   if (message.includes(REWRITER_FILE)) return 'The helper that expands descriptions isn’t in ComfyUI yet. Untick “Expand my description” and try again.';
   if (/MMAudio\w* does not exist|MMAudio\w*'? not found|mmaudio_\w+\.safetensors|DFN5B/i.test(message)) return 'Sound for a video needs an add-on and its model files in ComfyUI, and they aren’t there yet.';
+  if (/ReferenceTimbreAudio/i.test(message)) return 'This ComfyUI is too old to sing with a recorded voice. Update ComfyUI, or make the song without your voice.';
   if (/ace_step/i.test(message)) return 'The song model isn’t in ComfyUI’s models folder yet.';
   if (/not in \[|value_not_in_list|stable_audio_3|t5gemma|isn’t downloaded/i.test(message)) return 'The sound model isn’t in ComfyUI’s models folder yet.';
   return message.slice(0, 300);
@@ -291,6 +313,9 @@ export interface StartSound {
   mood?: unknown;
   /** For sound for a video: the asset id of the video. The length then comes from the video. */
   video?: unknown;
+  /** For a song: 'saved' sings with the profile's saved voice; 'fresh' with the recording in voiceData (a .wav, base64). */
+  voice?: unknown;
+  voiceData?: unknown;
   priority?: 'high' | 'low';
 }
 
@@ -318,6 +343,15 @@ export function startSound(userId: string, options: StartSound): AriaSound {
     ? Math.min(VIDEO_MAX_SECONDS, Math.max(1, Math.round((mp4Seconds(video) ?? kind.seconds) * 100) / 100))
     : cleanSeconds(options.seconds, kind.seconds, maxSecondsFor(kind.id));
   const expand = !isSong && !forVideo && options.expand !== false;
+  // A song may be sung with a recorded voice: the saved one, or one recorded just for this song.
+  let voice: Buffer | null = null;
+  if (isSong && options.voice === 'saved') {
+    voice = readVoice(userId);
+    if (!voice) throw new Error('You have no saved voice yet. Record one in Aria first.');
+  } else if (isSong && options.voice === 'fresh') {
+    if (typeof options.voiceData !== 'string' || !options.voiceData) throw new Error('Record your voice first.');
+    voice = checkVoice(Buffer.from(options.voiceData, 'base64'));
+  }
   // What the list shows when nothing was described: which video it is for.
   const shown = prompt || `Sound for “${videoTitle.slice(0, 80) || 'a video'}”`;
   // Lyrics keep their lines (a line is a sung line), but not runs of empty ones.
@@ -328,14 +362,14 @@ export function startSound(userId: string, options: StartSound): AriaSound {
   const keys = KEYS[findSongMood(options.mood).id];
   const keyscale = isSong ? keys[seed % keys.length] : null;
   const createdAt = new Date().toISOString();
-  db.prepare('INSERT INTO AriaSound (id, user_id, prompt, kind, seconds, seed, status, createdAt, owner_pid, lyrics, bpm, keyscale, source_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
-    id, userId, shown, kind.id, Math.round(seconds), seed, 'working', createdAt, process.pid, lyrics, bpm, keyscale, sourceId,
+  db.prepare('INSERT INTO AriaSound (id, user_id, prompt, kind, seconds, seed, status, createdAt, owner_pid, lyrics, bpm, keyscale, source_id, with_voice) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
+    id, userId, shown, kind.id, Math.round(seconds), seed, 'working', createdAt, process.pid, lyrics, bpm, keyscale, sourceId, voice ? 1 : null,
   );
 
   const started = Date.now();
   // Not awaited on purpose: this keeps going after the page gets its answer.
   void gpuQueue
-    .add((worker) => makeSound(worker, { prompt, kind: kind.id, seconds, seed, expand, lyrics, bpm, keyscale, video }), options.priority ?? 'high', 'comfy', {
+    .add((worker) => makeSound(worker, { prompt, kind: kind.id, seconds, seed, expand, lyrics, bpm, keyscale, video, voice }), options.priority ?? 'high', 'comfy', {
       userId,
       needs: forVideo
         ? { label: 'MMAudio sound for a video', vramGB: VRAM_GB, files: videoSoundModelFiles() }
@@ -355,7 +389,7 @@ export function startSound(userId: string, options: StartSound): AriaSound {
       db.prepare("UPDATE AriaSound SET status = 'failed', error = ? WHERE id = ?").run(friendly(err), id);
     });
 
-  return withUrl({ id, prompt: shown, kind: kind.id, seconds: Math.round(seconds), sourceId, seed, status: 'working', error: null, took: null, expandedPrompt: null, lyrics, bpm, keyscale, createdAt });
+  return withUrl({ id, prompt: shown, kind: kind.id, seconds: Math.round(seconds), sourceId, seed, status: 'working', error: null, took: null, expandedPrompt: null, lyrics, bpm, keyscale, createdAt, withVoice: Boolean(voice) });
 }
 
 /** A profile's sounds, newest first. */

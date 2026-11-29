@@ -108,7 +108,7 @@ Never add it, or anyone's name, to a commit.
 - `apps/suite/features/umbra/server/bots.ts`: Flickers and their chats. A bot of kind `'tutor'` is a Code tutor project, not a Flicker.
 - `apps/suite/features/umbra/server/tools.ts`: Umbra's own tools, by tool id (`apps/suite/features/umbra/config/umbra.ts` lists the ids), plus the ones other apps plug in (see "How apps share").
 - `apps/suite/features/umbra/server/agent.ts`: the loop that lets a model call tools, round after round, until it answers.
-- `apps/suite/features/umbra/server/runs.ts`: runs a chat reply in the background, so it keeps going if the page closes. `stopRun()` stops one (the square button in a Flicker's chat while it works, `POST /api/umbra/bots/<id>/run/stop`): the reply ends with "Stopped." and the steps it had finished, a local model stops writing, no further tool starts. A tool already running finishes by itself, and a job handed to another Flicker is not stopped.
+- `apps/suite/features/umbra/server/runs.ts`: runs a chat reply in the background, so it keeps going if the page closes. `stopRun()` stops one (the square button in a Flicker's chat while it works, `POST /api/umbra/bots/<id>/run/stop`): the reply ends with "Stopped." and the steps it had finished, a local model stops writing, no further tool starts. A tool already running finishes by itself. Jobs the Flicker handed to other Flickers during that reply are stopped with it (`handedOffJobs`), and a stopped job posts no result back; a job from an earlier reply keeps going.
 - `apps/suite/features/umbra/server/tutor.ts`: the Code tutor: read-only tools, the learning log, and its instructions.
 - `apps/suite/features/umbra/server/code.ts`: the reading tools (and the parked Code helper's edit tool), kept inside one folder.
 - `apps/suite/features/umbra/server/tasks.ts` and `scheduler.ts`: scheduled tasks.
@@ -164,6 +164,14 @@ Never add it, or anyone's name, to a commit.
   a major or minor key (picked by the seed) in `startSound()`; the lists are in `apps/suite/features/aria/config.ts`.
   Empty lyrics are sent as `[instrumental]`. One model file: `checkpoints/ace_step_1.5_turbo_aio.safetensors`
   (9.3 GB). A 30 second song takes about 8 seconds. A song may be up to 240 seconds; other sounds 120.
+- **A song can be sung with a recorded voice (2026-11-29).** In the Song form, "Voice" offers the model's own, "My
+  saved voice" (one .wav per profile in `apps/suite/data/aria/voices/`, `apps/suite/features/aria/server/voices.ts`,
+  `/api/aria/voice`) or "A new recording" (`apps/suite/features/aria/components/VoicePicker.tsx`, which turns the
+  browser's recording into a .wav before sending it). The song recipe then gets three more boxes (11 Load Audio,
+  12 VAE Encode Audio, 13 ComfyUI's "Set Reference Audio", which ComfyUI marks experimental); see `buildWorkflow()`
+  in `sounds.ts`. It gives a likeness of the voice, not a copy. A browser only allows the microphone on localhost
+  or https. Each recording used is also copied into ComfyUI's `input` folder and stays there. Flickers: `make_sound`
+  with `my_voice: true` uses the saved voice.
 - **Aria makes sound for a video with an add-on (2026-11-29).** The kind "For a video" has MMAudio watch a video
   from the asset index (so far Prism's) and make sound that fits; the result is a sound (.mp3) and the video with
   the sound on it (.mp4), linked to the video in the Library (relation `sound`). Unlike everything else, MMAudio is
@@ -174,7 +182,10 @@ Never add it, or anyone's name, to a commit.
   `apps/suite/features/aria/server/video-sound-workflow.json` and `sounds.ts`: the add-on's "fp16" setting fills the
   whole graphics card and takes minutes, so the recipe says "bf16" (about 15 seconds for a 5 second video); the
   frames are shrunk before the add-on sees them; and ComfyUI's memory is cleared first, because the add-on does
-  not ask ComfyUI for room. Videos longer than 30 seconds get sound for their first 30.
+  not ask ComfyUI for room. Videos longer than 30 seconds get sound for their first 30. The video with sound is
+  an asset of its own (type `video`, creator Aria): its id is the sound's id with `-video` on the end
+  (`videoAssetId` and `fromAssetId` in `apps/suite/features/aria/config.ts`). A finished video in Prism has an
+  "Add sound" button, which opens `/aria?video=<id>` with that video picked.
 - **A new app needs three pictures** in `apps/suite/public/brand/` named after its id: the banner (`<id>.png`,
   2560×300), the icon (`icons/<id>.png`, 192×192, see-through) and the header mark (`cutouts/<id>.png`, about
   1600×700, see-through, symbol and name). Then an entry in `apps/suite/core/shell/apps.ts`.

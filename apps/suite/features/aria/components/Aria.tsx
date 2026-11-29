@@ -13,6 +13,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import AppShell from '@/core/shell/AppShell';
 import { useCreatorView, type AssetView } from '@/core/creators/views';
+import VoicePicker, { wavAsText, type VoiceChoice } from './VoicePicker';
 import { LYRICS_LIMIT, MIN_SECONDS, PROMPT_LIMIT, SONG_MOODS, SONG_SPEEDS, SOUND_KINDS, findSoundKind, maxSecondsFor, type SongMoodId, type SongSpeedId, type SoundKindId } from '@/features/aria/config';
 
 interface Sound {
@@ -28,6 +29,7 @@ interface Sound {
   createdAt: string;
   url: string | null;
   videoUrl: string | null;
+  withVoice?: boolean;
 }
 
 /** One of your videos, to pick. Drawn by the app that made it (core/creators/views.tsx). */
@@ -57,9 +59,19 @@ export default function Aria() {
   useEffect(() => {
     if (!forVideo || videos) return;
     let stop = false;
+    // Opened from a video's "Add sound" button (/aria?video=<id>): that video goes first in the row,
+    // and is fetched by itself when it is too old to be among the newest 60.
+    const asked = new URLSearchParams(window.location.search).get('video');
     fetch('/api/assets?type=video&limit=60', { cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : []))
-      .then((list: AssetView[]) => { if (!stop) setVideos(list.filter((a) => a.status === 'done')); })
+      .then(async (list: AssetView[]) => {
+        let first = asked ? list.find((a) => a.id === asked) : undefined;
+        if (asked && !first) {
+          const one = await fetch(`/api/assets?id=${encodeURIComponent(asked)}`, { cache: 'no-store' }).then((res) => (res.ok ? res.json() : null)).catch(() => null);
+          if (one?.asset?.type === 'video') first = one.asset as AssetView;
+        }
+        if (!stop) setVideos([...(first ? [first] : []), ...list.filter((a) => a.id !== first?.id)].filter((a) => a.status === 'done'));
+      })
       .catch(() => { if (!stop) setVideos([]); });
     return () => { stop = true; };
   }, [forVideo, videos]);
@@ -68,6 +80,10 @@ export default function Aria() {
   const [lyrics, setLyrics] = useState('');
   const [speed, setSpeed] = useState<SongSpeedId>('medium');
   const [mood, setMood] = useState<SongMoodId>('bright');
+  // Whose voice sings it: the model's own, your saved voice, or a recording made just now.
+  const [voice, setVoice] = useState<VoiceChoice>({ voice: 'none' });
+  // (A new recording is chosen but nothing is recorded yet: there is nothing to sing with.)
+  const voiceMissing = isSong && voice.voice === 'fresh' && !voice.wav;
   // Have a small language model turn a short idea into a detailed description first.
   const [expand, setExpand] = useState(true);
   const [sending, setSending] = useState(false);
@@ -94,9 +110,16 @@ export default function Aria() {
 
   useEffect(() => {
     // Read the address once the page is in the browser, then load the list.
-    const id = new URLSearchParams(window.location.search).get('asset');
+    const address = new URLSearchParams(window.location.search);
+    const id = address.get('asset');
+    const forThisVideo = address.get('video');
     void Promise.resolve().then(() => {
       setAsked(id);
+      // Opened from a video's "Add sound" button: "For a video" is chosen, with that video picked.
+      if (forThisVideo) {
+        setKind('video');
+        setVideo(forThisVideo);
+      }
       void load();
     });
   }, [load]);
@@ -130,14 +153,15 @@ export default function Aria() {
 
   const make = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (sending || (forVideo ? !video : !prompt.trim())) return;
+    if (sending || voiceMissing || (forVideo ? !video : !prompt.trim())) return;
     setSending(true);
     setError('');
     try {
+      const sungBy = voice.voice === 'saved' ? { voice: 'saved' } : voice.voice === 'fresh' && voice.wav ? { voice: 'fresh', voiceData: await wavAsText(voice.wav) } : {};
       const res = await fetch('/api/aria/sounds', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(forVideo ? { prompt, kind, video } : isSong ? { prompt, kind, seconds, lyrics, speed, mood } : { prompt, kind, seconds, expand }),
+        body: JSON.stringify(forVideo ? { prompt, kind, video } : isSong ? { prompt, kind, seconds, lyrics, speed, mood, ...sungBy } : { prompt, kind, seconds, expand }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? 'Could not start the sound.');
@@ -227,6 +251,7 @@ export default function Aria() {
                 </div>
                 </span>
               </div>
+              <VoicePicker onChange={setVoice} />
             </>
           )}
           <div className="aria-row">
@@ -242,7 +267,7 @@ export default function Aria() {
                 Expand my description
               </label>
             )}
-            <button type="submit" className="aria-make" disabled={sending || (forVideo ? !video : !prompt.trim())}>
+            <button type="submit" className="aria-make" disabled={sending || voiceMissing || (forVideo ? !video : !prompt.trim())}>
               {sending ? 'Starting…' : isSong ? 'Make the song' : forVideo ? 'Make sound for this video' : 'Make the sound'}
             </button>
           </div>
@@ -259,6 +284,7 @@ export default function Aria() {
                 <span className="aria-sound-prompt">{s.prompt}</span>
                 <span className="aria-sound-meta">
                   {findSoundKind(s.kind).name} · {s.seconds} s · {when(s.createdAt)}
+                  {s.withVoice && ' · a recorded voice'}
                   {s.took != null && ` · made in ${Math.round(s.took)} s`}
                 </span>
                 {s.expandedPrompt && <span className="aria-sound-expanded">Expanded to: {s.expandedPrompt}</span>}

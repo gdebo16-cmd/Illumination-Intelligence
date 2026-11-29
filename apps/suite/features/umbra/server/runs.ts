@@ -93,6 +93,8 @@ export type RunOutcome = {
   message?: BotMessage;
   error?: string;
   steps: AgentStep[];
+  /** The person pressed Stop: it ended early on purpose, so nobody is told it "finished". */
+  stopped?: boolean;
 };
 
 export class RunBusyError extends Error {}
@@ -368,10 +370,24 @@ export function startRun(options: {
 
 // Stop: each run this server is working on has a switch. Pressing Stop flips it; the run ends at once
 // with what it has done so far, a local model stops writing, and no further tool is started. A tool
-// that is already running (a picture being painted) finishes on its own.
+// that is already running (a picture being painted) finishes on its own. Jobs the Flicker handed to
+// other Flickers are stopped with it (handedOffJobs says which).
 const stoppers = new Map<string, AbortController>();
 class RunStopped extends Error {}
 const STOPPED_REPLY = 'Stopped.';
+
+/**
+ * The ids of the handed-off jobs, still being worked on, that stop together with this run.
+ * Each job's row in UmbraChatRun says who handed it off: `parent_run_id` is the reply it was handed
+ * off in, `parent_bot_id` the Flicker that handed it off.
+ *
+ * The rule: only jobs handed off in the reply being stopped. A job from an earlier reply that is
+ * still going was asked for separately, so Stop leaves it alone (stop it from that Flicker's own chat).
+ */
+function handedOffJobs(run: RunView): string[] {
+  const rows = db.prepare("SELECT id FROM UmbraChatRun WHERE parent_run_id = ? AND status = 'working'").all(run.id) as { id: string }[];
+  return rows.map((row) => row.id);
+}
 
 /**
  * Stop what this Flicker is working on. 'stopped' when it was; 'idle' when it wasn't working;
@@ -382,6 +398,8 @@ export function stopRun(botId: string): 'stopped' | 'idle' | 'elsewhere' {
   if (!run) return 'idle';
   const stopper = stoppers.get(run.id);
   if (!stopper) return 'elsewhere';
+  // The handed-off jobs first, so none of them reports back to a Flicker that has already stopped.
+  for (const jobId of handedOffJobs(run)) stoppers.get(jobId)?.abort();
   stopper.abort();
   return 'stopped';
 }
@@ -532,7 +550,7 @@ function launch(run: {
         liveBots.delete(bot.id);
         stoppers.delete(runId);
         setTimeout(() => drainQueue(bot.id), 250);
-        return { status: 'done', reply, message, steps: kept };
+        return { status: 'done', reply, message, steps: kept, stopped: true };
       }
       console.error('Umbra run error:', (err as Error)?.message ?? err);
       const rolledBack = bot.mode === 'coder' ? await rollbackIfWorse(runId).catch(() => '') : '';
@@ -768,6 +786,8 @@ function postJobResult(
   outcome: RunOutcome,
 ): void {
   try {
+    // Stopped by the person: there is no result, and posting one would start the first Flicker working again.
+    if (outcome.stopped) return;
     if (!getBot(userId, parentBotId)) return;
     const who = { id: target.id, name: target.name, flame: target.flame };
     const text =

@@ -29,6 +29,21 @@ export const cleanSeconds = (value: unknown, fallback: number, max: number = MAX
   return typeof n === 'number' && Number.isFinite(n) ? Math.round(Math.min(max, Math.max(MIN_SECONDS, n))) : Math.min(fallback, max);
 };
 
+/**
+ * Sound made for a video gives two things: the sound, and the video with the sound on it. Each is an
+ * asset of its own in the Library. The sound keeps the plain id; the video's id is the same with this
+ * on the end.
+ */
+const VIDEO_ENDING = '-video';
+export const videoAssetId = (soundId: string) => `${soundId}${VIDEO_ENDING}`;
+/** Which sound an asset id belongs to, and whether the id means its video with sound. */
+export const fromAssetId = (id: string) =>
+  id.endsWith(VIDEO_ENDING) ? { soundId: id.slice(0, -VIDEO_ENDING.length), video: true } : { soundId: id, video: false };
+
+/** A voice recording for a song's singing: how short is too short to go by, and where recording stops by itself. */
+export const VOICE_MIN_SECONDS = 3;
+export const VOICE_MAX_SECONDS = 30;
+
 export const PROMPT_LIMIT = 600;
 export const LYRICS_LIMIT = 3000;
 

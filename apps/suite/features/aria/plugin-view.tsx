@@ -6,6 +6,7 @@
 
 import { useRef, useState } from 'react';
 import type { AssetView, CreatorView } from '@/core/creators/views';
+import { fromAssetId } from './config';
 
 // Only one sound plays at a time: starting one pauses the one before (a tile's and the big player's alike).
 let nowPlaying: HTMLAudioElement | null = null;
@@ -26,7 +27,15 @@ function AriaPreview({ asset, large }: { asset: AssetView; large?: boolean }) {
   const player = useRef<HTMLAudioElement>(null);
   const [playing, setPlaying] = useState(false);
   if (asset.status !== 'done') return <span className="asset-preview-note">{asset.status === 'working' ? 'Being made…' : 'This sound failed'}</span>;
-  const address = `/api/aria/sounds/${asset.id}`;
+  const address = `/api/aria/sounds/${fromAssetId(asset.id).soundId}`;
+  // A video with its sound on it. Small, it shows its first frame (only the start of the file is
+  // fetched) and stays quiet; shown big, it plays with the sound.
+  if (asset.type === 'video') {
+    const video = `${address}?video=1`;
+    return large
+      ? <video className="asset-preview-media" src={video} controls autoPlay loop playsInline />
+      : <video className="asset-preview-media" src={`${video}#t=0.1`} muted playsInline preload="metadata" />;
+  }
   if (large) {
     return (
       <span className="asset-preview-sound is-large">
@@ -65,5 +74,6 @@ function AriaPreview({ asset, large }: { asset: AssetView; large?: boolean }) {
 export const ariaView: CreatorView = {
   name: 'Aria',
   Preview: AriaPreview,
-  openUrl: (asset) => `/aria?asset=${encodeURIComponent(asset.id)}`,
+  // (A video with sound opens on the sound it came with: they are one row in Aria's list.)
+  openUrl: (asset) => `/aria?asset=${encodeURIComponent(fromAssetId(asset.id).soundId)}`,
 };

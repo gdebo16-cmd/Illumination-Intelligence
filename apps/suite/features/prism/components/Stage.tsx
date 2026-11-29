@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { findPrismModel } from '@/features/prism/config/models';
 import type { EnlargeChoice } from '@/features/prism/server/upscale-plan';
 import EnlargeButtons from './EnlargeButtons';
@@ -107,6 +108,12 @@ export default function Stage({
                   </button>
                 );
               })()}
+              {/* Sound is Aria's job: this opens Aria on "For a video" with this video already picked. */}
+              {shownVideo.status === 'done' && (
+                <Link href={`/aria?video=${encodeURIComponent(shownVideo.id)}`} title="Aria watches the video and makes sound that fits it">
+                  Add sound
+                </Link>
+              )}
               {shownVideo.status === 'done' && (
                 <SaveButton key={shownVideo.url} url={shownVideo.url} name={`prism-${shownVideo.id.slice(0, 8)}.mp4`} type="video/mp4" />
               )}

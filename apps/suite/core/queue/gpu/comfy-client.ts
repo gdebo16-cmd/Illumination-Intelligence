@@ -39,13 +39,22 @@ export async function upload(url: string, png: Buffer): Promise<string> {
 
 /** Step 0 for a video: put it in ComfyUI's input folder, for a Load Video box. Returns the name to put in the recipe. */
 export async function uploadVideo(url: string, mp4: Buffer): Promise<string> {
+  return uploadFile(url, mp4, 'video', 'mp4', 'video/mp4');
+}
+
+/** The same for a sound recording (a .wav), for a recipe's "Load Audio" box. */
+export async function uploadAudio(url: string, wav: Buffer): Promise<string> {
+  return uploadFile(url, wav, 'audio', 'wav', 'audio/wav');
+}
+
+async function uploadFile(url: string, file: Buffer, what: string, ending: string, type: string): Promise<string> {
   const form = new FormData();
-  const name = `video-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.mp4`;
+  const name = `${what}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ending}`;
   // (ComfyUI has one upload address for every kind of file; it calls the field "image".)
-  form.append('image', new Blob([new Uint8Array(mp4)], { type: 'video/mp4' }), name);
+  form.append('image', new Blob([new Uint8Array(file)], { type }), name);
   form.append('type', 'input');
   const res = await fetch(`${url}/upload/image`, { method: 'POST', body: form, signal: AbortSignal.timeout(60_000) });
-  if (!res.ok) throw new Error(`ComfyUI wouldn't take the video (${res.status}): ${await res.text()}`);
+  if (!res.ok) throw new Error(`ComfyUI wouldn't take the ${what} (${res.status}): ${await res.text()}`);
   const data = (await res.json()) as { name: string; subfolder?: string };
   return data.subfolder ? `${data.subfolder}/${data.name}` : data.name;
 }

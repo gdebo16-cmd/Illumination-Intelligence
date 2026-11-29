@@ -2,13 +2,14 @@
 // Aria was built to the contract from the start (Project Twilight step B3):
 //   - a capability, make_sound, that its own page and a Flicker both use;
 //   - its assets: every sound, with the description and settings as its recipe and the .mp3 as its file;
+//     sound made for a video is two assets, the sound and the video with the sound on it (an .mp4);
 //   - a shelf for list_creations.
 
 import 'server-only';
 import { madeByFlicker } from '@/core/assets/assets';
 import { params, str, type Capability } from '@/core/creators/contract';
 import type { Plugin } from '@/core/creators/plugin';
-import { MAX_SECONDS, SONG_MAX_SECONDS, SONG_MOODS, SONG_SPEEDS, SOUND_KINDS } from './config';
+import { MAX_SECONDS, SONG_MAX_SECONDS, SONG_MOODS, SONG_SPEEDS, SOUND_KINDS, fromAssetId, videoAssetId } from './config';
 import { getSound, listSounds, readSound, startSound, waitForSound } from './server/sounds';
 
 const makeSound: Capability = {
@@ -27,6 +28,7 @@ const makeSound: Capability = {
       lyrics: { type: 'string', description: 'Only for a song: the words to sing, one sung line per line. Section marks such as [verse] and [chorus] on their own lines help. Leave out for a song without singing.' },
       speed: { type: 'string', enum: SONG_SPEEDS.map((s) => s.id), description: 'Only for a song. Default medium.' },
       mood: { type: 'string', enum: SONG_MOODS.map((m) => m.id), description: 'Only for a song: bright (major key) or dark (minor key). Default bright.' },
+      my_voice: { type: 'boolean', description: 'Only for a song, and only when the user asks for their own voice: sing with the sound of the voice they saved in Aria.' },
     },
     [],
   ),
@@ -34,15 +36,18 @@ const makeSound: Capability = {
   run: async (a, ctx) => {
     // A Flicker already writes a full description, so its words are used as they are (no rewriting).
     const forVideo = typeof a.video_id === 'string' && a.video_id.trim() !== '';
-    const started = startSound(ctx.userId, { prompt: a.prompt, kind: forVideo ? 'video' : a.kind === 'video' ? 'effect' : a.kind, video: forVideo ? str(a.video_id).trim() : undefined, seconds: a.seconds, lyrics: a.lyrics, speed: a.speed, mood: a.mood, expand: false, priority: ctx.priority });
+    const started = startSound(ctx.userId, { prompt: a.prompt, kind: forVideo ? 'video' : a.kind === 'video' ? 'effect' : a.kind, video: forVideo ? str(a.video_id).trim() : undefined, seconds: a.seconds, lyrics: a.lyrics, speed: a.speed, mood: a.mood, voice: a.my_voice === true || a.my_voice === 'true' ? 'saved' : undefined, expand: false, priority: ctx.priority });
     madeByFlicker(ctx.userId, started.id, ctx.botId);
     ctx.progress?.({ summary: 'Waiting for the graphics card…' });
     const sound = await waitForSound(ctx.userId, started.id);
     if (sound.status === 'failed') throw new Error(sound.error ?? 'The sound could not be made.');
+    // Sound for a video also made the video with the sound on it: a second asset, made by the same Flicker.
+    const withVideo = sound.videoUrl ? videoAssetId(sound.id) : null;
+    if (withVideo) madeByFlicker(ctx.userId, withVideo, ctx.botId);
     return {
-      output: `The sound is finished and saved in the user's Aria and Library (${sound.seconds} seconds). Sound id: ${sound.id}. Tell the user it is ready there; do not paste a link.`,
+      output: `The sound is finished and saved in the user's Aria and Library (${sound.seconds} seconds). Sound id: ${sound.id}.${withVideo ? ' The video with the sound on it is saved there too.' : ''} Tell the user it is ready there; do not paste a link.`,
       summary: `Made a ${sound.seconds}s sound in ${sound.took?.toFixed(0) ?? '?'}s`,
-      assets: [sound.id],
+      assets: withVideo ? [sound.id, withVideo] : [sound.id],
     };
   },
 };
@@ -50,29 +55,52 @@ const makeSound: Capability = {
 export const ARIA_PLUGIN: Plugin = {
   app: 'aria',
   name: 'Aria',
-  makes: ['sound'],
+  makes: ['sound', 'video'],
   capabilities: [makeSound],
-  assets: (userId) => ({
-    assets: listSounds(userId, 100_000).map((s) => ({ id: s.id, type: 'sound' as const, title: s.prompt, status: s.status, createdAt: s.createdAt })),
-    // Sound made for a video hangs off that video.
-    links: listSounds(userId, 100_000).filter((s) => s.sourceId).map((s) => ({ parentId: s.sourceId!, childId: s.id, relation: 'sound' })),
-  }),
-  recipe: (userId, id) => {
+  assets: (userId) => {
+    const sounds = listSounds(userId, 100_000);
+    // A finished sound for a video comes with the video with that sound on it: an asset of its own.
+    const withVideo = sounds.filter((s) => s.videoUrl);
+    return {
+      assets: [
+        ...sounds.map((s) => ({ id: s.id, type: 'sound' as const, title: s.prompt, status: s.status, createdAt: s.createdAt })),
+        ...withVideo.map((s) => ({ id: videoAssetId(s.id), type: 'video' as const, title: s.prompt, status: s.status, createdAt: s.createdAt })),
+      ],
+      // Both hang off the video they were made for.
+      links: [
+        ...sounds.filter((s) => s.sourceId).map((s) => ({ parentId: s.sourceId!, childId: s.id, relation: 'sound' })),
+        ...withVideo.filter((s) => s.sourceId).map((s) => ({ parentId: s.sourceId!, childId: videoAssetId(s.id), relation: 'sound' })),
+      ],
+    };
+  },
+  recipe: (userId, assetId) => {
+    const { soundId: id } = fromAssetId(assetId);
     const sound = getSound(userId, id);
     if (!sound) return null;
     const { prompt, expandedPrompt, kind, seconds, seed, lyrics, bpm, keyscale } = sound;
     if (kind === 'video') return { kind: 'sound', prompt, soundKind: kind, seconds, seed, videoId: sound.sourceId, model: 'mmaudio_large_44k_v2' };
-    if (kind === 'song') return { kind: 'sound', prompt, lyrics, bpm, keyscale, soundKind: kind, seconds, seed, model: 'ace_step_1.5_turbo' };
+    if (kind === 'song') return { kind: 'sound', prompt, lyrics, bpm, keyscale, soundKind: kind, seconds, seed, model: 'ace_step_1.5_turbo', recordedVoice: sound.withVoice };
     return { kind: 'sound', prompt, expandedPrompt, soundKind: kind, seconds, seed, model: 'stable_audio_3_medium' };
   },
-  files: (userId, id) => {
+  files: (userId, assetId) => {
+    const { soundId: id, video } = fromAssetId(assetId);
     const sound = getSound(userId, id);
     if (!sound) return null;
+    const name = sound.prompt.replace(/[^\w .-]+/g, '_').slice(0, 50) || id;
+    if (video) {
+      return {
+        previewUrl: null, // features/aria/plugin-view.tsx plays it
+        original: () => {
+          const data = readSound(userId, id, true);
+          return data ? { data, contentType: 'video/mp4', fileName: `${name}.mp4` } : null;
+        },
+      };
+    }
     return {
       previewUrl: null, // a sound is heard, not seen (features/aria/plugin-view.tsx plays it)
       original: () => {
         const data = readSound(userId, id);
-        return data ? { data, contentType: 'audio/mpeg', fileName: `${sound.prompt.replace(/[^\w .-]+/g, '_').slice(0, 50) || id}.mp3` } : null;
+        return data ? { data, contentType: 'audio/mpeg', fileName: `${name}.mp3` } : null;
       },
     };
   },
