@@ -5,7 +5,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { BOT_LIMITS, BOT_MODELS, CODER_MODELS, CODER_TOOL_IDS, EVERYDAY_TOOLS, DEFAULT_FLAME_COLOR, DEFAULT_TOOL_IDS, SHAPES, flameColor, flameShape, haloLook, isFlame, makeFlame, makeHaloLook, type BotMode } from '@/config/umbra';
+import { BOT_LIMITS, BOT_MODELS, CODER_MODELS, CODER_MODEL_CHOICES, CODER_TOOL_IDS, EVERYDAY_TOOLS, DEFAULT_FLAME_COLOR, DEFAULT_TOOL_IDS, SHAPES, flameColor, flameShape, haloLook, isFlame, makeFlame, makeHaloLook, type BotMode } from '@/config/umbra';
 import { canThink } from '@/config/models';
 import Flame from './Flame';
 import type { Bot, BotNote } from './types';
@@ -41,7 +41,7 @@ export default function BotForm({ botId }: { botId?: string }) {
   // The Coder side: a Halo look, one of the two coding models, and only the Raider computer tools and Memory.
   const isCoder = form.mode === 'coder';
   const [looks, setLooks] = useState<string[]>([]);
-  const models: readonly { id: string; name: string }[] = isCoder ? CODER_MODELS : BOT_MODELS;
+  const models: readonly { id: string; name: string }[] = isCoder ? CODER_MODEL_CHOICES : BOT_MODELS;
   const [, setSide] = useUmbraMode();
   useEffect(() => {
     if (loaded) setSide(form.mode);

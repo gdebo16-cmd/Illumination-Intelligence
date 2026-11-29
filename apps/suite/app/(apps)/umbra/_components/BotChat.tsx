@@ -7,7 +7,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import { BOT_MODELS, flameColor } from '@/config/umbra';
+import { BOT_MODELS, CODER_MODEL_CHOICES, flameColor } from '@/config/umbra';
 import { DocumentPanel, ReplyContent, type OpenDocument } from '@/components/documents';
 import QueueNotice from '@/components/QueueNotice';
 import AppLauncher from '@/components/AppLauncher';
@@ -21,6 +21,9 @@ import { Steps } from './Steps';
 import { useStickToLatest } from './useStickToLatest';
 import type { AgentStep, Bot, BotMessage } from './types';
 
+/** How many conversations the side panel lists; "View all" has the rest. */
+const RECENT_CONVERSATIONS = 4;
+
 /** One of a Flicker's conversations besides its main chat. (Mirrors lib/umbra/threads.ts.) */
 type Thread = { id: string; title: string; updatedAt: string };
 
@@ -29,8 +32,6 @@ export default function BotChat({ botId, threadId = null }: { botId: string; thr
   // Added to the chat addresses when this page shows a thread instead of the main chat.
   const threadQuery = threadId ? `?thread=${encodeURIComponent(threadId)}` : '';
   const [threads, setThreads] = useState<Thread[]>([]);
-  // Is this the profile's primary Flicker (lib/umbra/primary.ts)? It gets a quick model switch.
-  const [isPrimary, setIsPrimary] = useState(false);
   const [bot, setBot] = useState<Bot | null>(null);
   const [messages, setMessages] = useState<BotMessage[]>([]);
   const [input, setInput] = useState('');
@@ -63,11 +64,6 @@ export default function BotChat({ botId, threadId = null }: { botId: string; thr
         }
       })
       .catch((err: Error) => setError(err.message));
-    // Whether it is the primary Flicker.
-    fetch('/api/umbra/primary', { cache: 'no-store' })
-      .then((res) => (res.ok ? res.json() : { botId: null }))
-      .then((data: { botId?: string | null }) => setIsPrimary(data.botId === botId))
-      .catch(() => {});
   }, [botId, threadQuery]);
 
   // Its other conversations, for the side panel. Read again when this one gets its first messages
@@ -337,7 +333,7 @@ export default function BotChat({ botId, threadId = null }: { botId: string; thr
     if (res.ok) router.push(threadPath(null));
     else setError((await res.json().catch(() => ({}))).error ?? 'Could not delete the conversation.');
   };
-  // The primary Flicker's quick model switch: saves the Flicker with only its model changed.
+  // The model switch in the side panel: saves the Flicker with only its model changed.
   const changeModel = async (model: string) => {
     if (!bot || model === bot.model) return;
     const res = await fetch(`/api/umbra/bots/${botId}`, {
@@ -357,8 +353,8 @@ export default function BotChat({ botId, threadId = null }: { botId: string; thr
   const tutor = bot?.kind === 'tutor';
   const home = tutor ? '/umbra/tutor' : '/umbra';
 
-  // Tasks, Edit, Artifacts and Clear live in the side panel.
-  // Opening a Flicker puts the Helper/Coder switch on its side.
+  // Tasks, Edit, Artifacts, Clear, the model switch and the latest conversations live in the side panel.
+  // Opening a Flicker sets the Helper/Coder side, so going back to the Flickers page shows its side.
   const [, setSide] = useUmbraMode();
   const botSide = bot?.mode;
   useEffect(() => {
@@ -378,15 +374,22 @@ export default function BotChat({ botId, threadId = null }: { botId: string; thr
       { label: 'Edit', href: `/umbra/${bot.id}/edit` },
       { label: 'Artifacts', href: `/umbra/artifacts?source=${bot.id}` },
       { label: threadId ? 'Clear this conversation' : 'Clear', onClick: clearChat, disabled: messages.length === 0 },
-      // Its conversations: the main chat, then the others, the one used most recently first.
-      { label: '+ New conversation', onClick: () => void newThread() },
       ...(thread ? [
         { label: 'Rename this conversation', onClick: () => void renameThread() },
         { label: 'Delete this conversation', onClick: () => void deleteThread() },
       ] : []),
-      { label: 'Main chat', href: threadPath(null), disabled: !threadId },
-      ...threads.map((t) => ({ label: t.title, href: threadPath(t.id), disabled: t.id === threadId })),
     ],
+    model: { value: bot.model, options: bot.mode === 'coder' ? CODER_MODEL_CHOICES : BOT_MODELS, onChange: (id: string) => void changeModel(id) },
+    // Only the few used most recently; the rest are on their own page.
+    groups: [{
+      title: 'Conversations',
+      action: { label: 'View all', href: `/umbra/${bot.id}/conversations` },
+      items: [
+        { label: '+ New conversation', onClick: () => void newThread() },
+        { label: 'Main chat', href: threadPath(null), disabled: !threadId },
+        ...threads.slice(0, RECENT_CONVERSATIONS).map((t) => ({ label: t.title, href: threadPath(t.id), disabled: t.id === threadId })),
+      ],
+    }],
   }));
 
   if (!bot) {
@@ -416,18 +419,6 @@ export default function BotChat({ botId, threadId = null }: { botId: string; thr
               : bot.purpose && <span className="umbra-chat-purpose">{bot.purpose}</span>}
         </div>
       </div>
-      {isPrimary && !tutor && bot.mode === 'helper' && (
-        <div className="umbra-repo-bar">
-          <label>
-            <span className="umbra-repo-label">Model</span>
-            <select className="umbra-repo-select" value={bot.model} onChange={(e) => void changeModel(e.target.value)} aria-label="Model">
-              {BOT_MODELS.map((m) => (
-                <option key={m.id} value={m.id}>{m.name}</option>
-              ))}
-            </select>
-          </label>
-        </div>
-      )}
       {!tutor && bot.mode === 'coder' && <CoderPanel botId={bot.id} />}
 
       {/* The conversation */}

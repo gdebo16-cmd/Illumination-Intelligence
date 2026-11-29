@@ -8,7 +8,7 @@ import 'server-only';
 import crypto from 'node:crypto';
 import db from '@/lib/db';
 import { tutorPrompt } from './tutor';
-import { BOT_LIMITS, BOT_MODELS, BOT_TOOLS, CODER_MODELS, CODER_TOOL_IDS, DEFAULT_TOOL_IDS, PARKED_TOOL_IDS, TUTOR_FLAME, TUTOR_TOOL_IDS, flameWords, haloLook, isBotMode, isBotModel, isCoderModel, isFlame, isToolId, type BotMode, type ToolId } from '@/config/umbra';
+import { BOT_LIMITS, BOT_MODELS, BOT_TOOLS, CODER_MODELS, CODER_TOOL_IDS, DEFAULT_TOOL_IDS, PARKED_TOOL_IDS, TUTOR_FLAME, TUTOR_TOOL_IDS, flameWords, haloLook, isBotMode, isBotModel, isCoderChoice, isCoderModel, isFlame, isToolId, type BotMode, type ToolId } from '@/config/umbra';
 import { resolveAssistantModel } from '@/config/job-models';
 import { coderPrompt } from './coder-model';
 import { projectMemorySection } from './workspace-root';
@@ -140,7 +140,7 @@ export function validateBot(input: Record<string, unknown>): { error: string } |
   if (bot.personality.length > BOT_LIMITS.personality) return { error: 'The personality is too long.' };
   if (bot.purpose.length > BOT_LIMITS.purpose) return { error: 'The purpose is too long.' };
   if (mode === 'coder') {
-    if (!isCoderModel(bot.model)) return { error: 'Pick one of the coding models.' };
+    if (!isCoderChoice(bot.model)) return { error: 'Pick one of the coding models.' };
     if (!haloLook(bot.flame)) return { error: 'A coder Flicker uses an animation made in the Flicker template. Make one first.' };
   } else if (!isBotModel(bot.model)) return { error: 'Pick one of the listed models.' };
   if (bot.tools.includes('code')) {

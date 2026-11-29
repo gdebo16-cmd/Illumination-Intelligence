@@ -841,6 +841,101 @@ main.umbra > .umbra-form { flex-shrink: 0; overflow: visible; }
   cursor: default;
   background: transparent; }
 
+/* A heading inside the side panel: "Model", "Conversations". */
+.umbra-sidebar .umbra-side-heading {
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #9a9cb8; }
+.umbra-sidebar .umbra-side-model {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin-top: 0.9rem;
+  padding: 0 0.75rem; }
+.umbra-sidebar .umbra-side-model select {
+  width: 100%;
+  min-width: 0;
+  padding: 0.45rem 0.6rem;
+  font: inherit;
+  font-size: 16px; /* smaller text makes iPhone zoom the page when the picker opens */
+  color: #e5e7f0;
+  background: rgb(0 0 0 / 0.25);
+  border: 1px solid rgb(255 255 255 / 0.18);
+  border-radius: 8px;
+  cursor: pointer; }
+.umbra-sidebar .umbra-side-group { margin-top: 1rem; }
+.umbra-sidebar .umbra-side-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 0.75rem 0.15rem; }
+.umbra-sidebar .umbra-side-action {
+  padding: 0.2rem 0.6rem;
+  font-size: 0.75rem;
+  color: #e5e7f0;
+  text-decoration: none;
+  border: 1px solid rgb(255 255 255 / 0.22);
+  border-radius: 999px; }
+.umbra-sidebar .umbra-side-action:hover { background: rgb(255 255 255 / 0.08); }
+/* A long conversation title is cut to one line, not wrapped. */
+.umbra-sidebar .umbra-side-group .umbra-side-link > span:first-child {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis; }
+
+/* All of a Flicker's conversations (/umbra/<id>/conversations) */
+.umbra-conversations-head {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin: 0.75rem 0 1rem; }
+.umbra-conversations-head h1 { margin: 0; font-size: 1.3rem; }
+.umbra-conversations-head p { margin: 0.15rem 0 0; }
+.umbra-conversations-head > div { flex: 1; min-width: 12rem; }
+.umbra-conversations {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem; }
+.umbra-conversations li {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.25rem 0.5rem 0.25rem 0;
+  background: rgb(255 255 255 / 0.04);
+  border: 1px solid rgb(255 255 255 / 0.08);
+  border-radius: 10px; }
+.umbra-conversation-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.55rem 0.85rem;
+  color: #e5e7f0;
+  text-decoration: none; }
+.umbra-conversation-title {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis; }
+.umbra-conversation-when { font-size: 0.78rem; color: #9a9cb8; }
+.umbra-conversation-act {
+  flex-shrink: 0;
+  padding: 0.4rem 0.7rem;
+  font: inherit;
+  font-size: 0.8rem;
+  color: #d5d7ea;
+  background: transparent;
+  border: 1px solid rgb(255 255 255 / 0.18);
+  border-radius: 8px;
+  cursor: pointer; }
+.umbra-conversation-act:hover { background: rgb(255 255 255 / 0.08); }
+.umbra-conversation-act.is-danger { color: #ffb4b4; border-color: rgb(255 120 120 / 0.35); }
+
 /* Memory page (/umbra/memory) */
 .umbra-memory-section {
   margin: 0 0 2rem;

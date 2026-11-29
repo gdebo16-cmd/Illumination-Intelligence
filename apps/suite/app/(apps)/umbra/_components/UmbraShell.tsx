@@ -33,16 +33,26 @@ export interface UmbraSideItem {
   badge?: number;
 }
 
+/** A titled list under the main one, e.g. a Flicker's latest conversations with a "View all" link. */
+export interface UmbraSideGroup {
+  title: string;
+  action?: { label: string; href: string };
+  items: UmbraSideItem[];
+}
+
 export interface UmbraSidebar {
   /** The panel's heading, e.g. the Flicker's name. */
   title: string;
   items: UmbraSideItem[];
+  /** A model picker, shown under the list (a Flicker's chat). */
+  model?: { value: string; options: readonly { id: string; name: string }[]; onChange: (id: string) => void };
+  groups?: UmbraSideGroup[];
 }
 
 const SetSidebar = createContext<(sidebar: UmbraSidebar | null) => void>(() => {});
 
 // Which side of Umbra you are on: Helper (everyday Flickers) or Coder (coding Flickers). Chosen with
-// the switch at the top of the side panel, and remembered in this browser.
+// the switch at the top of the side panel on the Flickers page (/umbra) only, and remembered in this browser.
 const MODE_KEY = 'umbra-mode';
 const ModeContext = createContext<{ mode: BotMode; setMode: (mode: BotMode) => void }>({ mode: 'helper', setMode: () => {} });
 /** The side of Umbra you are on, and a way to change it. */
@@ -72,13 +82,35 @@ export default function UmbraShell({ children }: { children: ReactNode }) {
   const pickMode = (next: BotMode) => {
     setMode(next);
     panel.closeOnPhone();
-    // The gallery follows the switch, so go back to it from any other page.
     if (pathname !== '/umbra') router.push('/umbra');
   };
+
+  const row = (item: UmbraSideItem, key: string) =>
+    item.href && !item.disabled ? (
+      <Link key={key} href={item.href} className="umbra-side-link" onClick={panel.closeOnPhone}>
+        <span>{item.label}</span>
+        {item.badge ? <span className="umbra-badge">{item.badge}</span> : null}
+      </Link>
+    ) : (
+      <button
+        key={key}
+        type="button"
+        className="umbra-side-link"
+        disabled={item.disabled}
+        onClick={() => {
+          item.onClick?.();
+          panel.closeOnPhone();
+        }}
+      >
+        <span>{item.label}</span>
+        {item.badge ? <span className="umbra-badge">{item.badge}</span> : null}
+      </button>
+    );
 
   const title = sidebar?.title ?? 'Umbra';
   const content = (
     <>
+    {pathname === '/umbra' && (
     <div className="umbra-mode" role="group" aria-label="Umbra side">
       {(['helper', 'coder'] as const).map((side) => (
         <button
@@ -92,30 +124,31 @@ export default function UmbraShell({ children }: { children: ReactNode }) {
         </button>
       ))}
     </div>
+    )}
     <nav className="umbra-side-nav" aria-label={title}>
-      {(sidebar?.items ?? DEFAULT_ITEMS).map((item, index) =>
-        item.href && !item.disabled ? (
-          <Link key={`${index}:${item.label}`} href={item.href} className="umbra-side-link" onClick={panel.closeOnPhone}>
-            <span>{item.label}</span>
-            {item.badge ? <span className="umbra-badge">{item.badge}</span> : null}
-          </Link>
-        ) : (
-          <button
-            key={`${index}:${item.label}`}
-            type="button"
-            className="umbra-side-link"
-            disabled={item.disabled}
-            onClick={() => {
-              item.onClick?.();
-              panel.closeOnPhone();
-            }}
-          >
-            <span>{item.label}</span>
-            {item.badge ? <span className="umbra-badge">{item.badge}</span> : null}
-          </button>
-        ),
-      )}
+      {(sidebar?.items ?? DEFAULT_ITEMS).map((item, index) => row(item, `${index}:${item.label}`))}
     </nav>
+    {sidebar?.model && (
+      <label className="umbra-side-model">
+        <span className="umbra-side-heading">Model</span>
+        <select value={sidebar.model.value} onChange={(e) => sidebar.model?.onChange(e.target.value)} aria-label="Model">
+          {sidebar.model.options.map((m) => (
+            <option key={m.id} value={m.id}>{m.name}</option>
+          ))}
+        </select>
+      </label>
+    )}
+    {sidebar?.groups?.map((group) => (
+      <nav key={group.title} className="umbra-side-nav umbra-side-group" aria-label={group.title}>
+        <div className="umbra-side-group-head">
+          <span className="umbra-side-heading">{group.title}</span>
+          {group.action && (
+            <Link href={group.action.href} className="umbra-side-action" onClick={panel.closeOnPhone}>{group.action.label}</Link>
+          )}
+        </div>
+        {group.items.map((item, index) => row(item, `${group.title}:${index}:${item.label}`))}
+      </nav>
+    ))}
     <PushToggle />
     </>
   );
@@ -142,8 +175,14 @@ export function useUmbraSidebar(sidebar: UmbraSidebar | null | false | undefined
   });
 
   // Only hand the panel a new list when something it shows has changed.
+  const itemShape = (i: UmbraSideItem) => [i.label, i.href, i.disabled, i.badge, Boolean(i.onClick)];
   const shape = sidebar
-    ? JSON.stringify([sidebar.title, sidebar.items.map((i) => [i.label, i.href, i.disabled, i.badge, Boolean(i.onClick)])])
+    ? JSON.stringify([
+        sidebar.title,
+        sidebar.items.map(itemShape),
+        sidebar.model && [sidebar.model.value, sidebar.model.options.map((o) => o.id)],
+        sidebar.groups?.map((g) => [g.title, g.action, g.items.map(itemShape)]),
+      ])
     : '';
 
   useEffect(() => {
@@ -153,6 +192,14 @@ export function useUmbraSidebar(sidebar: UmbraSidebar | null | false | undefined
       items: now.items.map((item, index) => ({
         ...item,
         onClick: item.onClick && (() => latest.current?.items[index]?.onClick?.()),
+      })),
+      model: now.model && { ...now.model, onChange: (id: string) => latest.current?.model?.onChange(id) },
+      groups: now.groups?.map((group, g) => ({
+        ...group,
+        items: group.items.map((item, index) => ({
+          ...item,
+          onClick: item.onClick && (() => latest.current?.groups?.[g]?.items[index]?.onClick?.()),
+        })),
       })),
     });
   }, [shape, set]);

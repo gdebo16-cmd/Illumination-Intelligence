@@ -206,6 +206,15 @@ export const CODER_MODELS = [
   { id: 'assist-30b', name: 'Assist 30B: quick fixes' },
 ] as const;
 export const isCoderModel = (id: unknown): boolean => CODER_MODELS.some((m) => m.id === id);
+// What a Coder Flicker can be set to: the two Alienware models above, or Claude (core/models/claude.ts),
+// which is online and paid from the Claude plan's monthly credit. isCoderModel stays Alienware-only:
+// it decides where a request is sent.
+export const CODER_MODEL_CHOICES: readonly { id: string; name: string }[] = [
+  ...CODER_MODELS,
+  { id: 'claude-sonnet-5-5', name: 'Claude Sonnet: complex jobs, online (uses your Claude credit)' },
+  { id: 'claude-haiku-5-5', name: 'Claude Haiku: quick and cheap, online (uses your Claude credit)' },
+];
+export const isCoderChoice = (id: unknown): boolean => CODER_MODEL_CHOICES.some((m) => m.id === id);
 export const CODER_TOOL_IDS: ToolId[] = ['host', 'notes'];
 export const CODER_TOOLS = BOT_TOOLS.filter((t) => CODER_TOOL_IDS.includes(t.id));
 

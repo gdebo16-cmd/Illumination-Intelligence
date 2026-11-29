@@ -33,6 +33,8 @@ type Priority = 'high' | 'low';
 const MAX_ROUNDS = 28;
 // Everyday Flickers used to stop after 10 tool rounds; they now get the same room as Coder mode.
 const MAX_ROUNDS_CODE = 28;
+// Claude holds a plan over far more steps than the local models, so it may go further before stopping to check in.
+const MAX_ROUNDS_CLAUDE = 60;
 // Read/list/search rounds cannot use the whole budget; the last ACTION_RESERVE rounds stay for edits and commands.
 const MAX_READ_ROUNDS = 14;
 const ACTION_RESERVE = 2;
@@ -562,7 +564,7 @@ export async function runAgent(options: {
   const steps: AgentStep[] = [...(options.initialSteps ?? [])];
   // The Code tutor reads code too, so it gets the same room and the same cooler, steadier setting.
   const codes = toolIds.includes('code') || toolIds.includes('host') || toolIds.includes('tutor');
-  const maxRounds = codes ? MAX_ROUNDS_CODE : MAX_ROUNDS;
+  const maxRounds = isClaudeModel(model) ? MAX_ROUNDS_CLAUDE : codes ? MAX_ROUNDS_CODE : MAX_ROUNDS;
   let cap = maxRounds;
   let readRounds = 0;
   let repeatRefunds = 0;
