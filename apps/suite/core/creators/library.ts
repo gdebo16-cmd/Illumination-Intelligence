@@ -28,6 +28,7 @@ export const listCreations: Capability = {
     return params({ kind: { type: 'string', enum: kinds() } }, ['kind']);
   },
   label: (a) => `Looking up ${str(a.kind) || 'creations'}`,
+  readOnly: true,
   run: async (a, ctx) => {
     const kind = str(a.kind);
     const shelf = shelves().find((s) => s.kind === kind);

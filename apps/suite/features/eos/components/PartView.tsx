@@ -1,13 +1,16 @@
 // features/eos/components/PartView.tsx - draws one part as a plain sketch of itself (a "wireframe"):
-// a box where the input goes, a pill for a button. None of it works; it only shows what will be there.
+// a box where the input goes, a pill for a button. None of it works; it only shows what will be there. (The clickable preview,
+// features/eos/preview.ts, is where things work.)
 // Everything is a <span>, so a part can sit inside a <button> (the thing you tap to select it).
 
 import { partType, type Part } from '../config';
 
 const FIELD_HINT: Record<string, string> = { email: 'name@example.com', password: '••••••••', search: 'Search…', phone: '555 0100', url: 'https://', long: '' };
 
-export default function PartView({ part }: { part: Part }) {
+/** `leadsTo` is the NAME of the page a button or menu item opens, when it has one. */
+export default function PartView({ part, leadsTo }: { part: Part; leadsTo?: string }) {
   const label = part.label || partType(part.type).name;
+  const link = leadsTo ? <span className="eos-w-link" title={`Leads to ${leadsTo}`}>→ {leadsTo}</span> : null;
   switch (part.type) {
     case 'text':
       return (
@@ -55,12 +58,14 @@ export default function PartView({ part }: { part: Part }) {
       return (
         <span className="eos-w eos-w-button">
           <span className="eos-w-text">{label}</span>
+          {link}
         </span>
       );
     case 'menu':
       return (
         <span className="eos-w eos-w-menu">
           <span className="eos-w-text">{label}</span>
+          {link}
         </span>
       );
     case 'table':

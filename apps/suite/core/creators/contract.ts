@@ -26,6 +26,8 @@ export interface Capability {
   parameters: Record<string, unknown>;
   label: (args: Record<string, unknown>) => string;
   run: (args: Record<string, unknown>, ctx: CreatorContext) => Promise<ToolResult>;
+  /** True when it only looks and changes nothing (see ToolDef.readOnly in types.ts). */
+  readOnly?: boolean;
 }
 
 export const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
@@ -39,4 +41,5 @@ export const asTool = (c: Capability): ToolDef => ({
   },
   label: c.label,
   run: (args, ctx) => c.run(args, ctx),
+  readOnly: c.readOnly,
 });

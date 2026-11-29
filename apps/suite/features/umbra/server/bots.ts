@@ -359,8 +359,12 @@ function stepLines(steps: AgentStep[]): string {
   for (const step of steps) {
     if (step.tool === 'thinking' || step.tool === 'note' || step.tool === 'resume' || step.tool === JOB_NOTE_TOOL) continue;
     const outcome = step.status === 'error' ? ` — failed: ${step.summary ?? 'error'}` : step.summary ? ` — ${step.summary}` : '';
+    // Where the thing it made or worked on lives in the suite (/eos?asset=<id>), so the next
+    // message knows WHICH plan, figure or font this was, by id, and need not guess from a name.
+    const where = step.status === 'error' ? undefined : step.links?.find((l) => l.url.startsWith('/'))?.url;
     const flat = `${step.label}${outcome}`.replace(/\s+/g, ' ').trim();
-    const line = flat.length > WORK_LOG_LINE_CHARS ? `${flat.slice(0, WORK_LOG_LINE_CHARS)}…` : flat;
+    // The address goes on after the line is shortened, so it is never the part that is cut off.
+    const line = `${flat.length > WORK_LOG_LINE_CHARS ? `${flat.slice(0, WORK_LOG_LINE_CHARS)}…` : flat}${where ? ` (it is at ${where}; keep working on this one)` : ''}`;
     if (!counts.has(line)) lines.push(line);
     counts.set(line, (counts.get(line) ?? 0) + 1);
   }

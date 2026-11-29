@@ -64,6 +64,13 @@
   .eos-palette-list { display: flex; flex-wrap: wrap; }
 }
 
+/* With the preview open beside it on a wide screen, the board has about half the window: one column, like a tablet. */
+@media (min-width: 1024px) {
+  body:has(.document-panel) .eos-work { grid-template-columns: minmax(0, 1fr); }
+  body:has(.document-panel) .eos-palette, body:has(.document-panel) .eos-props { position: static; }
+  body:has(.document-panel) .eos-palette-list { display: flex; flex-wrap: wrap; }
+}
+
 /* The plan's pages, as tabs above the grid. They scroll sideways when there are many. */
 .eos-pages { display: flex; gap: 0.35rem; margin-bottom: 0.6rem; overflow-x: auto; scrollbar-width: none; }
 .eos-pages::-webkit-scrollbar { display: none; }
@@ -249,6 +256,9 @@
 .eos-w-switch::after { content: ''; position: absolute; top: 2px; right: 2px; width: 14px; height: 14px; border-radius: 50%; background: #1d0a12; }
 .eos-w-button { justify-content: center; align-items: center; height: 30px; padding: 0 0.8rem; border-radius: 0.45rem; font-weight: 600; color: #1d0a12; background: var(--app-accent); }
 .eos-w-menu { align-items: center; height: 26px; padding: 0 0.5rem; border-left: 3px solid var(--app-accent); }
+/* "→ Page name" on a button or menu item that leads somewhere. It gives way to the label when room is short. */
+.eos-w-link { flex: 0 10 auto; min-width: 0; margin-left: 0.5rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.7rem; font-weight: 400; opacity: 0.75; }
+.eos-w-menu .eos-w-link { margin-left: auto; padding-left: 0.5rem; color: var(--app-accent); opacity: 1; }
 .eos-w-table {
   flex: 1; min-height: 86px; border: 1px solid color-mix(in srgb, currentColor 35%, transparent); border-radius: 0.4rem;
   background:

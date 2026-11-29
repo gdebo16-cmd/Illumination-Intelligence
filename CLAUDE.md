@@ -21,7 +21,7 @@ Gabriel is new to coding. Explain in plain words, in small steps, and define ter
 | Halo | `/halo` | Makes Lottie animations from templates, and saves them | `apps/suite/features/halo/` |
 | Eclipse | `/eclipse` | Turns a picture into a 3D figure (.glb) with ComfyUI (TRELLIS.2) | `apps/suite/features/eclipse/` |
 | Aria | `/aria` | Makes sound with ComfyUI: effects, ambience and instrumental music (Stable Audio 3), songs with singing (ACE-Step 1.5), and sound that fits a video (MMAudio); a soundboard at `/aria/soundboard` | `apps/suite/features/aria/` |
-| Eos | `/eos` | The drawing board: plan an app's page before it is built. Regions on a 12-column grid, each holding a stack of typed parts | `apps/suite/features/eos/` |
+| Eos | `/eos` | The drawing board: plan an app's pages before it is built. Regions on a 12-column grid, each holding a stack of typed parts; a clickable preview and a build brief are written from the plan | `apps/suite/features/eos/` |
 
 The launcher's list of apps is `apps/suite/core/shell/apps.ts`.
 
@@ -264,12 +264,31 @@ Never add it, or anyone's name, to a commit.
   an asset of its own (type `video`, creator Aria): its id is the sound's id with `-video` on the end
   (`videoAssetId` and `fromAssetId` in `apps/suite/features/aria/config.ts`). A finished video in Prism has an
   "Add sound" button, which opens `/aria?video=<id>` with that video picked.
-- **Eos, the drawing board (2026-11-29, Project Twilight step B6, its steps 1 and 2 of 4).** A **plan** is data,
+- **Eos, the drawing board (2026-11-29, Project Twilight step B6, all 4 of its steps).** A **plan** is data,
   never code: `apps/suite/features/eos/config.ts` has its shape and `cleanPlan()`, the one gate everything passes
   before it is stored (table `EosPlan`, `features/eos/server/plans.ts`, `/api/eos/plans`). The page
   (`features/eos/components/Eos.tsx`) saves by itself 0.7 seconds after a change; there is no Save button. A plan
-  is an asset of type `plan` (Library tab "Plans"; opens at `/eos?asset=<id>`). No Flicker tools yet; links
-  between pages and the clickable preview are step 3.
+  is an asset of type `plan` (Library tab "Plans"; opens at `/eos?asset=<id>`).
+  - Flicker tools (step 4), in `features/eos/server/capabilities.ts`, given with the creator tool id: `start_plan`,
+    `read_plan`, `change_plan` and `plan_brief`; `list_creations` kind "plans" finds the ids. `change_plan` takes a
+    LIST of small changes (`add_page`, `add_region`, `add_part`, `change_part`, `move_part`, `remove_…`), carried
+    out by `applyChanges()` in `features/eos/changes.ts`: all are done or none, a page or region can be named by
+    id or by name (so a new page can be used later in the same list), and the result still passes `cleanPlan()`.
+    Two pages may not share a name (a model asked for "a Recipes page" tends to rename Page 1 to it AND add it).
+    A part type is understood by its id or its palette name ("Text input"). There is no heading part: the tool
+    says so, because a model otherwise uses a text INPUT as a title.
+    A removal by a Flicker shows no approval card. To add a kind of change, add a `case` in `applyChanges()`, its
+    name to `CHANGE_KINDS`, and a few words to `change_plan`'s description.
+  - The build brief (step 4): `buildBrief()` in `features/eos/brief.ts` writes the plan out as Markdown for a
+    coder: each page and what it holds, what leads where, what the app takes in, what the plan does NOT decide,
+    and a "done when" list. No model writes it, so nothing in it is made up. The "Build brief" button shows it in
+    the side panel (Copy, Download); `GET /api/eos/plans/<id>/brief` gives it as a file; Flickers: `plan_brief`.
+    Eos builds nothing itself: the brief is handed to whoever builds (the real build happens outside artifacts).
+  - The page notices a change made elsewhere: every 4 seconds (and on coming back to the window) it asks for the
+    list of plans, and if the open plan's `updatedAt` is newer than the page knows (`stamp`), fetches and shows
+    it. Needed because the page saves the WHOLE plan, so an unnoticed Flicker change would be undone by the
+    person's next one. It does nothing while a finger is down, or while the person's own change is unsaved or
+    being saved. Two hands changing the same plan in the same second can still lose one change.
   - The shape: a plan has `pages` and `shared`. A page has its own regions on a 12-column grid; a region holds a
     stack of typed parts. A **shared** region ("On every page" in its properties) is kept ONCE, in the plan's
     `shared` list, and every page shows the shared regions and then its own (`pageRegions()`). So changing a
@@ -279,6 +298,18 @@ Never add it, or anyone's name, to a commit.
     (they are the frame, the same on every page), then each page's own regions are fitted around them
     (`settle()` with the shared ones as `fixed`). A page shows at most 12 regions, shared and own together.
   - A plan saved before step 2 has no `shared` list and comes out of `cleanPlan()` with an empty one.
+  - Links (step 3): a button or menu item has `leadsTo`, the ID of the page it opens (never the page's name, so
+    renaming a page breaks nothing); "Leads to" in its properties. `linksInOrder()` runs inside `layoutPlan()`,
+    so after every change no part leads to a page that is gone: a link to a deleted page becomes "nowhere"
+    (never a link to some other page). Which part types can lead somewhere is the `leadsTo` field in `PART_TYPES`.
+  - The clickable preview (step 3): `previewCode()` in `apps/suite/features/eos/preview.ts` writes the whole plan
+    out as the source of ONE React component (the plan as data at its top, then a fixed component that draws it).
+    It imports only `react`, so it runs from this PC. The Preview button shows it in the artifact side panel
+    (`DocumentPanel` from `core/chat/documents.tsx`, in AppShell's `overlays`), with its Code view, Copy and
+    Download. Code is only ever written FROM the plan. An open preview is written again after each save, not on
+    each keystroke. It is not stored in the Artifacts list (that table belongs to chats and Flickers).
+    To change how a part looks in the preview, change `COMPONENT` in `preview.ts`; the sketch on the board is
+    `PartView.tsx`.
   - Regions are moved and resized by our own grid, `features/eos/components/RegionGrid.tsx`, with the browser's
     pointer events. The library `react-grid-layout` was tried first and removed the same day: on the iPad it felt
     jumpy, because on every finger movement it rearranged the other regions and redrew through React.
@@ -300,8 +331,38 @@ Never add it, or anyone's name, to a commit.
   - Inside a region use a `<div>`, not a `<header>`: `core/shell/styles/base.css` styles EVERY `<header>` as the
     app's top bar.
   - Touch is checked here with simulated touch events only; how it FEELS can only be judged on the iPad.
-  - Its three brand pictures are a stand-in drawn by `tools/brand/make-eos-brand.cjs`, until a real mark is supplied.
-- **A hidden test browser does not run animations (2026-11-29).** A size read from the page while Claude's Browser
+  - Its three brand pictures are made from its mark (a sun rising behind a teal and a violet panel) by
+    `tools/brand/make-eos-brand.cjs` (run from `apps/suite`, with the mark's .png). The mark was replaced
+    2026-11-29 with a cleaner one whose background is already see-through; the script only trims it and refuses
+    a picture with no see-through background. A short name
+    leaves the mark narrower than the 1600 pixel header picture, so the script puts it against the RIGHT (the
+    header shows the picture in the top right corner; at the left it sat too far from the corner). After
+    changing any app's header mark, raise `BRAND_VERSION` in `apps/suite/core/shell/AppBanner.tsx`, or browsers
+    keep showing the old one.
+- **What a real Flicker taught us about tools (2026-11-29, trying Eos's four with a small local model).**
+  - A tool that only looks says so: `readOnly: true` on its `Capability` (`core/creators/contract.ts`; `read_plan`,
+    `plan_brief`, `list_creations`). The agent (`features/umbra/server/agent.ts`) still runs it, and if the answer
+    is word for word what it gave last time it says "nothing has changed"; after two such rounds with nothing
+    done in between, the next round is the answer (`MAX_SAME_LOOK_ROUNDS`, `sameLookReply()`). Before this a
+    small model re-read a plan nine times. Give `readOnly` to any new tool that only reads.
+  - A reply's work log (`workLogFromSteps()` in `features/umbra/server/bots.ts`, read by the model on the next
+    message) now carries each step's suite link, e.g. `(/eos?asset=<id>)`. Without it the Flicker knew it had
+    "started a plan" but not which, looked the plans up by name, and changed the wrong one of two with one name.
+    So: a tool that makes or works on a thing should give a link to it in its result's `links`.
+  - The root of the looping: **tool descriptions fill a small model's window.** A Flicker with the creator,
+    make_image and eclipse tool ids has 40 tools whose descriptions are about 34,500 characters, of a window of
+    about 58,000 (16,384 tokens) with 4,096 tokens kept for the answer. Tool answers are then cut to fit, and a
+    model shown part of an answer asks again. The log line `[umbra-agent] window tight` (in `suite-prod.log`)
+    says when and by how much. Not fixed: the fix is `loadUpFront()` in `features/umbra/server/tool-finder.ts`
+    (still `return true`, so every tool is described up front), which decides which tools wait behind `find_tools`.
+    Keep new tool descriptions short.
+  - A scriptable browser for checks the Browser pane cannot do: `playwright-core` is in the npx cache and its
+    browsers in `%LOCALAPPDATA%\ms-playwright`; a script sets the cookie `assistant-user` to a profile id.
+- **Claude's Browser pane cannot run React artifacts (2026-11-29).** In its sandboxed frames the scripts from
+  `/api/artifact-runtime/` do not load ("Babel is not defined"), though the server sends them. To check an
+  artifact there, run its code in a frame without `sandbox`. Not yet checked in a normal browser on the dev app.
+- **A hidden test browser does not run animations (2026-11-29).** A page opened while the pane is hidden may not
+  draw at all (Next.js waits for a screen refresh that never comes; seen with `/eos`). A size read from the page while Claude's Browser
   pane is hidden can be the size from BEFORE a CSS transition. Read the element's `style`, or what was saved.
 - **A new app needs three pictures** in `apps/suite/public/brand/` named after its id: the banner (`<id>.png`,
   2560×300), the icon (`icons/<id>.png`, 192×192, see-through) and the header mark (`cutouts/<id>.png`, about

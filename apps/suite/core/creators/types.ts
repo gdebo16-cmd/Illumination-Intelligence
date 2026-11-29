@@ -107,4 +107,10 @@ export interface ToolDef {
   /** What the chat says while it runs, e.g. "Searching the web for …". */
   label: (args: Record<string, unknown>) => string;
   run: (args: Record<string, unknown>, ctx: ToolContext) => Promise<ToolResult>;
+  /**
+   * True for a tool that only looks (read_plan): it changes nothing, so asking again with the same
+   * arguments gives the same answer until something changes. The agent uses it to stop a model
+   * that keeps asking for what it already has (features/umbra/server/agent.ts).
+   */
+  readOnly?: boolean;
 }

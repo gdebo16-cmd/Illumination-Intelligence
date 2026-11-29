@@ -78,6 +78,24 @@ function continueReason(lastRound: boolean, stillCut: boolean, answer: string): 
 const REPEAT_READ_PROMPT =
   'You already have that result (a short summary is above). Do not read or list the same path again. ' +
   'Act now: use host_edit, host_write, host_run, or host_git to make the change, or host_search if you still need to find something new.';
+const SAME_LOOK_PROMPT =
+  'You kept asking for something you already have, and it has not changed, so this reply ends here and you have no tools left in it. ' +
+  'Answer the user now, in a few plain sentences, and be exact: say which changes you really made with a tool in this reply (if none, say none), and what is still to do. ' +
+  'Do not describe a change you did not make with a tool. Do not write out a plan, a document or a brief yourself. Offer to carry on if they say so.';
+/**
+ * What the person reads if, stopped that way, the model then says nothing at all: what it did get
+ * done (from its steps, so nothing is made up), and that it stopped.
+ */
+function sameLookReply(steps: AgentStep[], tools: Map<string, ToolDef>): string {
+  const did = steps
+    // What it changed or made, not what it only looked at.
+    .filter((s) => s.status === 'done' && s.summary && !['thinking', 'note', 'resume', JOB_NOTE_TOOL].includes(s.tool) && !tools.get(s.tool)?.readOnly)
+    .map((s) => `- ${s.summary}`);
+  const unique = [...new Set(did)];
+  return unique.length
+    ? `Here is what I did:\n${unique.join('\n')}\n\nThen I kept checking the same thing over and over, so I stopped there. Tell me if anything is missing.`
+    : 'I kept looking at the same thing without getting any further, so I stopped there. Tell me what you’d like next and I’ll pick it up.';
+}
 const ACTION_RESERVE_PROMPT =
   'You have only a few steps left. Do not read or list files you already have. Use host_edit, host_write, host_run, or host_git to do the work, then report what you changed.';
 const ACTION_CONTINUE_PROMPT =
@@ -609,8 +627,18 @@ export async function runAgent(options: {
         if (Math.ceil((totalChars(messages) + fixed) / cpt) > numCtx * FOLD_AT_SHARE) foldRounds(messages, KEEP_ROUNDS);
         // After Ollama said no: fold harder than the estimate alone would.
         if (attempt > 0) foldRounds(messages, Math.max(0, KEEP_ROUNDS - attempt));
+        const before = totalChars(messages);
         fitPrompt(messages, promptBudget, cpt, fixed, Math.max(0, KEEP_ROUNDS - attempt));
         const used = Math.ceil((totalChars(messages) + fixed) / cpt);
+        // Worth knowing when it happens: a model that is shown only part of a tool's answer tends
+        // to ask for it again. The tool descriptions are usually what fills a small window.
+        if (totalChars(messages) < before) {
+          console.warn(
+            `[umbra-agent] window tight on ${model}: cut ${before - totalChars(messages)} of ${before} chars of conversation to fit. ` +
+              `Window ${numCtx} tokens (${Math.round(numCtx * cpt)} chars at ${cpt.toFixed(2)} chars/token), answer room ${numCtx - promptBudget} tokens, ` +
+              `tool descriptions ${withTools ? schemaChars : 0} chars (${schemas.length} tools), pinned notes and extras ${totalChars(extra)} chars.`,
+          );
+        }
         numPredict = Math.max(256, Math.min(MAX_PREDICT_TOKENS, numCtx - used));
       }
       const sent = [...messages, ...extra];
@@ -643,6 +671,11 @@ export async function runAgent(options: {
   // Loop guards: what each read-only tool call returned (cleared when something changes), the
   // changes that failed, and how many edits to each file failed in a row.
   const seen = new Map<string, { msg: ChatMessage; output: string; summary: string }>();
+  // What each look-only tool (ToolDef.readOnly) last answered, and in how many rounds one was
+  // asked again and answered the same.
+  const looked = new Map<string, string>();
+  let sameLookRounds = 0;
+  let sameLookStop = false;
   const failedChanges = new Map<string, string>();
   const editFailures = new Map<string, number>();
 
@@ -673,7 +706,7 @@ export async function runAgent(options: {
     // A bot that ran out of steps mid-job says where it got to instead of just stopping.
     const extra =
       lastRound && round > 0
-        ? [{ role: 'system' as const, content: LAST_ROUND_PROMPT }]
+        ? [{ role: 'system' as const, content: sameLookStop ? SAME_LOOK_PROMPT : LAST_ROUND_PROMPT }]
         : codes && !lastRound && (readRounds >= MAX_READ_ROUNDS || round >= cap - ACTION_RESERVE)
           ? [{ role: 'system' as const, content: readRounds >= MAX_READ_ROUNDS ? READ_BUDGET_PROMPT : ACTION_RESERVE_PROMPT }]
           : [];
@@ -804,7 +837,7 @@ export async function runAgent(options: {
       // Told to go on, it said it was already done: its earlier reply was the answer after all.
       if (heldAnswer && /^\W*done\W*$/i.test(answer.trim())) {
         steps.splice(steps.findLastIndex((s) => s.tool === 'note'), 1);
-        return { reply: stripToolMarkup(heldAnswer), steps, model, continueReason: continueReason(lastRound, false, heldAnswer) };
+        return { reply: stripToolMarkup(heldAnswer), steps, model, continueReason: continueReason(lastRound && !sameLookStop,false, heldAnswer) };
       }
       let stillCut = cutOff;
       // On the last round (no tools left): make room and ask the model to go on from where it
@@ -829,10 +862,10 @@ export async function runAgent(options: {
         const lastThought = last === -1 ? '' : steps[last].thought?.trim() ?? '';
         if (lastThought) {
           steps.splice(last, 1);
-          return { reply: stripToolMarkup(lastThought), steps, model, continueReason: continueReason(lastRound, stillCut, lastThought) };
+          return { reply: stripToolMarkup(lastThought), steps, model, continueReason: continueReason(lastRound && !sameLookStop,stillCut, lastThought) };
         }
       }
-      return { reply: answer || '…', steps, model, continueReason: continueReason(lastRound, stillCut, answer) };
+      return { reply: answer || (sameLookStop ? sameLookReply(steps, tools) : '…'), steps, model, continueReason: continueReason(lastRound && !sameLookStop,stillCut, answer) };
     }
 
     // The model wants to use tools. Keep its request in the conversation, then run each one.
@@ -862,6 +895,7 @@ export async function runAgent(options: {
     const perCall = Math.max(SHORT_TOOL_CHARS * 2, Math.floor(roundChars / parsed.length));
 
     let reusedLooks = 0;
+    let sameLooks = 0;
     let haltJob = '';
     const runCall = async (call: (typeof parsed)[number]) => {
       const def = tools.get(call.name);
@@ -875,6 +909,7 @@ export async function runAgent(options: {
 
       const key = `${call.name} ${stableJson(call.args)}`;
       const readOnly = READ_ONLY_TOOLS.has(call.name);
+      const looksOnly = Boolean(def?.readOnly);
       const earlier = readOnly ? seen.get(key) : undefined;
       let output: string;
       let failed = false;
@@ -924,6 +959,16 @@ export async function runAgent(options: {
           });
           output = result.output;
           halt = result.halt;
+          // A tool that only looks (ToolDef.readOnly, e.g. read_plan), asked again and answering
+          // exactly as before: say so, and count it. It was really run, so if the person changed
+          // the thing meanwhile the model gets the new answer, never an old one.
+          if (looksOnly) {
+            if (looked.get(key) === output) {
+              sameLooks += 1;
+              step.summary = 'Nothing has changed since the last look';
+              output = `You already have exactly this: nothing has changed since you last called ${call.name}. Do not call it again. Do the next step, or answer the user now.\n\n${output}`;
+            } else looked.set(key, output);
+          }
         } catch (err) {
           const message = (err as Error).message || 'The tool failed.';
           Object.assign(step, { status: 'error', summary: message });
@@ -932,12 +977,13 @@ export async function runAgent(options: {
         }
         // Bookkeeping tools change nothing in the project, so earlier looks still hold.
         const neutral = NEUTRAL_TOOLS.has(call.name);
-        if (!readOnly && !neutral && !failed) {
+        if (!readOnly && !neutral && !looksOnly && !failed) {
+          sameLookRounds = 0; // it got something done since: looking again is fair
           // Something may have changed: earlier looks and failures no longer hold.
           seen.clear();
           failedChanges.clear();
         }
-        if (!readOnly && !neutral && failed) failedChanges.set(key, oneLine(output.replace(/^Error:\s*/, ''), 300));
+        if (!readOnly && !neutral && !looksOnly && failed) failedChanges.set(key, oneLine(output.replace(/^Error:\s*/, ''), 300));
       }
 
       // Edits that keep failing on one file: show the file as it is now, around the change.
@@ -979,6 +1025,11 @@ export async function runAgent(options: {
         checkpoint(round);
       }
     }
+    // Asking for what it already has, a second round running: the next round is the answer.
+    if (sameLooks > 0 && ++sameLookRounds >= MAX_SAME_LOOK_ROUNDS) {
+      sameLookStop = true;
+      cap = Math.min(cap, round + 1);
+    }
     if (haltJob) {
       messages.push({ role: 'user', content: STUCK_PROMPT });
       cap = Math.min(cap, round + 1);
@@ -1018,6 +1069,8 @@ const LOOK_TOOLS = new Set([
 const NEUTRAL_TOOLS = new Set([JOB_NOTE_TOOL, FIND_TOOLS]);
 /** Tools that edit a file, and the tool that reads that file back. */
 const EDIT_TOOLS: Record<string, string> = { propose_edit: 'read_file', host_edit: 'host_read', host_write: 'host_read' };
+/** After this many rounds in which a look-only tool was asked again and answered the same, the model must answer. */
+const MAX_SAME_LOOK_ROUNDS = 2;
 /** After this many failed edits in a row on one file, the file's current text is shown. */
 const MAX_EDIT_FAILURES = 3;
 /** Lines shown on each side of where the failed edit was aimed. */

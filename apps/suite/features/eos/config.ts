@@ -8,6 +8,7 @@
 //   a page    has its own regions on a 12-column grid, fitted around the shared ones
 //   a region  holds a stack of parts, in order
 //   a part    is one typed thing: a text input, a button, a table...
+//             A button or a menu item can LEAD TO a page (`leadsTo`, that page's id).
 //
 // Nothing is nested deeper than that, and nothing is placed freely: a region sits on the grid, a
 // part sits in its region's stack. The page and (later) a Flicker change this same data, and
@@ -38,7 +39,7 @@ export const INPUT_TYPES = [
 ] as const;
 export type InputType = (typeof INPUT_TYPES)[number]['id'];
 
-export type PartField = 'label' | 'inputType' | 'placeholder';
+export type PartField = 'label' | 'inputType' | 'placeholder' | 'leadsTo';
 
 /**
  * The parts palette. `height` is how tall the part is drawn, in pixels: it is fixed per type so a
@@ -52,8 +53,8 @@ export const PART_TYPES = [
   { id: 'dropdown', name: 'Dropdown', label: 'Choose one', height: 56, fields: ['label', 'placeholder'] },
   { id: 'checkbox', name: 'Checkbox', label: 'Remember me', height: 30, fields: ['label'] },
   { id: 'toggle', name: 'Toggle', label: 'Notifications', height: 30, fields: ['label'] },
-  { id: 'button', name: 'Button', label: 'Save', height: 38, fields: ['label'] },
-  { id: 'menu', name: 'Menu item', label: 'Home', height: 32, fields: ['label'] },
+  { id: 'button', name: 'Button', label: 'Save', height: 38, fields: ['label', 'leadsTo'] },
+  { id: 'menu', name: 'Menu item', label: 'Home', height: 32, fields: ['label', 'leadsTo'] },
   { id: 'table', name: 'Table', label: 'Table', height: 112, fields: ['label'] },
   { id: 'card', name: 'Card', label: 'Card', height: 88, fields: ['label'] },
   { id: 'picture', name: 'Picture', label: 'Picture', height: 100, fields: ['label'] },
@@ -69,6 +70,8 @@ export interface Part {
   inputType: InputType;
   /** The grey hint inside an empty input. */
   placeholder: string;
+  /** For a button or menu item: the id of the page it opens when pressed. Empty when it leads nowhere. */
+  leadsTo: string;
 }
 
 export interface Region {
@@ -110,7 +113,7 @@ export const hasField = (type: PartType, field: PartField) => (partType(type).fi
 // often opened from the iPad over plain http.
 export const newId = () => Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 6);
 
-export const newPart = (type: PartType): Part => ({ id: newId(), type, label: partType(type).label, inputType: 'text', placeholder: '' });
+export const newPart = (type: PartType): Part => ({ id: newId(), type, label: partType(type).label, inputType: 'text', placeholder: '', leadsTo: '' });
 
 // The drawn sizes these sums rely on are in eos.css (.eos-region-title, .eos-stack).
 const TITLE = 36;
@@ -188,16 +191,30 @@ const tallEnough = (regions: Region[]) =>
 export const pageRegions = (plan: PlanData, page: PlanPage | undefined): Region[] => [...plan.shared, ...(page?.regions ?? [])];
 
 /**
- * Put a whole plan in order after any change. The shared regions are settled among themselves
+ * No part may lead to a page that isn't there, and only a part that CAN lead somewhere
+ * (PART_TYPES' `leadsTo` field) may. A region with nothing to put right is given back as it was.
+ *
+ * A link to a deleted page becomes "nowhere", not a link to some other page: a menu item still
+ * called "Settings" that quietly opened Home would be worse than one that does nothing. The board
+ * shows it has no "→ Page" mark any more, and the person can point it somewhere new.
+ */
+function linksInOrder(regions: Region[], pages: readonly PlanPage[]): Region[] {
+  const known = new Set(pages.map((p) => p.id));
+  const right = (p: Part) => (!p.leadsTo ? '' : !hasField(p.type, 'leadsTo') ? '' : known.has(p.leadsTo) ? p.leadsTo : '');
+  return regions.map((r) => (r.parts.every((p) => right(p) === p.leadsTo) ? r : { ...r, parts: r.parts.map((p) => (right(p) === p.leadsTo ? p : { ...p, leadsTo: right(p) })) }));
+}
+
+/**
+ * Put a whole plan in order after any change. Links first: none may point at a page that is gone. The shared regions are settled among themselves
  * first: they are the frame, the same on every page. Then each page's own regions are fitted
  * around that frame. `firstId` is the region just dropped, resized or filled, on whichever
  * page it is.
  */
 export function layoutPlan(plan: PlanData, firstId?: string): PlanData {
-  const shared = settle(tallEnough(plan.shared.map((r) => (r.shared ? r : { ...r, shared: true }))), firstId);
+  const shared = settle(tallEnough(linksInOrder(plan.shared, plan.pages).map((r) => (r.shared ? r : { ...r, shared: true }))), firstId);
   const frame = new Set(shared.map((r) => r.id));
   const pages = plan.pages.map((page) => {
-    const own = tallEnough(page.regions.map((r) => (r.shared ? { ...r, shared: false } : r)));
+    const own = tallEnough(linksInOrder(page.regions, plan.pages).map((r) => (r.shared ? { ...r, shared: false } : r)));
     return { ...page, regions: settle([...shared, ...own], firstId, frame).filter((r) => !frame.has(r.id)) };
   });
   return { ...plan, shared, pages };
@@ -260,7 +277,7 @@ const list = (value: unknown, limit: number): Record<string, unknown>[] =>
 /**
  * Whatever comes in, a well-formed plan comes out: unknown part types are dropped, numbers are
  * kept on the grid, regions that overlap are moved apart (layoutPlan), text is trimmed, ids are
- * unique. The server runs everything through this before storing it, so a plan read back can be
+ * unique, a link to a page that isn't there is dropped. The server runs everything through this before storing it, so a plan read back can be
  * trusted by the page (and later by a Flicker). A plan saved before there were shared regions
  * (step 1) has none: it comes out with an empty `shared` list.
  */
@@ -283,6 +300,8 @@ export function cleanPlan(input: unknown): PlanData {
         label: text(p.label, LIMITS.text),
         inputType: INPUT_TYPES.some((t) => t.id === p.inputType) ? (p.inputType as InputType) : 'text',
         placeholder: text(p.placeholder, LIMITS.text),
+        // Kept as written for now: whether that page exists is checked at the end (layoutPlan).
+        leadsTo: typeof p.leadsTo === 'string' && /^[\w-]{1,40}$/.test(p.leadsTo) ? p.leadsTo : '',
       }));
     const w = whole(r.w, 1, COLUMNS, kind.w);
     return {
@@ -308,7 +327,8 @@ export function cleanPlan(input: unknown): PlanData {
 }
 
 /** How much is in a plan, for a one-line description of it. */
-export function planCounts(plan: PlanData): { pages: number; regions: number; shared: number; parts: number } {
+export function planCounts(plan: PlanData): { pages: number; regions: number; shared: number; parts: number; links: number } {
   const regions = [...plan.shared, ...plan.pages.flatMap((p) => p.regions)];
-  return { pages: plan.pages.length, regions: regions.length, shared: plan.shared.length, parts: regions.reduce((sum, r) => sum + r.parts.length, 0) };
+  const parts = regions.flatMap((r) => r.parts);
+  return { pages: plan.pages.length, regions: regions.length, shared: plan.shared.length, parts: parts.length, links: parts.filter((p) => p.leadsTo).length };
 }

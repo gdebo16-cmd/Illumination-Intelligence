@@ -11,10 +11,18 @@
 //   parts    are reordered, or moved to another region  -> startDrag() below
 // Both use the browser's pointer events, and neither redraws the page while a finger is moving.
 //
-// Steps 1 and 2 of B6 (docs/twilight/twilight-plan.md). Links between pages, the clickable
-// preview and Flicker tools come later.
+// A button or menu item can lead to a page ("Leads to" in its properties), and Preview writes the
+// whole plan out as one React component you can click through (features/eos/preview.ts), shown in
+// the same side panel as a Flicker's artifacts.
+//
+// "Build brief" writes the plan out as instructions for a coder (features/eos/brief.ts), in that same panel.
+//
+// A Flicker can change the same plan (features/eos/server/capabilities.ts). This page asks the
+// server every few seconds whether the open plan was changed from elsewhere, and shows the change:
+// see the "noticing" effect below. All four steps of B6 (docs/twilight/twilight-plan.md).
 
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { DocumentPanel } from '@/core/chat/documents';
 import AppShell from '@/core/shell/AppShell';
 import useSidebar from '@/core/shell/hooks/use-sidebar';
 import {
@@ -38,6 +46,8 @@ import {
   type Region,
   type RegionKind,
 } from '../config';
+import { buildBrief } from '../brief';
+import { previewCode } from '../preview';
 import PartView from './PartView';
 import RegionGrid, { type RegionBox } from './RegionGrid';
 
@@ -51,6 +61,14 @@ interface OpenPlan {
   name: string;
   data: PlanData;
 }
+/** What the side panel is showing: the clickable preview (code), or the build brief (a document). */
+interface SideDoc {
+  kind: 'preview' | 'brief';
+  content: string;
+}
+const writeSide = (kind: SideDoc['kind'], p: OpenPlan, pageId?: string): SideDoc => ({ kind, content: kind === 'preview' ? previewCode(p.name, p.data, pageId) : buildBrief(p.name, p.data) });
+/** How often to ask whether the open plan was changed from elsewhere (by a Flicker), in milliseconds. */
+const NOTICE_EVERY = 4000;
 /** What is picked: a region, or one part in it. */
 interface Selection {
   regionId: string;
@@ -100,6 +118,9 @@ export default function Eos() {
   const [pageId, setPageId] = useState<string | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
   const ghost = useRef<HTMLDivElement>(null);
+  // The side panel: the clickable preview or the build brief, written from the plan. Null while it is closed.
+  const [side, setSide] = useState<SideDoc | null>(null);
+  const shownPage = useRef<string | undefined>(undefined);
 
   // Saving. `unsaved` is true from a change until that change has been sent.
   const unsaved = useRef(false);
@@ -108,17 +129,30 @@ export default function Eos() {
     latest.current = plan;
   }, [plan]);
 
+  // For noticing a change made elsewhere: when the open plan was last changed as far as this page
+  // knows, how many saves are on their way, and whether a finger (or mouse button) is down.
+  const stamp = useRef('');
+  const saving = useRef(0);
+  const fingerDown = useRef(false);
+
   const store = useCallback(async (p: OpenPlan, leaving = false) => {
+    saving.current++;
     try {
       // keepalive lets the request finish even as the page is being closed.
       const res = await fetch(`/api/eos/plans/${p.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: p.name, data: p.data }), keepalive: leaving });
       if (!res.ok) throw new Error('not saved');
       const saved = (await res.json()) as PlanSummary;
+      if (latest.current?.id === saved.id) stamp.current = saved.updatedAt;
       setPlans((all) => [saved, ...all.filter((x) => x.id !== saved.id)]);
       if (!unsaved.current) setSaveState('saved');
+      // An open preview or brief is written again from what was just saved. Not on every keystroke:
+      // the preview starts over each time, and typing a label would restart it letter by letter.
+      setSide((old) => (old ? writeSide(old.kind, p, shownPage.current) : old));
     } catch {
       unsaved.current = true; // so the next change, or leaving the page, tries again
       setSaveState('failed');
+    } finally {
+      saving.current--;
     }
   }, []);
 
@@ -160,10 +194,12 @@ export default function Eos() {
       }
       const res = await fetch(`/api/eos/plans/${id}`);
       if (!res.ok) throw new Error('That plan could not be opened.');
-      const full = (await res.json()) as OpenPlan;
+      const full = (await res.json()) as OpenPlan & PlanSummary;
+      stamp.current = full.updatedAt;
       setPlan({ id: full.id, name: full.name, data: full.data });
       setSelected(null);
       setPageId(null);
+      setSide(null);
       setSaveState('saved');
       window.history.replaceState(null, '', `/eos?asset=${full.id}`);
     },
@@ -194,6 +230,64 @@ export default function Eos() {
     };
   }, [open]);
 
+  // Noticing a change made elsewhere. A Flicker can change the plan that is open here
+  // (change_plan), and this page saves the WHOLE plan, so without this the person's next change
+  // would quietly undo the Flicker's. Every few seconds, and when the window is come back to, the
+  // page asks for the list of plans; if the open one has a newer time than the page knows of, it
+  // is fetched and shown. A plan a Flicker just started shows up in the list the same way.
+  //
+  // It keeps Eos's dragging rule (while a finger is down, React draws nothing): with a finger
+  // down it does nothing at all and tries again next time. It also stays out of the way of the
+  // person's own work: nothing happens while a change of theirs is waiting to be saved or is
+  // being saved, so what they just did is never replaced by an older copy.
+  useEffect(() => {
+    const down = () => {
+      fingerDown.current = true;
+    };
+    const up = () => {
+      fingerDown.current = false;
+    };
+    const quiet = () => document.visibilityState === 'visible' && !fingerDown.current && !unsaved.current && saving.current === 0;
+    let asking = false;
+    const look = async () => {
+      if (asking || !quiet()) return;
+      asking = true;
+      try {
+        const res = await fetch('/api/eos/plans');
+        if (!res.ok) return;
+        const all = (await res.json()) as PlanSummary[];
+        const mine = latest.current;
+        const theirs = mine && all.find((p) => p.id === mine.id);
+        const full = mine && theirs && theirs.updatedAt !== stamp.current ? ((await (await fetch(`/api/eos/plans/${mine.id}`)).json()) as OpenPlan & PlanSummary) : null;
+        // Things may have moved on while the answers were on their way.
+        if (!quiet() || latest.current?.id !== mine?.id) return;
+        setPlans((old) => (old.length === all.length && old.every((p, n) => p.id === all[n].id && p.name === all[n].name && p.updatedAt === all[n].updatedAt) ? old : all));
+        if (!full?.data) return;
+        stamp.current = full.updatedAt;
+        const fresh = { id: full.id, name: full.name, data: full.data };
+        setPlan(fresh);
+        setSide((old) => (old ? writeSide(old.kind, fresh, shownPage.current) : old));
+      } catch {
+        // No answer this time (the app is restarting, the iPad is offline): ask again next time.
+      } finally {
+        asking = false;
+      }
+    };
+    // In the "capture" phase, so these hear of every press even if what was pressed keeps it to itself.
+    window.addEventListener('pointerdown', down, true);
+    window.addEventListener('pointerup', up, true);
+    window.addEventListener('pointercancel', up, true);
+    window.addEventListener('focus', look);
+    const timer = setInterval(look, NOTICE_EVERY);
+    return () => {
+      window.removeEventListener('pointerdown', down, true);
+      window.removeEventListener('pointerup', up, true);
+      window.removeEventListener('pointercancel', up, true);
+      window.removeEventListener('focus', look);
+      clearInterval(timer);
+    };
+  }, []);
+
   const startPlan = async () => {
     setError(null);
     try {
@@ -217,6 +311,7 @@ export default function Eos() {
     if (plan?.id !== target.id) return;
     unsaved.current = false;
     setPlan(null);
+    setSide(null);
     window.history.replaceState(null, '', '/eos');
     if (rest[0]) await open(rest[0].id).catch((err) => setError((err as Error).message));
   };
@@ -237,6 +332,12 @@ export default function Eos() {
   const pages = plan?.data.pages ?? [];
   const page = pages.find((p) => p.id === pageId) ?? pages[0];
   const regions = plan ? pageRegions(plan.data, page) : [];
+  useEffect(() => {
+    shownPage.current = page?.id;
+  }, [page?.id]);
+  const pageName = (id: string) => pages.find((p) => p.id === id)?.name || (id ? 'Untitled page' : '');
+  /** Open the preview or the brief in the side panel; pressing the same button again closes it. */
+  const toggleSide = (kind: SideDoc['kind']) => plan && setSide((old) => (old?.kind === kind ? null : writeSide(kind, plan, page?.id)));
 
   // The regions on screen are changed as ONE list, shared and own together. Afterwards each goes
   // back where it is kept, by its `shared` flag: the plan's shared list, or this page. So turning
@@ -395,7 +496,7 @@ export default function Eos() {
             ⠿
           </button>
           <button type="button" className="eos-part-body" aria-pressed={selected?.partId === part.id} onClick={() => setSelected({ regionId: region.id, partId: part.id })}>
-            <PartView part={part} />
+            <PartView part={part} leadsTo={pageName(part.leadsTo)} />
           </button>
         </div>,
       );
@@ -457,8 +558,36 @@ export default function Eos() {
     </div>
   );
 
+  const closeSide = useCallback(() => setSide(null), []);
+  const fileStem = plan?.name.replace(/[^\w\- ]+/g, '').trim() || 'plan';
+  const overlays = (
+    <>
+      {ghostBox}
+      {plan && side?.kind === 'preview' && (
+        <DocumentPanel
+          title={`${plan.name || 'Untitled plan'}: preview`}
+          content={side.content}
+          format="react"
+          subtitle="Clickable preview · written from your plan"
+          fileName={`${fileStem}-preview.jsx`}
+          onClose={closeSide}
+        />
+      )}
+      {plan && side?.kind === 'brief' && (
+        <DocumentPanel
+          title={`${plan.name || 'Untitled plan'}: build brief`}
+          content={side.content}
+          format="markdown"
+          subtitle="Instructions for a coder · written from your plan"
+          fileName={`${fileStem}-build-brief.md`}
+          onClose={closeSide}
+        />
+      )}
+    </>
+  );
+
   return (
-    <AppShell appId="eos" sidebar={{ panel, title: 'Plans', label: 'plan list', className: 'eos-sidebar', content: planList }} overlays={ghostBox}>
+    <AppShell appId="eos" sidebar={{ panel, title: 'Plans', label: 'plan list', className: 'eos-sidebar', content: planList }} overlays={overlays}>
       <main className={`eos ${drag ? 'is-dragging' : ''}`}>
         {error && <p className="eos-error" role="alert">{error}</p>}
 
@@ -493,6 +622,12 @@ export default function Eos() {
                 <span className={`eos-saved is-${saveState}`} role="status">
                   {saveState === 'saved' ? 'Saved' : saveState === 'saving' ? 'Saving…' : 'Not saved. It will try again when you change something.'}
                 </span>
+                <button type="button" className="eos-action is-main" aria-pressed={side?.kind === 'preview'} title="Click through every page, the way it would work" onClick={() => toggleSide('preview')}>
+                  {side?.kind === 'preview' ? 'Close preview' : 'Preview'}
+                </button>
+                <button type="button" className="eos-action" aria-pressed={side?.kind === 'brief'} title="The whole plan written out as instructions for whoever builds it: copy it, or download it" onClick={() => toggleSide('brief')}>
+                  {side?.kind === 'brief' ? 'Close brief' : 'Build brief'}
+                </button>
               </div>
               <div className="eos-pages" role="tablist" aria-label="Pages">
                 {pages.map((p) => (
@@ -543,6 +678,20 @@ export default function Eos() {
                       Placeholder
                       <input value={selectedPart.placeholder} maxLength={LIMITS.text} placeholder="The grey hint shown while it’s empty" onChange={(e) => changePart(selectedPart.id, { placeholder: e.target.value })} />
                     </label>
+                  )}
+                  {hasField(selectedPart.type, 'leadsTo') && (
+                    <>
+                      <label className="eos-field">
+                        Leads to
+                        <select value={selectedPart.leadsTo} onChange={(e) => changePart(selectedPart.id, { leadsTo: e.target.value })}>
+                          <option value="">Nowhere</option>
+                          {pages.map((p) => (
+                            <option key={p.id} value={p.id}>{p.name || 'Untitled page'}{p.id === page?.id ? ' (this page)' : ''}</option>
+                          ))}
+                        </select>
+                      </label>
+                      <p className="eos-help">{selectedPart.leadsTo ? `In the preview, pressing it opens ${pageName(selectedPart.leadsTo)}.` : 'Pick a page, and pressing it in the preview opens that page.'}</p>
+                    </>
                   )}
                   <div className="eos-props-row">
                     <button type="button" className="eos-action" disabled={selectedRegion.parts[0]?.id === selectedPart.id} onClick={() => nudgePart(selectedRegion, selectedPart, -1)}>
