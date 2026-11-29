@@ -18,4 +18,4 @@ The suite serves these at `/brand/<name>.png` and `/brand/icons/<name>.png`. `co
 
 In the asset pack the banner is `<name>/banner-web.png` and the icon is `<name>/icons/icon-192.png`.
 
-Aria's banner and icon were made on 2026-11-29 from the Aria mark Gabriel supplied (a silver knot of rings): the icon is the mark alone, and the banner sets it beside the name drawn in thin capitals to match the others.
+Aria's banner and icon were made on 2026-11-29 from the supplied Aria mark (a silver knot of rings): the icon is the mark alone, and the banner sets it beside the name drawn in thin capitals to match the others.
