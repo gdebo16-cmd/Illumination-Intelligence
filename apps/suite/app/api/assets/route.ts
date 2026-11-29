@@ -7,7 +7,7 @@ import { ASSET_TYPES, assetRelatives, getAsset, listAssets, type AssetType } fro
 // GET /api/assets?id=<asset id>
 //   One asset, with what it was made from (parents) and what was made from it (children).
 export async function GET(req: Request) {
-  // Run on every request, so something just made always shows up.
+  // Run on every request, not answered from a saved copy. (The list itself can be up to two seconds behind.)
   await connection();
   const userId = await getCurrentUserId();
   if (!userId) return noProfile();

@@ -12,12 +12,16 @@ export const ECLIPSE_PLUGIN: Plugin = {
   makes: ['figure'],
   assets: (userId) => {
     const figures = listFigures(userId, 100_000);
+    const figureIds = new Set(figures.map((f) => f.id));
     return {
       assets: figures.map((f) => ({ id: f.id, type: 'figure' as const, title: f.name, status: f.status, createdAt: f.createdAt })),
       links: [
         // An edited copy comes from a figure; a figure made from a Prism picture comes from that picture.
         ...figures.filter((f) => f.sourceFigureId).map((f) => ({ parentId: f.sourceFigureId!, childId: f.id, relation: 'edit' })),
-        ...figures.filter((f) => f.sourceImageId && f.mode === 'make').map((f) => ({ parentId: f.sourceImageId!, childId: f.id, relation: 'to_3d' })),
+        // (An edited copy whose original was deleted falls back to the picture, so its chain is not cut.)
+        ...figures
+          .filter((f) => f.sourceImageId && (f.mode === 'make' || !f.sourceFigureId || !figureIds.has(f.sourceFigureId)))
+          .map((f) => ({ parentId: f.sourceImageId!, childId: f.id, relation: 'to_3d' })),
       ],
     };
   },

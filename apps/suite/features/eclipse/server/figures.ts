@@ -27,7 +27,9 @@ const FIGURE_DIR = path.join(process.cwd(), 'data', 'eclipse');
 
 // The table is set up the first time it's needed, not when this file loads (`next build` loads
 // every route in many workers at once; see features/prism/server/imageJobs.ts). That first use also marks
-// figures left 'working' by a restart as failed: the GPU queue forgot them.
+// figures left 'working' by a server that has since stopped as failed: its GPU queue is gone. Only
+// those: the dev server and the live server share this database, and a figure the OTHER server is
+// still making must be left alone. Each figure records the process that started it (owner_pid).
 const g = globalThis as unknown as { eclipseFiguresReady?: boolean };
 function ready(): void {
   if (g.eclipseFiguresReady) return;
@@ -55,11 +57,28 @@ function ready(): void {
   if (!columns.includes('mode')) db.exec("ALTER TABLE EclipseFigure ADD COLUMN mode TEXT NOT NULL DEFAULT 'make'");
   if (!columns.includes('source_figure_id')) db.exec('ALTER TABLE EclipseFigure ADD COLUMN source_figure_id TEXT');
   if (!columns.includes('edits')) db.exec('ALTER TABLE EclipseFigure ADD COLUMN edits TEXT');
-  db.prepare(
+  if (!columns.includes('owner_pid')) db.exec('ALTER TABLE EclipseFigure ADD COLUMN owner_pid INTEGER');
+  const interrupted = db.prepare(
     `UPDATE EclipseFigure SET status = 'failed', error = 'This figure was interrupted when the server restarted. Please try again.'
-     WHERE status = 'working'`,
-  ).run();
+     WHERE id = ? AND status = 'working'`,
+  );
+  for (const row of db.prepare("SELECT id, owner_pid AS pid FROM EclipseFigure WHERE status = 'working'").all() as { id: string; pid: number | null }[]) {
+    if (!stillRunning(row.pid)) interrupted.run(row.id);
+  }
   g.eclipseFiguresReady = true;
+}
+
+/** Is the server process that started a figure still running? (A figure from before owner_pid was recorded counts as not.) */
+function stillRunning(pid: number | null): boolean {
+  if (!pid) return false;
+  if (pid === process.pid) return true;
+  try {
+    process.kill(pid, 0); // signal 0 sends nothing: it only asks whether the process exists
+    return true;
+  } catch (err) {
+    // EPERM means it exists but belongs to someone else; anything else means it is gone.
+    return (err as NodeJS.ErrnoException).code === 'EPERM';
+  }
 }
 
 // A figure still 'working' after this long is given up on (it can wait behind videos).
@@ -153,9 +172,9 @@ export function startFigure(userId: string, options: StartFigure): EclipseFigure
   const quality = findEclipseQuality(options.quality);
   fs.writeFileSync(sourcePath(id), options.png);
   db.prepare(
-    `INSERT INTO EclipseFigure (id, user_id, name, source_image_id, quality, remove_background, seed, status, createdAt)
-     VALUES (?, ?, ?, ?, ?, ?, ?, 'working', ?)`,
-  ).run(id, userId, options.name, options.sourceImageId, quality.id, options.removeBackground ? 1 : 0, seed, createdAt);
+    `INSERT INTO EclipseFigure (id, user_id, name, source_image_id, quality, remove_background, seed, status, createdAt, owner_pid)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 'working', ?, ?)`,
+  ).run(id, userId, options.name, options.sourceImageId, quality.id, options.removeBackground ? 1 : 0, seed, createdAt, process.pid);
 
   // Not awaited on purpose: this keeps going after the page gets its answer.
   void gpuQueue
@@ -196,10 +215,10 @@ export function startEditedFigure(userId: string, sourceId: string, rawEdits: un
   const name = source.name.endsWith(' (edited)') ? source.name : `${source.name.slice(0, 71)} (edited)`;
   db.prepare(
     `INSERT INTO EclipseFigure (id, user_id, name, source_image_id, quality, remove_background, seed, status, createdAt,
-       mode, source_figure_id, edits)
-     VALUES (?, ?, ?, ?, ?, ?, ?, 'working', ?, 'edit', ?, ?)`,
+       mode, source_figure_id, edits, owner_pid)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 'working', ?, 'edit', ?, ?, ?)`,
   ).run(id, userId, name, source.sourceImageId, source.quality, source.removeBackground ? 1 : 0, source.seed, createdAt,
-    source.id, JSON.stringify(edits));
+    source.id, JSON.stringify(edits), process.pid);
 
   const started = Date.now();
   void runBlender({ input: modelPath(source.id), output: modelPath(id), task: 'edit', options: { ...edits } })

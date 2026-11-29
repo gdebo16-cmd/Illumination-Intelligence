@@ -24,6 +24,7 @@ export const PRISM_PLUGIN: Plugin = {
   assets: (userId) => {
     const images = listImages(userId, ALL);
     const videos = listVideos(userId, ALL);
+    const videoIds = new Set(videos.map((v) => v.id));
     return {
       assets: [
         ...images.map((i) => ({ id: i.id, type: 'image' as const, title: i.prompt, status: 'done' as const, createdAt: i.createdAt })),
@@ -34,7 +35,8 @@ export const PRISM_PLUGIN: Plugin = {
         ...images.filter((i) => i.sourceId).map((i) => ({ parentId: i.sourceId!, childId: i.id, relation: i.mode === 'create' ? 'edit' : i.mode })),
         // A smoothed video comes from a video; any other video that began as a picture comes from that picture.
         ...videos.filter((v) => v.smoothOf).map((v) => ({ parentId: v.smoothOf!, childId: v.id, relation: 'smooth' })),
-        ...videos.filter((v) => v.imageId && !v.smoothOf).map((v) => ({ parentId: v.imageId!, childId: v.id, relation: 'animate' })),
+        // (A smoothed video whose original was deleted falls back to the picture, so its chain is not cut.)
+        ...videos.filter((v) => v.imageId && (!v.smoothOf || !videoIds.has(v.smoothOf))).map((v) => ({ parentId: v.imageId!, childId: v.id, relation: 'animate' })),
       ],
     };
   },

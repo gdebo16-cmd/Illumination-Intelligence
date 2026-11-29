@@ -12,12 +12,15 @@
 // How it stays right: nothing is copied by hand. Each creator's plugin has an `assets(userId)`
 // function that reports what that person has there now (features/<app>/plugin.ts), and syncAssets()
 // brings the index in step with those reports: new things are added, changed titles and states are
-// updated, deleted things are removed. It runs when the index is read, so the index cannot drift
-// from the creators' tables, and it can be rebuilt from nothing at any time. An asset's id is the id
+// updated, deleted things are removed. It runs when the index is read (at most once every two
+// seconds, so a list can be that far behind), so the index does not drift from the creators' tables,
+// and it can be rebuilt from them at any time. An asset's id is the id
 // its creator already gave it; nothing is migrated or renamed.
 //
 // The one thing only the index knows is WHO made an asset: the person by hand, or a Flicker.
-// Creators' tables don't record that, so a tool a Flicker uses says so here (madeByFlicker).
+// Creators' tables don't record that, so a tool a Flicker uses says so here (madeByFlicker). It is
+// also the one thing a rebuild cannot bring back: an index started again from nothing lists every
+// asset as made by the person.
 
 import 'server-only';
 import db from '@/core/db/db';
@@ -100,56 +103,83 @@ const FRESH_MS = 2000;
 
 /**
  * Bring one profile's part of the index in step with what the creators hold now. Cheap enough to
- * run on every read; `force` skips the short "just did it" wait.
+ * run on every read: when nothing has changed it writes nothing. `force` skips the short "just did
+ * it" wait.
  */
 export function syncAssets(userId: string, force = false): void {
   ready();
   const synced = (g.assetIndexSynced ??= new Map<string, number>());
   if (!force && Date.now() - (synced.get(userId) ?? 0) < FRESH_MS) return;
 
-  // Ask every creator first, so a creator that fails leaves the index as it was.
-  const reports = plugins()
-    .filter((plugin) => plugin.assets)
-    .map((plugin) => ({ plugin: plugin.app, ...plugin.assets!(userId) }));
+  const reporting = plugins().filter((plugin) => plugin.assets);
 
+  // Only rows that really changed are written (the WHERE), so an unchanged sync touches nothing.
   const upsert = db.prepare(
     `INSERT INTO Asset (id, user_id, type, plugin, title, status, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET user_id = excluded.user_id, type = excluded.type, plugin = excluded.plugin,
-       title = excluded.title, status = excluded.status, createdAt = excluded.createdAt`,
+       title = excluded.title, status = excluded.status, createdAt = excluded.createdAt
+     WHERE Asset.user_id IS NOT excluded.user_id OR Asset.type IS NOT excluded.type OR Asset.plugin IS NOT excluded.plugin
+        OR Asset.title IS NOT excluded.title OR Asset.status IS NOT excluded.status OR Asset.createdAt IS NOT excluded.createdAt`,
   );
   const known = db.prepare('SELECT id FROM Asset WHERE user_id = ? AND plugin = ?');
   const remove = db.prepare('DELETE FROM Asset WHERE id = ?');
-  const dropLinks = db.prepare('DELETE FROM AssetLink WHERE child_id IN (SELECT id FROM Asset WHERE user_id = ?)');
   const dropOrphans = db.prepare('DELETE FROM AssetLink WHERE parent_id = ? OR child_id = ?');
+  const everyId = db.prepare('SELECT id FROM Asset WHERE user_id = ?');
+  const linksOf = db.prepare(
+    `SELECT l.parent_id AS parentId, l.child_id AS childId, l.relation AS relation
+     FROM AssetLink l JOIN Asset a ON a.id = l.child_id WHERE a.user_id = ? AND a.plugin = ?`,
+  );
   const link = db.prepare('INSERT OR IGNORE INTO AssetLink (parent_id, child_id, relation) VALUES (?, ?, ?)');
+  const unlink = db.prepare('DELETE FROM AssetLink WHERE parent_id = ? AND child_id = ? AND relation = ?');
+  const key = (l: AssetLinkRecord) => `${l.parentId}\n${l.childId}\n${l.relation}`;
 
-  db.exec('BEGIN');
+  // Three steps, in this order, because the dev server and the live server share one database and
+  // either may add something at any moment:
+  //   1. note what the index holds now;
+  //   2. ask the creators what they have (outside any transaction: a creator may be reached through
+  //      a different database connection, which a transaction held here would lock out);
+  //   3. write. Something is only removed if it was in the index at step 1 AND no creator reported
+  //      it at step 2. So a thing another server added in between is never removed by mistake, and
+  //      the note of who made it is not lost.
+  const before = new Map(reporting.map((plugin) => [plugin.app, new Set((known.all(userId, plugin.app) as { id: string }[]).map((row) => row.id))]));
+  const reports = reporting.map((plugin) => ({ plugin: plugin.app, ...plugin.assets!(userId) }));
+
+  // IMMEDIATE: take the right to write at once (waiting for another server if need be), so the
+  // writes below are one step that cannot fail halfway for lack of it.
+  db.exec('BEGIN IMMEDIATE');
   try {
-    const here = new Set<string>();
     for (const report of reports) {
       const reported = new Set<string>();
       for (const a of report.assets) {
         upsert.run(a.id, userId, a.type, report.plugin, tidyTitle(a.title), a.status, a.createdAt);
         reported.add(a.id);
-        here.add(a.id);
       }
       // Anything this creator no longer has was deleted there: it leaves the index, with its links.
-      for (const row of known.all(userId, report.plugin) as { id: string }[]) {
-        if (reported.has(row.id)) continue;
-        remove.run(row.id);
-        dropOrphans.run(row.id, row.id);
+      for (const id of before.get(report.plugin) ?? []) {
+        if (reported.has(id)) continue;
+        remove.run(id);
+        dropOrphans.run(id, id);
       }
     }
-    // Links are rebuilt whole: they are few, and a link is only kept while both ends still exist.
-    dropLinks.run(userId);
+    // Links, one creator at a time, and only for the creators that reported: a creator this server
+    // doesn't know (an older build) keeps the links it has. A link is kept while its child is one
+    // of that creator's things and its parent is any asset of this profile, from any creator.
+    const mine = new Set((everyId.all(userId) as { id: string }[]).map((row) => row.id));
     for (const report of reports) {
+      const children = new Set(report.assets.map((a) => a.id));
+      const wanted = new Map<string, AssetLinkRecord>();
       for (const l of report.links) {
-        if (l.parentId !== l.childId && here.has(l.parentId) && here.has(l.childId)) link.run(l.parentId, l.childId, l.relation);
+        if (l.parentId !== l.childId && children.has(l.childId) && mine.has(l.parentId)) wanted.set(key(l), l);
       }
+      for (const have of linksOf.all(userId, report.plugin) as unknown as AssetLinkRecord[]) {
+        if (!wanted.delete(key(have))) unlink.run(have.parentId, have.childId, have.relation); // no longer true
+      }
+      for (const l of wanted.values()) link.run(l.parentId, l.childId, l.relation); // new
     }
     db.exec('COMMIT');
   } catch (err) {
-    db.exec('ROLLBACK');
+    // SQLite may already have ended the transaction itself (a full disk, say): then there is nothing to undo.
+    if (db.isTransaction) db.exec('ROLLBACK');
     throw err;
   }
   synced.set(userId, Date.now());
@@ -174,14 +204,19 @@ export function listAssets(userId: string, filter: AssetFilter = {}): Asset[] {
     where.push('plugin = ?');
     values.push(filter.plugin);
   }
-  values.push(Math.min(Math.max(1, filter.limit ?? 200), 2000));
+  values.push(Math.min(Math.max(1, Math.floor(filter.limit ?? 200)), 2000));
   return db.prepare(`SELECT ${COLUMNS} FROM Asset WHERE ${where.join(' AND ')} ORDER BY createdAt DESC LIMIT ?`).all(...values) as unknown as Asset[];
 }
 
 /** One asset, only if it belongs to this profile. */
 export function getAsset(userId: string, id: string): Asset | null {
   syncAssets(userId);
-  return (db.prepare(`SELECT ${COLUMNS} FROM Asset WHERE id = ? AND user_id = ?`).get(id, userId) as unknown as Asset | undefined) ?? null;
+  const find = () => (db.prepare(`SELECT ${COLUMNS} FROM Asset WHERE id = ? AND user_id = ?`).get(id, userId) as unknown as Asset | undefined) ?? null;
+  const found = find();
+  if (found) return found;
+  // Not there: it may have been made in the last two seconds, so look again with a fresh sync.
+  syncAssets(userId, true);
+  return find();
 }
 
 /** What an asset was made from (parents) and what was made from it (children). */
