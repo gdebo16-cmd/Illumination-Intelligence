@@ -96,23 +96,37 @@
 .eos-field input:focus-visible, .eos-field select:focus-visible { outline: none; border-color: var(--eos); }
 .eos-props-row { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
 
-/* ---- The grid. The stripes are its 12 columns (--eos-col and --eos-gap come from RegionGrid.tsx). ---- */
+/* ---- The grid (RegionGrid.tsx). The stripes are its 12 columns (--eos-col and --eos-gap come from there). ---- */
 .eos-grid {
+  position: relative;
   min-height: 12rem;
   border-radius: 0.5rem;
   background: repeating-linear-gradient(to right, rgb(255 255 255 / 0.035) 0 var(--eos-col), transparent var(--eos-col) calc(var(--eos-col) + var(--eos-gap)));
 }
-/* Where a region will land while it is dragged or resized. */
-.eos-grid .react-grid-item.react-grid-placeholder { background: var(--eos); opacity: 0.18; border-radius: 0.6rem; }
-/* The resize corner. The library shows it only under a mouse and makes it 20px: a finger needs it
-   always there and bigger. touch-action: none stops the browser scrolling when a finger lands on it. */
-.eos-grid .react-grid-item > .react-resizable-handle {
-  width: 36px; height: 36px; right: 0; bottom: 0;
-  opacity: 1; touch-action: none; z-index: 2; background: none;
+/* One region's box on the grid. Where it is and how big comes from RegionGrid.tsx, by hand. */
+.eos-grid-item { position: absolute; left: 0; top: 0; }
+/* A region glides to a new place or size. Not the one under the finger: that must follow at once. */
+.eos-grid.is-live .eos-grid-item { transition: transform 0.26s cubic-bezier(0.2, 0.8, 0.2, 1), width 0.26s cubic-bezier(0.2, 0.8, 0.2, 1), height 0.26s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.eos-grid .eos-grid-item.is-held { transition: none; z-index: 3; will-change: transform; }
+.eos-grid-item.is-held > .eos-region { box-shadow: 0 12px 34px rgb(0 0 0 / 0.55); border-color: var(--eos); opacity: 0.94; }
+/* The cells the held region will snap to when it is let go. */
+.eos-grid-mark {
+  display: none; position: absolute; left: 0; top: 0; z-index: 2; box-sizing: border-box;
+  border: 2px dashed var(--eos); border-radius: 0.6rem; background: color-mix(in srgb, var(--eos) 14%, transparent);
+  pointer-events: none;
+  /* It slides from one landing place to the next, so it never seems to jump. */
+  transition: transform 0.14s ease-out, width 0.14s ease-out, height 0.14s ease-out;
 }
-.eos-grid .react-grid-item > .react-resizable-handle::after {
-  right: 7px; bottom: 7px; width: 12px; height: 12px;
-  border-right: 3px solid var(--eos); border-bottom: 3px solid var(--eos); border-radius: 0 0 4px 0;
+/* The corner a region is resized by: big enough for a finger, always showing (a touch screen has
+   no "hover"). touch-action: none stops the browser scrolling when a finger lands on it. */
+.eos-region-corner {
+  position: absolute; right: 0; bottom: 0; z-index: 2;
+  width: 44px; height: 44px;
+  cursor: nwse-resize; touch-action: none;
+}
+.eos-region-corner::after {
+  content: ''; position: absolute; right: 8px; bottom: 8px; width: 14px; height: 14px;
+  border-right: 3px solid var(--eos); border-bottom: 3px solid var(--eos); border-radius: 0 0 5px 0;
 }
 
 .eos-region {
@@ -120,9 +134,10 @@
   height: 100%; overflow: hidden;
   border: 1px solid var(--border-color); border-radius: 0.6rem;
   background: var(--accent-color);
+  /* What is inside a region never changes anything outside it, so the browser can redraw it alone. */
+  contain: layout paint;
 }
 .eos-region.is-selected { border-color: var(--eos); box-shadow: 0 0 0 1px var(--eos); }
-.react-draggable-dragging > .eos-region { box-shadow: 0 10px 30px rgb(0 0 0 / 0.5); }
 .eos-region-title {
   flex: none; display: flex; align-items: center;
   height: 36px;
@@ -132,7 +147,7 @@
 /* The one place a region is moved from. */
 .eos-region-grip {
   flex: none; display: grid; place-items: center;
-  width: 40px; height: 100%;
+  width: 44px; height: 100%;
   font-size: 1.1rem; color: var(--eos);
   cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none;
 }
@@ -161,7 +176,7 @@
 .eos-part.is-selected { border-color: var(--eos); background: rgb(255 255 255 / 0.04); }
 .eos-part.is-dragged { opacity: 0.35; }
 .eos-part-grip {
-  flex: none; width: 28px; padding: 0;
+  flex: none; width: 36px; padding: 0;
   border: none; font: inherit; color: inherit; background: transparent; opacity: 0.45;
   cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none;
 }
@@ -177,7 +192,8 @@
 .eos-stack.is-row > .eos-drop::before { left: -1.5px; right: auto; top: 0; bottom: 0; width: 3px; height: auto; }
 /* The name that follows the finger. pointer-events: none, so it never hides what is under it. */
 .eos-ghost {
-  position: fixed; z-index: 50; transform: translate(14px, 14px);
+  /* It starts where the finger went down (left and top) and is then moved by hand (startDrag). */
+  position: fixed; z-index: 50; transform: translate3d(14px, 14px, 0); will-change: transform;
   padding: 0.35rem 0.7rem; border-radius: 0.5rem;
   font-size: 0.85rem; font-weight: 600; color: #1d0a12; background: var(--app-accent);
   box-shadow: 0 6px 20px rgb(0 0 0 / 0.5); pointer-events: none; white-space: nowrap;

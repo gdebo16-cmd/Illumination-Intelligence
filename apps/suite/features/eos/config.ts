@@ -124,6 +124,45 @@ export function rowsNeeded(region: Pick<Region, 'kind' | 'parts'>): number {
   return Math.max(2, Math.ceil((pixels + GAP) / (ROW_HEIGHT + GAP)));
 }
 
+/**
+ * Make room. Regions may never overlap, and none may float with empty rows above it.
+ *
+ * `firstId` is the region the person just dropped, resized or filled: it keeps the place it was
+ * given, and the others give way. One that is in its way first tries to slide sideways along its
+ * own row (so dropping the sidebar on the right slides the main area to the left: they swap), and
+ * goes underneath only if there is no room beside. Then everything moves up to close any gap.
+ * The order of the list is kept; only x and y change.
+ */
+export function settle(regions: Region[], firstId?: string): Region[] {
+  const placed: Region[] = [];
+  const hits = (r: Region, x: number, y: number) => placed.some((p) => x < p.x + p.w && p.x < x + r.w && y < p.y + p.h && p.y < y + r.h);
+  const byRow = (a: Region, b: Region) => a.y - b.y || a.x - b.x;
+
+  // 1. The first one stays put; the rest are fitted around it, top row first.
+  const first = regions.find((r) => r.id === firstId);
+  if (first) placed.push(first);
+  for (const r of regions.filter((x) => x !== first).sort(byRow)) {
+    let { x, y } = r;
+    if (hits(r, x, y)) {
+      // Sideways first: the free column nearest to where it was.
+      const free = Array.from({ length: COLUMNS - r.w + 1 }, (_, n) => n).filter((n) => !hits(r, n, y)).sort((a, b) => Math.abs(a - r.x) - Math.abs(b - r.x));
+      if (free.length) x = free[0];
+      else while (hits(r, x, y)) y++;
+    }
+    placed.push(x === r.x && y === r.y ? r : { ...r, x, y });
+  }
+
+  // 2. Close the gaps: top row first, each one moves up until something is in the way.
+  const order = [...placed].sort((a, b) => a.y - b.y || (a.id === firstId ? -1 : b.id === firstId ? 1 : 0) || a.x - b.x);
+  placed.length = 0;
+  for (const r of order) {
+    let y = r.y;
+    while (y > 0 && !hits(r, r.x, y - 1)) y--;
+    placed.push(y === r.y ? r : { ...r, y });
+  }
+  return regions.map((r) => placed.find((p) => p.id === r.id) ?? r);
+}
+
 /** A new region of this kind, placed under everything already there. */
 export function newRegion(kind: RegionKind, existing: readonly Region[]): Region {
   const k = regionKind(kind);
@@ -159,7 +198,7 @@ const list = (value: unknown, limit: number): Record<string, unknown>[] =>
 
 /**
  * Whatever comes in, a well-formed plan comes out: unknown part types are dropped, numbers are
- * kept on the grid, text is trimmed, ids are unique. The server runs everything through this
+ * kept on the grid, regions that overlap are moved apart (settle), text is trimmed, ids are unique. The server runs everything through this
  * before storing it, so a plan read back can be trusted by the page (and later by a Flicker).
  */
 export function cleanPlan(input: unknown): PlanData {
@@ -174,7 +213,7 @@ export function cleanPlan(input: unknown): PlanData {
   const pages = list(source.pages, LIMITS.pages).map((page, n): PlanPage => ({
     id: id(page.id),
     name: text(page.name, LIMITS.name) || `Page ${n + 1}`,
-    regions: list(page.regions, LIMITS.regions).map((r): Region => {
+    regions: settle(list(page.regions, LIMITS.regions).map((r): Region => {
       const kind = regionKind(String(r.kind));
       const parts = list(r.parts, LIMITS.parts)
         .filter((p) => PART_TYPES.some((t) => t.id === p.type))
@@ -196,7 +235,7 @@ export function cleanPlan(input: unknown): PlanData {
         h: whole(r.h, rowsNeeded({ kind: kind.id, parts }), LIMITS.rows, kind.h),
         parts,
       };
-    }),
+    })),
   }));
   return { version: 1, pages: pages.length ? pages : [{ id: id(null), name: 'Page 1', regions: [] }] };
 }

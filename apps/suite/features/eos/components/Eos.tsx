@@ -6,8 +6,9 @@
 // The plan is data (features/eos/config.ts). This page only ever changes that data and draws it;
 // every change is saved by itself a moment later (PUT /api/eos/plans/<id>), so there is no Save button.
 //
-//   regions  are moved and resized on the grid          -> RegionGrid.tsx (the grid library)
-//   parts    are reordered, or moved to another region  -> startDrag() below (the browser's pointer events)
+//   regions  are moved and resized on the grid          -> RegionGrid.tsx
+//   parts    are reordered, or moved to another region  -> startDrag() below
+// Both use the browser's pointer events, and neither redraws the page while a finger is moving.
 //
 // Step 1 of B6 (docs/twilight/twilight-plan.md): one page only. Several pages, shared parts, links,
 // the preview and Flicker tools come later.
@@ -27,6 +28,7 @@ import {
   REGION_KINDS,
   regionKind,
   rowsNeeded,
+  settle,
   type InputType,
   type Part,
   type PartType,
@@ -52,12 +54,17 @@ interface Selection {
   regionId: string;
   partId: string | null;
 }
-/** A part being dragged: where the finger is, and where the part would land if let go now. */
+/**
+ * A part being dragged: where the finger went down, and where the part would land if let go now.
+ * Where the finger IS right now is deliberately not in here: that changes many times a second,
+ * and keeping it in React's state would redraw the whole page each time. The name that follows
+ * the finger is moved by hand instead (startDrag).
+ */
 interface Drag {
   partId: string;
   label: string;
-  x: number;
-  y: number;
+  startX: number;
+  startY: number;
   target: { regionId: string; index: number } | null;
 }
 
@@ -95,6 +102,7 @@ export default function Eos() {
   const [saveState, setSaveState] = useState<'saved' | 'saving' | 'failed'>('saved');
   const [selected, setSelected] = useState<Selection | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
+  const ghost = useRef<HTMLDivElement>(null);
 
   // Saving. `unsaved` is true from a change until that change has been sent.
   const unsaved = useRef(false);
@@ -222,30 +230,20 @@ export default function Eos() {
     setSaveState('saving');
     setPlan((p) => (p ? fn(p) : p));
   };
-  // Step 1 has one page: the first.
-  const changeRegions = (fn: (regions: Region[]) => Region[]) =>
-    change((p) => ({ ...p, data: { ...p.data, pages: p.data.pages.map((page, n) => (n === 0 ? { ...page, regions: fit(fn(page.regions)) } : page)) } }));
-  const changeRegion = (id: string, fn: (r: Region) => Region) => changeRegions((all) => all.map((r) => (r.id === id ? fn(r) : r)));
+  // Step 1 has one page: the first. After any change the regions are made tall enough for their
+  // parts (fit) and moved apart if they now overlap (settle). `firstId` is the region that keeps
+  // its place while the others give way: the one just dropped, resized or added to.
+  const changeRegions = (fn: (regions: Region[]) => Region[], firstId?: string) =>
+    change((p) => ({ ...p, data: { ...p.data, pages: p.data.pages.map((page, n) => (n === 0 ? { ...page, regions: settle(fit(fn(page.regions)), firstId) } : page)) } }));
+  const changeRegion = (id: string, fn: (r: Region) => Region) => changeRegions((all) => all.map((r) => (r.id === id ? fn(r) : r)), id);
   const changePart = (id: string, edit: Partial<Part>) => changeRegions((all) => all.map((r) => ({ ...r, parts: r.parts.map((p) => (p.id === id ? { ...p, ...edit } : p)) })));
 
   const regions = plan?.data.pages[0]?.regions ?? [];
   const selectedRegion = regions.find((r) => r.id === selected?.regionId) ?? null;
   const selectedPart = selectedRegion?.parts.find((p) => p.id === selected?.partId) ?? null;
 
-  /** The grid says where every region is now. Only a real difference counts as a change. */
-  const arrange = (boxes: RegionBox[]) => {
-    const moved = boxes.some((b) => {
-      const r = regions.find((x) => x.id === b.id);
-      return r && (r.x !== b.x || r.y !== b.y || r.w !== b.w || r.h !== b.h);
-    });
-    if (!moved) return;
-    changeRegions((all) =>
-      all.map((r) => {
-        const b = boxes.find((x) => x.id === r.id);
-        return b ? { ...r, x: b.x, y: b.y, w: b.w, h: b.h } : r;
-      }),
-    );
-  };
+  /** A region was let go in a new place, or at a new size. */
+  const placeRegion = (box: RegionBox) => changeRegion(box.id, (r) => ({ ...r, x: box.x, y: box.y, w: box.w, h: box.h }));
 
   const addRegion = (kind: RegionKind) => {
     if (regions.length >= LIMITS.regions) return;
@@ -280,6 +278,7 @@ export default function Eos() {
         const others = r.parts.filter((p) => p.id !== partId);
         return r.id === regionId ? { ...r, parts: [...others.slice(0, index), part, ...others.slice(index)] } : { ...r, parts: others };
       }),
+      regionId,
     );
     setSelected({ regionId, partId });
   };
@@ -290,34 +289,50 @@ export default function Eos() {
   };
 
   /**
-   * Dragging a part by its grip. "Pointer events" are the browser's one set of events for a mouse,
-   * a finger and the Pencil alike. While the drag goes on nothing in the plan changes: a marker
-   * shows where the part would land, and the part moves once, when it is let go.
+   * Dragging a part by its grip. While the drag goes on nothing in the plan changes: a line shows
+   * where the part would land, and the part moves once, when it is let go.
+   *
+   * To stay smooth, the work is done at most once per screen refresh (requestAnimationFrame), the
+   * name that follows the finger is moved by hand, and React is only told (setDrag) when the
+   * landing place changes, which is a handful of times in a whole drag.
    */
   const startDrag = (e: ReactPointerEvent, part: Part) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     e.preventDefault();
     const pointer = e.pointerId;
+    const start = { x: e.clientX, y: e.clientY };
+    const at = { ...start };
     let target: Drag['target'] = null;
-    const show = (x: number, y: number) => {
-      target = landing(x, y, part.id);
-      setDrag({ partId: part.id, label: part.label || partType(part.type).name, x, y, target });
+    let frame = 0;
+    const draw = () => {
+      frame = 0;
+      if (ghost.current) ghost.current.style.transform = `translate3d(${at.x - start.x + 14}px, ${at.y - start.y + 14}px, 0)`;
+      const next = landing(at.x, at.y, part.id);
+      if (next?.regionId === target?.regionId && next?.index === target?.index) return;
+      target = next;
+      setDrag((d) => (d ? { ...d, target } : d));
     };
     const move = (ev: PointerEvent) => {
-      if (ev.pointerId === pointer) show(ev.clientX, ev.clientY);
+      if (ev.pointerId !== pointer) return;
+      at.x = ev.clientX;
+      at.y = ev.clientY;
+      if (!frame) frame = requestAnimationFrame(draw);
     };
     const finish = (ev: PointerEvent) => {
       if (ev.pointerId !== pointer) return;
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', finish);
       window.removeEventListener('pointercancel', finish);
+      if (frame) cancelAnimationFrame(frame);
+      target = landing(ev.clientX, ev.clientY, part.id);
       setDrag(null);
       if (ev.type === 'pointerup' && target) movePart(part.id, target.regionId, target.index);
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', finish);
     window.addEventListener('pointercancel', finish);
-    show(e.clientX, e.clientY);
+    target = landing(start.x, start.y, part.id);
+    setDrag({ partId: part.id, label: part.label || partType(part.type).name, startX: start.x, startY: start.y, target });
   };
 
   const renderRegion = (region: Region) => {
@@ -399,14 +414,14 @@ export default function Eos() {
     </div>
   );
 
-  const ghost = drag && (
-    <div className="eos-ghost" style={{ left: drag.x, top: drag.y }} aria-hidden="true">
+  const ghostBox = drag && (
+    <div ref={ghost} className="eos-ghost" style={{ left: drag.startX, top: drag.startY }} aria-hidden="true">
       {drag.label}
     </div>
   );
 
   return (
-    <AppShell appId="eos" sidebar={{ panel, title: 'Plans', label: 'plan list', className: 'eos-sidebar', content: planList }} overlays={ghost}>
+    <AppShell appId="eos" sidebar={{ panel, title: 'Plans', label: 'plan list', className: 'eos-sidebar', content: planList }} overlays={ghostBox}>
       <main className={`eos ${drag ? 'is-dragging' : ''}`}>
         {error && <p className="eos-error" role="alert">{error}</p>}
 
@@ -451,7 +466,7 @@ export default function Eos() {
                 ))}
               </div>
               {regions.length ? (
-                <RegionGrid regions={regions} renderRegion={renderRegion} onArrange={arrange} />
+                <RegionGrid regions={regions} renderRegion={renderRegion} onPlace={placeRegion} />
               ) : (
                 <p className="eos-empty is-board">This page has no regions yet. Add a header, a sidebar or a main area above.</p>
               )}

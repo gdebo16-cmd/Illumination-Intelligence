@@ -271,17 +271,26 @@ Never add it, or anyone's name, to a commit.
   although the page shows only the first, so step 2 (several pages) needs no change to saved plans. The page
   (`features/eos/components/Eos.tsx`) saves by itself 0.7 seconds after a change; there is no Save button. A plan
   is an asset of the new type `plan` (Library tab "Plans"; opens at `/eos?asset=<id>`). No Flicker tools yet.
-  - Regions are moved and resized with the library `react-grid-layout` (version 2), and ONLY
-    `features/eos/components/RegionGrid.tsx` imports it. For touch: a region moves only by its grip (the library
-    takes over a finger on anything draggable, which would stop the page scrolling), and its resize corner is
-    restyled in `eos.css` (the library's is 20 pixels and shows only under a mouse).
-  - Parts are reordered, and moved between regions, with the browser's own pointer events (`startDrag()` and
-    `landing()` in `Eos.tsx`), no library. A header lays its parts side by side; other regions stack them.
+  - Regions are moved and resized by our own grid, `features/eos/components/RegionGrid.tsx`, with the browser's
+    pointer events. The library `react-grid-layout` was tried first and removed the same day: on the iPad it felt
+    jumpy, because on every finger movement it rearranged the other regions and redrew through React.
+  - The rule for anything dragged in Eos: **while a finger is down, React draws nothing.** The held thing is moved
+    by setting its style by hand, at most once per screen refresh (`requestAnimationFrame`); the plan changes
+    once, when the finger lifts. `RegionGrid.tsx` places every region by hand after each draw for the same
+    reason (React's `style` and a drag must not both set the place). Parts follow the same rule (`startDrag()`
+    and `landing()` in `Eos.tsx`): only the landing line goes through React, a handful of times per drag.
+  - Other regions stay still during a drag and make room once it ends: `settle()` in `config.ts`. The region just
+    dropped, resized or added to keeps its place; one in its way slides sideways along its row if there is room
+    (so dropping the sidebar on the right swaps it with the main area), else goes underneath; then gaps close
+    upward. `cleanPlan()` runs it too, so a stored plan never has overlapping regions.
+  - A region moves only by the grip in its title and resizes only by its corner (44 pixels, always showing);
+    both have `touch-action: none`. A finger anywhere else on a region scrolls the page.
+  - A header lays its parts side by side; other regions stack them.
   - Each part type is drawn at a fixed height (`PART_TYPES` in `config.ts`), so `rowsNeeded()` can say how tall a
     region must be. The title, padding and gap sizes are in both `config.ts` and `eos.css`: change both.
   - Inside a region use a `<div>`, not a `<header>`: `core/shell/styles/base.css` styles EVERY `<header>` as the
     app's top bar.
-  - Touch was checked with simulated touch events only. A real try on the iPad is still to do.
+  - Touch is checked here with simulated touch events only; how it FEELS can only be judged on the iPad.
   - Its three brand pictures are a stand-in drawn by `tools/brand/make-eos-brand.cjs`, until a real mark is supplied.
 - **A hidden test browser does not run animations (2026-11-29).** A size read from the page while Claude's Browser
   pane is hidden can be the size from BEFORE a CSS transition. Read the element's `style`, or what was saved.

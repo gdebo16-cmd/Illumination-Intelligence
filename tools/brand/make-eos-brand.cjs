@@ -51,7 +51,7 @@ const markSvg = (size) => Buffer.from(
 /** The name in thin, widely spaced capitals, like the other apps' marks. */
 const nameSvg = (width, height, size, spacing) => Buffer.from(
   `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">
-     <text x="0" y="${height / 2}" dominant-baseline="central" font-family="Segoe UI, Helvetica, Arial, sans-serif"
+     <text x="24" y="${height / 2}" dominant-baseline="central" font-family="Segoe UI, Helvetica, Arial, sans-serif"
        font-weight="400" font-size="${size}" letter-spacing="${spacing}" fill="#ffe1ea">${NAME}</text>
    </svg>`,
 );
