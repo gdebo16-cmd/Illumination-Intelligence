@@ -9,7 +9,7 @@ import type { JobKind } from '@/core/models/job-models';
 import type { ToolContext, ToolDef, ToolResult } from './types';
 
 /** Who is calling: the profile and (for a bot) the Flicker. A page can pass botId: ''. */
-export type CreatorContext = Pick<ToolContext, 'userId' | 'botId' | 'priority' | 'progress'>;
+export type CreatorContext = ToolContext;
 
 export interface Capability {
   /** The suite app it belongs to (its folder in features/), or "suite" for one that core offers itself. */
@@ -18,7 +18,8 @@ export interface Capability {
   toolName: string;
   /** The tool id in a Flicker's settings that switches it on (features/umbra/config/umbra.ts), e.g. "make_image". */
   group?: string;
-  jobKind: JobKind;
+  /** The kind of job, when it picks its model through core/models/job-models.ts. */
+  jobKind?: JobKind;
   /** What the model reads. */
   description: string;
   /** JSON Schema of the inputs. */

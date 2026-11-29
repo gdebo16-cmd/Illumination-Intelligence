@@ -58,7 +58,13 @@ export default function Eclipse() {
   useEffect(() => {
     fetch("/api/eclipse/figures", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
-      .then((list: EclipseFigure[] | null) => list && setFigures(list))
+      .then((list: EclipseFigure[] | null) => {
+        if (!list) return;
+        setFigures(list);
+        // Opened on a chosen figure (/eclipse?asset=<id>, from the library): show that one.
+        const asked = new URLSearchParams(window.location.search).get("asset");
+        if (asked && list.some((f) => f.id === asked)) setSelectedId(asked);
+      })
       .catch(() => undefined);
     fetch("/api/prism/images")
       .then((res) => (res.ok ? res.json() : []))

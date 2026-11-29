@@ -58,7 +58,9 @@ const Astra = () => {
       .then((res) => (res.ok ? res.json() : Promise.reject(res)))
       .then((saved: Font[]) => {
         setFonts(saved);
-        setSelectedId(saved[0]?.id ?? null);
+        // Opened on a chosen font (/astra?asset=<id>, from the library): show that one.
+        const asked = new URLSearchParams(window.location.search).get('asset');
+        setSelectedId(asked && saved.some((f) => f.id === asked) ? asked : (saved[0]?.id ?? null));
         setNameDraft(saved[0]?.name ?? "");
       })
       .catch(() => setError("Couldn't load your fonts."))

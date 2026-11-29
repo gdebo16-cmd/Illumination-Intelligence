@@ -1,15 +1,19 @@
 // features/astra/plugin.ts - what Astra offers the rest of the suite (core/creators/plugin.ts):
-// a shelf for list_creations, so a Flicker can see the person's fonts, and its assets: every font.
+// tools so a Flicker can start a font and draw its characters, a shelf for list_creations so it can
+// see the person's fonts, and its assets: every font.
 // A font is built up over time, so it stays one asset; it has no "made from" links.
 
 import 'server-only';
 import type { Plugin } from '@/core/creators/plugin';
+import { astraDrawCharacter, astraStartFont } from './server/capabilities';
 import { getFont, listFonts } from './server/fonts';
 
 export const ASTRA_PLUGIN: Plugin = {
   app: 'astra',
   name: 'Astra',
   makes: ['font'],
+  // start_font and draw_character, switched on by the "creator" tool id.
+  capabilities: [astraStartFont, astraDrawCharacter],
   recipe: (userId, id) => {
     const font = getFont(userId, id);
     return font ? { kind: 'font', name: font.name, penWidth: font.penWidth, characters: Object.keys(font.glyphs).join('') } : null;

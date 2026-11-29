@@ -18,7 +18,7 @@ Gabriel is new to coding. Explain in plain words, in small steps, and define ter
 | Prism | `/prism` | Pictures and short videos with ComfyUI (FLUX.2 Klein, Wan 2.2), upscaling, background removal, LoRA training | `apps/suite/features/prism/` |
 | Astra | `/astra` | Font maker: draw or trace letters | `apps/suite/features/astra/` |
 | Aegis | `/aegis` | Scans a repo for messy structure and writes suggestions | `apps/suite/features/aegis/` |
-| Halo | `/halo` | Makes Lottie animations from templates | `apps/suite/features/halo/` |
+| Halo | `/halo` | Makes Lottie animations from templates, and saves them | `apps/suite/features/halo/` |
 | Eclipse | `/eclipse` | Turns a picture into a 3D figure (.glb) with ComfyUI (TRELLIS.2) | `apps/suite/features/eclipse/` |
 
 The launcher's list of apps is `apps/suite/core/shell/apps.ts`.
@@ -93,8 +93,12 @@ Never add it, or anyone's name, to a commit.
   by default, and an opened asset shows what it came from and what was made from it.
 - The screen half of a plugin is `features/<app>/plugin-view.tsx`: a `Preview` component and `openUrl`
   (`apps/suite/core/creators/views.tsx`). `apps/suite/features/views.tsx` lists them and wraps the app in
-  `app/(apps)/layout.tsx`; anything that draws an asset calls `useCreatorView(plugin)`. Prism opens on an asset
-  at `/prism?asset=<id>`.
+  `app/(apps)/layout.tsx`; anything that draws an asset calls `useCreatorView(plugin)`. Prism, Eclipse and Astra
+  open on an asset at `/<app>?asset=<id>`.
+- Halo saves animations in its own table (`apps/suite/features/halo/server/animations.ts`, the Save button), so
+  they are assets. Astra's Flicker tools (`start_font`, `draw_character`) are in
+  `apps/suite/features/astra/server/capabilities.ts`; Eclipse's four are capabilities built from
+  `apps/suite/features/eclipse/server/flicker-tools.ts`.
 - A plugin's `capabilities` are the things it can do. One with a `group` reaches Flickers as a tool under that
   tool id (Prism's `make_image` and `edit_image`). A capability's result lists the `assets` it made.
 

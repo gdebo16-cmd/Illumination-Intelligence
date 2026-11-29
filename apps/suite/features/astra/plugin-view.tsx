@@ -18,6 +18,5 @@ function AstraPreview({ asset }: { asset: AssetView }) {
 export const astraView: CreatorView = {
   name: 'Astra',
   Preview: AstraPreview,
-  // Astra's page cannot open on a chosen font yet, so this goes to Astra itself.
-  openUrl: () => '/astra',
+  openUrl: (asset) => `/astra?asset=${encodeURIComponent(asset.id)}`,
 };

@@ -27,6 +27,7 @@ import {
 } from '@/features/eclipse/server/figures';
 import { madeByFlicker } from '@/core/assets/assets';
 import { askFirst, isSecretPath, setApprovalOutcome } from '@/core/creators/approvals';
+import type { Capability } from '@/core/creators/contract';
 import { pictures } from '@/core/creators/plugin';
 import type { ApprovalView, ToolContext, ToolDef, ToolResult } from '@/core/creators/types';
 import {
@@ -169,6 +170,7 @@ const makeFigure: ToolDef = {
     // A figure is an asset (core/assets). The index notes which Flicker asked for it.
     madeByFlicker(ctx.userId, figure.id, ctx.botId);
     return {
+      assets: [figure.id],
       output:
         `Eclipse has started the figure and will keep working in the background. ${describeFigure(figure)}. ` +
         'Call get_figure with this id until status is "done" (or "failed"). Do not invent a .glb path. Once it is done, pass the same figure_id to blender_run (script "import_cleanup") to clean it up.',
@@ -238,6 +240,7 @@ const editFigure: ToolDef = {
     });
     madeByFlicker(ctx.userId, figure.id, ctx.botId);
     return {
+      assets: [figure.id],
       output: `Started an edited copy. ${describeFigure(figure)}. Call get_figure with this new id until it is done.`,
       summary: `Editing ${figure.id}`,
     };
@@ -408,4 +411,13 @@ const blenderRun: ToolDef = {
   },
 };
 
-export const ECLIPSE_TOOLS: ToolDef[] = [makeFigure, getFigureTool, editFigure, blenderRun];
+/** The four tools as capabilities (core/creators/contract.ts), switched on by the "eclipse" tool id. */
+export const ECLIPSE_CAPABILITIES: Capability[] = [makeFigure, getFigureTool, editFigure, blenderRun].map((tool) => ({
+  app: 'eclipse',
+  toolName: tool.schema.function.name,
+  group: 'eclipse',
+  description: tool.schema.function.description,
+  parameters: tool.schema.function.parameters,
+  label: tool.label,
+  run: tool.run,
+}));

@@ -58,6 +58,9 @@ export default function Halo() {
   const [error, setError] = useState<string | null>(null);
   const [description, setDescription] = useState("");
   const [describing, setDescribing] = useState(false);
+  // Saving the animation so it is kept (it shows in the Library): what the button says, and how it went.
+  const [saving, setSaving] = useState(false);
+  const [saveNote, setSaveNote] = useState("");
   const fileInput = useRef<HTMLInputElement>(null);
 
   const paths = useMemo(() => {
@@ -178,6 +181,30 @@ export default function Halo() {
     setTimeout(() => URL.revokeObjectURL(href), 10_000);
   };
 
+  // Keep the animation (POST /api/halo/animations), with the settings it was made from so it can be reopened later.
+  const save = async () => {
+    setSaving(true);
+    setSaveNote("");
+    const settings =
+      mode === "template"
+        ? { mode, template: template.id, values: currentValues, layers: currentLayers }
+        : { mode, shape: shapeId, color, moves, seconds, pivot, shade, outline, inner };
+    try {
+      const res = await fetch("/api/halo/animations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, animation, settings }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Could not save the animation.");
+      setSaveNote("Saved. It’s in your Library.");
+    } catch (err) {
+      setSaveNote((err as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const sizeKb = Math.max(1, Math.round(JSON.stringify(animation).length / 1024));
 
   return (
@@ -195,6 +222,10 @@ export default function Halo() {
           <button type="button" className="halo-action is-main" onClick={download}>
             Download .json <span>({sizeKb} KB)</span>
           </button>
+          <button type="button" className="halo-action" onClick={save} disabled={saving}>
+            {saving ? "Saving..." : "Save"}
+          </button>
+          {saveNote && <p className="halo-note" role="status">{saveNote}</p>}
         </section>
 
         <div className="halo-controls">

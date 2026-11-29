@@ -49,6 +49,5 @@ function EclipsePreview({ asset, large }: { asset: AssetView; large?: boolean })
 export const eclipseView: CreatorView = {
   name: 'Eclipse',
   Preview: EclipsePreview,
-  // Eclipse's page cannot open on a chosen figure yet, so this goes to Eclipse itself.
-  openUrl: () => '/eclipse',
+  openUrl: (asset) => `/eclipse?asset=${encodeURIComponent(asset.id)}`,
 };
