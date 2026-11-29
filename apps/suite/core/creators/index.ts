@@ -1,14 +1,15 @@
-// core/creators/index.ts - the shared capability registry. Flickers (features/umbra/server/tools.ts) and, later, the
-// Creator's Canvas plugins read the same list. Add a creator's actions here once.
+// core/creators/index.ts - the tools core itself offers Flickers, as a plugin like any app's.
+//
+// Most creator tools belong to an app and arrive through that app's plugin (features/<app>/plugin.ts).
+// These two belong to no app: looking up what the person has made (the apps supply the shelves) and
+// asking a local model for creative code. They are switched on by the "creator" tool id.
 
-import { asTool, type Capability } from './contract';
-import { prismEdit, prismGenerate } from './prism';
-import { listCreations } from './library';
+import { asTool } from './contract';
 import { creativeCode } from './code';
+import { listCreations } from './library';
+import type { Plugin } from './plugin';
 
-export const CAPABILITIES: readonly Capability[] = [prismGenerate, prismEdit, listCreations, creativeCode];
-export const capabilityByName = (name: string) => CAPABILITIES.find((c) => c.toolName === name);
-
-/** Tool groups for the Flicker form: "make_image" (paint) and "creator" (edit, library, creative code). */
-export const PAINT_TOOLS = [asTool(prismGenerate)];
-export const CREATOR_TOOLS = [asTool(prismEdit), asTool(listCreations), asTool(creativeCode)];
+export const SUITE_PLUGIN: Plugin = {
+  app: 'suite',
+  toolGroups: { creator: [asTool(listCreations), asTool(creativeCode)] },
+};

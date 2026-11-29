@@ -145,11 +145,7 @@ export const isBotModel = (id: unknown): boolean => BOT_MODELS.some((m) => m.id 
 // Models that used to be in the list, and the one that took each one's place. A Flicker still set
 // to an old model is moved to the new one when the app starts (core/db/db.ts), so it keeps working
 // and its settings can still be saved.
-export const RETIRED_BOT_MODELS: Record<string, string> = {
-  'qwen3:14b': 'gemma4:12b', // the old Big Brain Fish
-  'qwen3:8b': 'qwen3.5:9b', // Quick Chatter Fish
-  'llama3.1:8b': 'qwen3.5:9b', // Little Chatter Fish
-};
+export { RETIRED_BOT_MODELS } from '@/core/models/catalog';
 
 // Tools a bot can be given (Stage 2). The creator shows these as checkboxes.
 // The code behind each one lives in features/umbra/server/tools.ts.
@@ -201,11 +197,9 @@ export const BOT_LIMITS = { name: 40, personality: 2000, purpose: 1000 };
 // (The Refract virtual machine and its workshop tools were removed on 2026-11-28.)
 export type BotMode = 'helper' | 'coder';
 export const isBotMode = (m: unknown): m is BotMode => m === 'helper' || m === 'coder';
-export const CODER_MODELS = [
-  { id: 'primary-80b', name: 'Primary 80B: deep work' },
-  { id: 'assist-30b', name: 'Assist 30B: quick fixes' },
-] as const;
-export const isCoderModel = (id: unknown): boolean => CODER_MODELS.some((m) => m.id === id);
+// The two Alienware coding models are listed with the other models, in core/models/catalog.ts.
+import { CODER_MODELS, isCoderModel } from '@/core/models/catalog';
+export { CODER_MODELS, isCoderModel };
 // What a Coder Flicker can be set to: the two Alienware models above, or Claude (core/models/claude.ts),
 // which is online and paid from the Claude plan's monthly credit. isCoderModel stays Alienware-only:
 // it decides where a request is sent.

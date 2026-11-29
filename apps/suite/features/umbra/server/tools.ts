@@ -14,7 +14,7 @@ import dns from 'node:dns/promises';
 import net from 'node:net';
 import db from '@/core/db/db';
 import { addBotNote, keyTerms, listBotNotes, listSharedFacts, termHits } from '@/core/chat/memory';
-import { CREATOR_TOOLS, PAINT_TOOLS } from '@/core/creators';
+import { toolGroup } from '@/core/creators/plugin';
 import type { ToolId } from '@/features/umbra/config/umbra';
 import { calculate } from './calculator';
 import { CODE_TOOLS } from './code';
@@ -23,7 +23,6 @@ import { HOST_TOOLS } from './host-tools';
 import { PROD_TOOLS } from './prod-control';
 import { CURSOR_TOOLS } from './cursor-agents';
 import { TUTOR_TOOLS } from './tutor';
-import { ECLIPSE_TOOLS } from './eclipse-tools';
 import type { ToolDef } from './types';
 
 const SEARXNG_URL = process.env.SEARXNG_URL ?? 'http://127.0.0.1:8888';
@@ -349,17 +348,18 @@ const recallMemory: ToolDef = {
 
 // ------------------------------------------------------------------ the list
 
-/** Tool id (from the bot's settings) → the functions it gives the model. */
-const TOOLS_BY_ID: Record<ToolId, ToolDef[]> = {
+/**
+ * Tool id (from the bot's settings) → the functions it gives the model. These are Umbra's own.
+ * Other apps add theirs under the same ids through their plugins (core/creators/plugin.ts):
+ * make_image and edit_image from Prism, the "eclipse" tools from Eclipse, list_creations and
+ * creative_code from core. toolsFor() below puts the two together.
+ */
+const TOOLS_BY_ID: Partial<Record<ToolId, ToolDef[]>> = {
   datetime: [datetime, daysUntil],
   calculator: [calculator],
   web_search: [webSearch],
   read_webpage: [readWebpage],
   research: [research],
-  // One shared contract for creator actions (core/creators): paint here, edit / library / creative code under "creator".
-  make_image: PAINT_TOOLS,
-  creator: CREATOR_TOOLS,
-  eclipse: ECLIPSE_TOOLS,
   notes: [saveNote, recallMemory],
   // Both kinds of coder can open the page they're working on in a hidden browser (page-check.ts).
   code: [...CODE_TOOLS, CHECK_PAGE_TOOL],
@@ -375,7 +375,7 @@ const TOOLS_BY_ID: Record<ToolId, ToolDef[]> = {
 /** The tools a bot with these settings may use, keyed by the function name the model calls. */
 export function toolsFor(ids: ToolId[]): Map<string, ToolDef> {
   const map = new Map<string, ToolDef>();
-  for (const id of ids) for (const def of TOOLS_BY_ID[id] ?? []) map.set(def.schema.function.name, def);
+  for (const id of ids) for (const def of [...(TOOLS_BY_ID[id] ?? []), ...toolGroup(id)]) map.set(def.schema.function.name, def);
   return map;
 }
 

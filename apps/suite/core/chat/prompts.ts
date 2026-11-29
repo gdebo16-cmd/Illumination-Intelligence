@@ -19,7 +19,7 @@ A diagram (Mermaid: flowcharts, sequence diagrams, timelines, mind maps, Gantt a
 flowchart TD
   A[Start] --> B{Choice}
 </artifact>
-An interactive React component (one file; React core/shell/hooks, Tailwind CSS classes and icons from "lucide-react" only, no other libraries; must "export default" the component):
+An interactive React component (ONE file: never import "./other-file" or a .json file, put everything in the one file; must "export default" the component). It runs on React 18 with Tailwind CSS classes. It may import npm libraries by name, and these are known to work: "lucide-react" (icons), "three", "@react-three/fiber" and "@react-three/drei" (3D), "lottie-react" (pass the animation as an object written in the file), "framer-motion", "recharts", "d3", "zustand", "react-router-dom" (use MemoryRouter or HashRouter, never BrowserRouter). With no library imports it also works without internet:
 <artifact type="react" title="…">
 import { useState } from 'react';
 export default function App() { … }

@@ -27,14 +27,14 @@ const RECENT_CONVERSATIONS = 4;
 /** One of a Flicker's conversations besides its main chat. (Mirrors features/umbra/server/threads.ts.) */
 type Thread = { id: string; title: string; updatedAt: string };
 
-export default function BotChat({ botId, threadId = null }: { botId: string; threadId?: string | null }) {
+export default function BotChat({ botId, threadId = null, startWith = '' }: { botId: string; threadId?: string | null; /** Words to put in the message box when the chat opens (typed in, not sent). */ startWith?: string }) {
   const router = useRouter();
   // Added to the chat addresses when this page shows a thread instead of the main chat.
   const threadQuery = threadId ? `?thread=${encodeURIComponent(threadId)}` : '';
   const [threads, setThreads] = useState<Thread[]>([]);
   const [bot, setBot] = useState<Bot | null>(null);
   const [messages, setMessages] = useState<BotMessage[]>([]);
-  const [input, setInput] = useState('');
+  const [input, setInput] = useState(startWith);
   const [thinking, setThinking] = useState(false);
   const [liveSteps, setLiveSteps] = useState<AgentStep[]>([]);
   const [error, setError] = useState('');
@@ -144,6 +144,15 @@ export default function BotChat({ botId, threadId = null }: { botId: string; thr
   // A step started (new) or finished (replace the running version).
   const applyStep = (step: AgentStep) =>
     setLiveSteps((list) => (list.some((s) => s.id === step.id) ? list.map((s) => (s.id === step.id ? step : s)) : [...list, step]));
+
+  // Opened with words already in the box: put the typing cursor after them, ready to finish the sentence.
+  const botLoaded = Boolean(bot);
+  useEffect(() => {
+    const box = inputRef.current;
+    if (!startWith || !botLoaded || !box) return;
+    box.focus();
+    box.setSelectionRange(box.value.length, box.value.length);
+  }, [startWith, botLoaded]);
 
   // The box grows with what you type (up to about six lines), then scrolls.
   useEffect(() => {

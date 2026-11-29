@@ -48,11 +48,10 @@ const DETAIL_LINE = 700;
 
 // ------------------------------------------------------------------ secrets
 
-const SAFE_ENV_TEMPLATE = /\.env\.(example|sample|template|defaults?)$/i;
-/** Files and folders that hold passwords, keys or tokens: never read, written or run through a command. */
-const SECRET_PATH =
-  /(^|[\\/])\.env(\.[\w-]+)?$|\.(pem|key|pfx|p12|ppk|kdbx)$|(^|[\\/])id_(rsa|ed25519|ecdsa|dsa)|(^|[\\/])api-key[\w.-]*$|refract_ed25519|(^|[\\/])\.(ssh|gnupg|aws|azure|kube)([\\/]|$)|(^|[\\/])\.(npmrc|netrc|git-credentials|pypirc)$|(^|[\\/])credentials(\.\w+)?$/i;
-export const isSecretPath = (p: string): boolean => SECRET_PATH.test(p) && !SAFE_ENV_TEMPLATE.test(p);
+// Files and folders that hold passwords, keys or tokens are never read, written or run through a command.
+// The list is in core (core/creators/approvals.ts), so tools in other apps use the same one.
+import { isSecretPath } from '@/core/creators/approvals';
+export { isSecretPath };
 
 /** A command that names a secret file or dumps the environment. These are refused, not sent for approval. */
 const SECRET_COMMAND: [RegExp, string][] = [

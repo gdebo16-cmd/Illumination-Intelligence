@@ -6,14 +6,14 @@
 // from core/models/job-models.ts, with an optional per-call `model` argument.
 
 import type { JobKind } from '@/core/models/job-models';
-import type { ToolContext, ToolDef, ToolResult } from '@/features/umbra/server/types';
+import type { ToolContext, ToolDef, ToolResult } from './types';
 
 /** Who is calling: the profile and (for a bot) the Flicker. A page can pass botId: ''. */
 export type CreatorContext = Pick<ToolContext, 'userId' | 'botId' | 'priority' | 'progress'>;
 
 export interface Capability {
-  /** The suite app it belongs to (the creator it is a plugin of). */
-  app: 'prism' | 'astra' | 'suite';
+  /** The suite app it belongs to (its folder in features/), or "suite" for one that core offers itself. */
+  app: string;
   /** The function name the model calls. */
   toolName: string;
   jobKind: JobKind;
@@ -30,7 +30,10 @@ export const params = (properties: Record<string, unknown>, required: string[] =
 
 /** A capability as an Umbra tool. */
 export const asTool = (c: Capability): ToolDef => ({
-  schema: { type: 'function', function: { name: c.toolName, description: c.description, parameters: c.parameters } },
+  // Read each time it is asked for: list_creations' description depends on which apps are plugged in.
+  get schema() {
+    return { type: 'function' as const, function: { name: c.toolName, description: c.description, parameters: c.parameters } };
+  },
   label: c.label,
   run: (args, ctx) => c.run(args, ctx),
 });

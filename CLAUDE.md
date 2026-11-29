@@ -33,32 +33,72 @@ app lives in one folder under `features/`, and what they share is in `core/`. Th
   - `components/`: what it draws on screen.
   - `server/`: its server code (and files that code reads, such as Prism's ComfyUI recipes).
   - `config.ts` or `config/`: its settings, readable by both the browser and the server.
+  - `plugin.ts`: what it offers the other apps (see "How apps share" below). Not every app has one.
   - `<app>.css`: its styles.
+- `apps/suite/features/plugins.ts`: the list of every app's plugin. The one file in `features/` that may import every app.
 - `apps/suite/core/`: what every app plugs into.
-  - `core/models/`: the one place the app talks to models. `ollama.ts` (local; never call Ollama's address from anywhere else), `claude.ts`, `cloud-model.ts` (Cloud Fish), `cloud-budget.ts` (monthly limits), `catalog.ts` (the model lists), `auto-model.ts`.
-  - `core/queue/`: the line for the graphics card (`queue.ts`) and the GPU workers.
+  - `core/models/`: the one place the app talks to models. `ollama.ts` (local; never call Ollama's address from anywhere else), `claude.ts`, `cloud-model.ts` (Cloud Fish), `cloud-budget.ts` (monthly limits), `catalog.ts` (the chat and coder model lists), `painters.ts` (Prism's picture models), `auto-model.ts`.
+  - `core/queue/`: the line for the graphics card (`queue.ts`) and the GPU workers. `core/queue/gpu/comfy-client.ts` is the steps for talking to a ComfyUI (upload, order, wait, pick up) that Prism and Eclipse both use.
   - `core/db/`: `db.ts` makes the SQLite tables (new columns are added with `addColumn`); `user.ts` says who is asking.
   - `core/shell/`: header, launcher, side panel, themes, shared styles and hooks.
   - `core/chat/`: showing messages, photos and documents; chat memory; facts; artifacts.
-  - `core/creators/`: the capability contract that a page and a Flicker both call.
+  - `core/assets/`: the asset index (`assets.ts`): one list of every made thing (picture, video, figure, font) and what each was made from. See "The asset index" below.
+  - `core/creators/`: how apps share. `plugin.ts` is the plugin contract and the list of registered plugins; `types.ts` is the shape of a tool; `contract.ts` is a capability (one action a page and a Flicker both call); `approvals.ts` asks the person for an OK; `look-maker.tsx` joins Halo's look maker to Umbra.
 - `apps/suite/app/`: routes only. `app/(apps)/<app>/page.tsx` is a page that shows a component from `features/`;
   `app/api/<app>/` is the server addresses the pages call. `app/globals.css` lists the stylesheets, in order.
 - `apps/suite/data/`: the SQLite databases. Not in git.
 
-The rule: **a feature imports from `core/` and from itself, not from another feature.** It is not fully true yet.
-Umbra's tools reach into Prism, Halo and Eclipse, Eclipse reaches into Prism, and `core/creators` reaches into
-features. Phase B's plugin contract is what removes those; don't add new ones.
+### How apps share (the plugin contract, Project Twilight Phase B, 2026-11-28)
+
+The rule: **an app in `features/` imports from `core/` and from itself, never from another app, and `core/`
+imports from no app.** It is true everywhere now, and ESLint keeps it true (`no-restricted-imports` in
+`apps/suite/eslint.config.mjs`; run `npx eslint features core` in `apps/suite`). Two places may import any app:
+`apps/suite/app/` (the routes) and `apps/suite/features/plugins.ts`.
+
+When one app needs something another app has, it asks core, and core hands over what the owning app plugged in:
+
+- Each app says what it offers in `apps/suite/features/<app>/plugin.ts` (a `Plugin`, defined in
+  `apps/suite/core/creators/plugin.ts`): tools for Flickers by tool id (`toolGroups`), lists for the
+  `list_creations` tool (`shelves`), the person's pictures (`pictures`, from Prism), approval cards (`approvals`, from Umbra).
+- `apps/suite/features/plugins.ts` lists the plugins, and `apps/suite/instrumentation.ts` registers them when the
+  server starts. A new or changed plugin needs the server restarted.
+- Umbra's `toolsFor()` (`apps/suite/features/umbra/server/tools.ts`) adds every plugin's tools to Umbra's own.
+  So `make_image` and `edit_image` live in `apps/suite/features/prism/server/capabilities.ts`, and the Eclipse and
+  Blender tools in `apps/suite/features/eclipse/server/flicker-tools.ts`.
+- To let Flickers use a new app: write its `plugin.ts` and add it to `features/plugins.ts`. If it needs a new tool
+  id, add that to `BOT_TOOLS` in `apps/suite/features/umbra/config/umbra.ts`. Nothing else in core or Umbra changes.
+- On screen, a page in `app/` may put one app's component inside another's. `/umbra/looks/new` puts Halo's
+  `LookMaker` inside Umbra's `FlickerLookHost`; they meet through `apps/suite/core/creators/look-maker.tsx`.
+
+### The asset index (Project Twilight step B1, 2026-11-28)
+
+The plan and the contract it follows are in `docs/twilight/` (`twilight-plan.md`, `twilight-contract.md`, and
+`twilight-status.md` for where things stand). Read them before changing anything about assets or plugins.
+
+- An **asset** is one made thing. `apps/suite/core/assets/assets.ts` keeps two tables, `Asset` (id, whose, type,
+  which creator, who made it, title, state, when) and `AssetLink` (parent, child, relation such as `edit`,
+  `upscale`, `cutout`, `animate`, `smooth`, `to_3d`).
+- The index is laid **over** each creator's own tables; it replaces none of them. An asset's id is the id its
+  creator gave it. The recipe (prompt, seed, settings) stays with the creator.
+- A creator never writes to the index. Its `plugin.ts` has `assets(userId)`, which reports what that person has
+  there now, and `syncAssets()` brings the index in step whenever it is read. To add a creator's things to the
+  index, give its plugin `makes` and `assets`.
+- Only the index knows who made an asset. A tool a Flicker uses calls `madeByFlicker()` after the creator saves.
+- `GET /api/assets` lists a profile's assets; `GET /api/assets?id=<id>` gives one with its parents and children.
+  Nothing on screen uses the index yet.
 
 ### Umbra in more detail (`apps/suite/features/umbra/server/`)
 
 - `apps/suite/features/umbra/server/bots.ts`: Flickers and their chats. A bot of kind `'tutor'` is a Code tutor project, not a Flicker.
-- `apps/suite/features/umbra/server/tools.ts`: every tool a bot can use, by tool id (`apps/suite/features/umbra/config/umbra.ts` lists the ids).
+- `apps/suite/features/umbra/server/tools.ts`: Umbra's own tools, by tool id (`apps/suite/features/umbra/config/umbra.ts` lists the ids), plus the ones other apps plug in (see "How apps share").
 - `apps/suite/features/umbra/server/agent.ts`: the loop that lets a model call tools, round after round, until it answers.
 - `apps/suite/features/umbra/server/runs.ts`: runs a chat reply in the background, so it keeps going if the page closes.
 - `apps/suite/features/umbra/server/tutor.ts`: the Code tutor: read-only tools, the learning log, and its instructions.
 - `apps/suite/features/umbra/server/code.ts`: the reading tools (and the parked Code helper's edit tool), kept inside one folder.
 - `apps/suite/features/umbra/server/tasks.ts` and `scheduler.ts`: scheduled tasks.
 - `apps/suite/features/umbra/server/threads.ts`: a Flicker's threads, separate conversations besides its main chat. A message's `thread_id` (empty for the main chat), the chat key `umbra:<bot id>:<thread id>` and a run's thread all come from here. The API has them (`/api/umbra/bots/<id>/threads`, and `?thread=` on the messages and chat addresses). A Flicker's chat page lists them in its side panel and opens one at `/umbra/<bot id>?thread=<thread id>` (`BotChat.tsx`, `BotChatWithThread.tsx`).
+- `apps/suite/features/umbra/components/Artifacts.tsx`: the Artifacts page (`/umbra/artifacts`), a gallery (2026-11-28): tabs by kind, search, a sort menu that can also narrow to one Flicker, a grid/list switch, and a "Make something new" row whose tiles open a Flicker's chat at `/umbra/<bot id>?ask=<words>` with the words typed in, not sent (`BotChatWithThread.tsx` reads `ask`). Every artifact card, in chats too, is `ArtifactThumb` in `apps/suite/core/chat/documents.tsx`: two stacked pages that fan apart under the pointer. Its sheets use the class `document-leaf`; `document-page` is the open document in the side panel, so don't reuse that name. The list from `apps/suite/core/chat/artifacts.ts` carries a short `preview` of each artifact for the front page.
+- React component artifacts and their libraries (2026-11-28): a component runs in a sandboxed frame built by `reactPage()` in `apps/suite/core/chat/documents.tsx`. One that imports only `react`, `react-dom` or `lucide-react` runs from this PC alone (the files in `apps/suite/vendor/artifact-runtime/`). One that imports anything else (`three`, `@react-three/fiber`, `@react-three/drei`, `lottie-react`, `framer-motion`, `recharts`, …) has those libraries fetched from the internet (esm.sh) as it opens, so it needs a connection. The frame's React is 18, so `LIBRARY_VERSIONS` there holds React-tied libraries at their React 18 releases (fiber 8, drei 9); add a line there when a library needs a fixed version. A component must be one file: `./other-file` imports can't work. `apps/suite/core/chat/prompts.ts` tells the models all this.
 - `apps/suite/features/umbra/server/primary.ts`: each profile's primary Flicker, picked on the Flickers page. It is the one that will follow the person around the suite, and its chat has taken over from Lumen chat: `/lumen` opens it once a primary is picked, and its chat page has a quick model switch. The older Lumen page and conversations are still at `/lumen?classic=1` (Project Twilight, step A4).
 - `apps/suite/features/umbra/server/lumen-import.ts`: copies a profile's Lumen conversations into threads of its primary Flicker, with their summaries and saved exchanges (`POST /api/umbra/primary/import`). Each conversation is copied once; the Lumen tables are only read.
 
@@ -111,6 +151,7 @@ features. Phase B's plugin contract is what removes those; don't add new ones.
   (`tools/suite/suite.ps1`): `suite status`, `start`, `stop`, `restart`, `rebuild`, `rollback`.
   After code changes: `suite rebuild`. It builds into `.next-a` or `.next-b`, whichever is not live,
   then switches, so the running app is never built over and a failed build changes nothing.
+  The same thing from a phone: the "Rebuild the live app" button at `/umbra/rebuild`.
   A supervisor (started at sign-in, also in `suite.ps1`) restarts the app if it stops. It never builds.
   Do not use `npm run prod`, `start-prod.cmd` or `rebuild-prod.cmd` for the live app: they build over
   the running app and fight the supervisor.

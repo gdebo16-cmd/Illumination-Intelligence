@@ -1,4 +1,5 @@
-// features/umbra/server/eclipse-tools.ts — Flicker tools for Eclipse figures and headless Blender.
+// features/eclipse/server/flicker-tools.ts — Flicker tools for Eclipse figures and headless Blender.
+// Eclipse offers them to Flickers through its plugin (features/eclipse/plugin.ts).
 //
 // Pipeline: Prism paints a picture (make_image) → Eclipse turns it into a .glb with TRELLIS.2
 // (make_figure, then get_figure until it is done) → blender_run imports that .glb to clean up,
@@ -6,7 +7,7 @@
 //
 // Writes stay in apps/suite/data/umbra/blender/ (or a new Eclipse figure when save_as_figure
 // is set). Writing anywhere else, or running a custom Python script, waits for the user's OK
-// (the same approval cards as the Coder host tools).
+// (the same approval cards as the Coder host tools, asked for through core/creators/approvals.ts).
 
 import 'server-only';
 import crypto from 'node:crypto';
@@ -24,10 +25,10 @@ import {
   startEditedFigure,
   type EclipseFigure,
 } from '@/features/eclipse/server/figures';
-import { getImage, readImageFile } from '@/features/prism/server/images';
-import { isSecretPath } from './host-tools';
-import { currentApproval, requestApproval, setApprovalOutcome } from './prod-control';
-import type { ApprovalView, ToolContext, ToolDef, ToolResult } from './types';
+import { madeByFlicker } from '@/core/assets/assets';
+import { askFirst, isSecretPath, setApprovalOutcome } from '@/core/creators/approvals';
+import { pictures } from '@/core/creators/plugin';
+import type { ApprovalView, ToolContext, ToolDef, ToolResult } from '@/core/creators/types';
 import {
   BLENDER_SCRIPT_NAMES,
   blenderScriptPath,
@@ -42,7 +43,6 @@ const params = (properties: Record<string, unknown>, required: string[]) => ({ t
 const DATA_ROOT = () => path.join(process.cwd(), 'data', 'umbra', 'blender');
 const ECLIPSE_ROOT = () => path.join(process.cwd(), 'data', 'eclipse');
 const MAX_IMAGE_SIDE = 2048;
-const POLL_MS = 1000;
 const SCRIPT_HELP = BLENDER_SCRIPT_NAMES.join(', ');
 
 const SCRIPT_NOTES: Record<BlenderScriptName, string> = {
@@ -126,41 +126,6 @@ function describeFigure(figure: EclipseFigure): string {
   return bits.join(' | ');
 }
 
-// ------------------------------------------------------------------ approval (same cards as host tools)
-
-async function askFirst(
-  ctx: ToolContext,
-  title: string,
-  detail: string[],
-  what: string,
-): Promise<{ view: ApprovalView } | { result: ToolResult }> {
-  let view: ApprovalView = requestApproval(ctx, 'host_command', title, detail);
-  ctx.progress?.({ summary: 'Waiting for your OK', approval: view });
-  let shown = JSON.stringify(view);
-  for (;;) {
-    await new Promise((r) => setTimeout(r, POLL_MS));
-    const now = currentApproval(view.id);
-    if (!now) throw new Error('The request went missing.');
-    view = now;
-    const key = JSON.stringify(view);
-    if (key !== shown) {
-      shown = key;
-      ctx.progress?.({ summary: view.status === 'pending' ? 'Waiting for your OK' : view.status, approval: view });
-    }
-    if (view.status !== 'pending') break;
-  }
-  if (view.status === 'expired') {
-    return { result: { output: `The user didn't answer within 10 minutes, so ${what} did not run. Nothing changed.`, summary: 'No answer, so nothing ran', approval: view } };
-  }
-  if (view.status === 'denied') {
-    return { result: { output: `The user said no, so ${what} did not run. Nothing changed. Don't try the same thing again; do something else or ask what they would like.`, summary: 'You said no, so nothing ran', approval: view } };
-  }
-  if (view.status !== 'approved') {
-    return { result: { output: `The request couldn't go ahead: ${view.note ?? 'unknown reason'}. ${what} did not run.`, summary: "Couldn't run", approval: view } };
-  }
-  return { view };
-}
-
 // ------------------------------------------------------------------ make / get / edit figure
 
 const makeFigure: ToolDef = {
@@ -184,8 +149,9 @@ const makeFigure: ToolDef = {
   label: (a) => `Making a 3D figure${str(a.name) ? ` “${str(a.name).slice(0, 40)}”` : ''}`,
   run: async (a, ctx) => {
     const imageId = str(a.image_id);
-    const image = imageId ? getImage(ctx.userId, imageId) : null;
-    const raw = image ? readImageFile(ctx.userId, image.id) : null;
+    // The picture is Prism's; Eclipse reads it through the suite's picture source (core/creators/plugin.ts).
+    const image = imageId ? pictures().get(ctx.userId, imageId) : null;
+    const raw = image ? pictures().readFile(ctx.userId, image.id) : null;
     if (!image || !raw) throw new Error('That Prism picture wasn’t found. Use list_creations (kind "images") to get a picture id.');
     const png = await sharp(raw)
       .rotate()
@@ -200,6 +166,8 @@ const makeFigure: ToolDef = {
       quality,
       removeBackground: a.remove_background !== false,
     });
+    // A figure is an asset (core/assets). The index notes which Flicker asked for it.
+    madeByFlicker(ctx.userId, figure.id, ctx.botId);
     return {
       output:
         `Eclipse has started the figure and will keep working in the background. ${describeFigure(figure)}. ` +
@@ -268,6 +236,7 @@ const editFigure: ToolDef = {
       saturation: a.saturation,
       brightness: a.brightness,
     });
+    madeByFlicker(ctx.userId, figure.id, ctx.botId);
     return {
       output: `Started an edited copy. ${describeFigure(figure)}. Call get_figure with this new id until it is done.`,
       summary: `Editing ${figure.id}`,
@@ -398,6 +367,7 @@ const blenderRun: ToolDef = {
         try {
           const saved = saveEditedFigureFromGlb(ctx.userId, figureId, finalOutput);
           savedFigureId = saved.id;
+          madeByFlicker(ctx.userId, saved.id, ctx.botId);
         } catch (err) {
           // The Blender files still succeeded; mention the save failure in the output.
           savedFigureId = undefined;

@@ -1,8 +1,9 @@
 'use client';
 
 // Artifacts, shared by Lumen and Umbra, laid out like a chat assistant's artifacts:
-//   - ReplyContent: a reply with each artifact shown as a card: a tall colored tile (one color
-//     per kind) with the Eclipse Solid symbol, the title, and a "Kind · EXT · size" line.
+//   - ReplyContent: a reply with each artifact shown as a card: two stacked pages (ArtifactThumb)
+//     with the kind's Eclipse Solid symbol in the kind's color, the title, and a "Kind · EXT · size"
+//     line. The pages fan apart when the pointer is over the card.
 //   - DocumentPanel: the artifact beside the chat (full screen on a phone). Documents show formatted,
 //     web pages, diagrams and React components run in a sandboxed frame, images show as pictures,
 //     code is highlighted. It has
@@ -31,6 +32,11 @@ export interface ArtifactSummary {
   sourceName: string;
   title: string;
   size: number;
+  /**
+   * The start of it, for the small preview on the Artifacts page. For a web page: its title on the
+   * first line, then its first words. For a small picture: the whole picture.
+   */
+  preview: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -118,12 +124,101 @@ export const ArtifactIcon = ({ format = 'markdown', size = 18 }: { format?: Arti
 export const DocumentIcon = ({ size = 18 }: { size?: number }) => <ArtifactIcon format="markdown" size={size} />;
 
 // ---------------------------------------------------------------- thumbnails (cards)
-/** The card's colored tile, with the kind's Eclipse Solid symbol. */
-export const ArtifactThumb = ({ format = 'markdown' }: { format?: ArtifactFormat; content?: string }) => (
-  <span className="document-thumb" aria-hidden="true">
-    <span className="document-thumb-icon" />
-  </span>
-);
+/** What goes on the front page of a thumbnail: a heading and the first lines of the artifact. */
+export interface PagePreview {
+  heading: string;
+  lines: string[];
+  /** Code: shown in a typewriter font, with its spacing kept. */
+  mono: boolean;
+  /** A picture: the picture itself, as an address an <img> can show. */
+  image?: string;
+}
+
+const plain = (line: string) =>
+  line
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1') // [words](link) -> words
+    .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+[.)])\s+/, '') // heading, quote and list marks
+    .replace(/[*_`~]/g, '')
+    .replace(/\|/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+/**
+ * The start of an artifact, made ready for a thumbnail's front page. `preview` is the first few
+ * hundred characters of its text (ArtifactSummary.preview). A small picture gives back the picture
+ * itself; one too big to send gives back nothing, so the page shows the kind's symbol instead.
+ */
+export function pagePreview(format: ArtifactFormat, preview: string, title: string): PagePreview {
+  if (format === 'svg') {
+    // Shown through an <img>, which never runs anything inside the picture.
+    const image = /<svg[\s>]/i.test(preview) ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(preview)}` : undefined;
+    return { heading: '', lines: [], mono: false, image };
+  }
+  if (format === 'code' || format === 'mermaid' || format === 'react') {
+    const lines = preview.split('\n').map((l) => l.replace(/\t/g, '  ').trimEnd().slice(0, 64)).filter((l) => l.trim()).slice(0, 12);
+    return { heading: '', lines, mono: true };
+  }
+  if (format === 'html') {
+    // The server sends a web page as its title on the first line, then its first words.
+    const [named, ...rest] = preview.split('\n');
+    const heading = named.trim() || title;
+    return { heading, lines: rest.filter((l) => l.trim() && l.trim() !== heading).slice(0, 6), mono: false };
+  }
+  // A document: its first heading (or its title), then the lines that follow.
+  const rows = preview.split('\n').map((l) => l.trim()).filter((l) => l && !/^(```|~~~|[-=|:\s]{3,}$)/.test(l));
+  const at = rows.findIndex((l) => /^#{1,6}\s/.test(l));
+  const heading = at >= 0 ? plain(rows[at]) : title;
+  const lines = rows.filter((_, i) => i !== at).map(plain).filter(Boolean).slice(0, 7);
+  return { heading, lines, mono: false };
+}
+
+/**
+ * An artifact's thumbnail: two stacked pages, the back one peeking out behind the front one.
+ * In a chat card the front page carries the kind's symbol and a few grey lines. On the Artifacts
+ * page it is given `page`, the start of the real thing. The pages fan apart when the pointer is
+ * over the card (core/chat/artifacts.css).
+ */
+export const ArtifactThumb = ({ format = 'markdown', page }: { format?: ArtifactFormat; content?: string; page?: PagePreview }) => {
+  const written = page && page.lines.length > 0;
+  if (page?.image) {
+    return (
+      <span className="document-thumb has-preview" data-format={format} aria-hidden="true">
+        <span className="document-leaf document-leaf-back" />
+        <span className="document-leaf document-leaf-front is-picture">
+          {/* A plain <img>: next/image can't size a picture it knows nothing about. */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img className="document-page-image" src={page.image} alt="" loading="lazy" />
+        </span>
+      </span>
+    );
+  }
+  return (
+    <span className={`document-thumb${page ? ' has-preview' : ''}`} data-format={format} aria-hidden="true">
+      <span className="document-leaf document-leaf-back" />
+      <span className="document-leaf document-leaf-front">
+        {written ? (
+          <>
+            {page.heading && <span className="document-page-heading">{page.heading}</span>}
+            <span className={`document-page-text${page.mono ? ' is-mono' : ''}`}>
+              {page.lines.map((line, i) => (
+                <span key={i}>{line}</span>
+              ))}
+            </span>
+          </>
+        ) : (
+          <>
+            <span className="document-thumb-icon" />
+            <span className="document-page-lines">
+              <i />
+              <i />
+              <i />
+            </span>
+          </>
+        )}
+      </span>
+    </span>
+  );
+};
 
 /** The document tile (kept for places that only ever show documents). */
 export const DocumentThumb = (_props: { content?: string }) => <ArtifactThumb format="markdown" />;
@@ -324,7 +419,199 @@ const LUCIDE_REACT = `function makeLucideReact(lucide) {
   });
 }`;
 
+// ---------------------------------------------------------------- libraries for components
+// A component that only uses React, Tailwind and lucide icons runs from this PC alone
+// (localReactPage). One that imports anything else (three, @react-three/fiber, lottie-react,
+// framer-motion, …) has those libraries fetched from the internet as it opens, from esm.sh, a
+// public service that hands out npm packages in a form browsers can load (libraryReactPage).
+// The service sees the library names and, like any website, this PC's internet address. The
+// component's own code does not leave the PC.
+
+/** Runs with what is on this PC. Everything else is fetched. */
+const LOCAL_LIBRARIES = new Set(['react', 'react-dom', 'react-dom/client', 'lucide-react']);
+
+const CDN = 'https://esm.sh';
+/**
+ * Versions known to work together. The frame's React is 18, so the libraries that are tied to a
+ * React version are held at their React 18 releases (@react-three/fiber 8, drei 9, and so on).
+ * A library that isn't listed is fetched at its newest version.
+ */
+const LIBRARY_VERSIONS: Record<string, string> = {
+  react: '18.3.1',
+  'react-dom': '18.3.1',
+  three: '0.170.0',
+  '@react-three/fiber': '8',
+  '@react-three/drei': '9',
+  '@react-three/rapier': '1',
+  '@react-three/cannon': '6',
+  '@react-three/postprocessing': '2',
+  'lucide-react': '0.469.0',
+  'lottie-react': '2',
+  'framer-motion': '11',
+  'react-router-dom': '6',
+  'react-router': '6',
+  recharts: '2',
+  // These follow React's version: their newest releases need React 19, so they are held at their React 18 ones.
+  'react-konva': '18',
+  konva: '9',
+  'react-leaflet': '4',
+  '@react-leaflet/core': '2',
+  '@react-spring/web': '9',
+  '@react-spring/three': '9',
+  zustand: '4',
+  jotai: '2',
+  gsap: '3',
+  '@gsap/react': '2',
+  d3: '7',
+};
+/**
+ * Libraries that must exist once only, however many other libraries use them: two copies of React
+ * (or of three) in one page do not work together. Every fetched library is told to leave these
+ * out and use the page's one copy.
+ */
+const SHARED = ['react', 'react-dom', 'three', '@react-three/fiber'];
+
+/** "@react-three/drei/core/Text" -> ["@react-three/drei", "/core/Text"]. */
+function splitLibrary(name: string): [string, string] {
+  const parts = name.split('/');
+  const size = name.startsWith('@') ? 2 : 1;
+  return [parts.slice(0, size).join('/'), parts.length > size ? `/${parts.slice(size).join('/')}` : ''];
+}
+
+/** Where the browser fetches a library from. */
+function libraryAddress(name: string): string {
+  const [library, inside] = splitLibrary(name);
+  const version = LIBRARY_VERSIONS[library];
+  // three's extras are imported as "three/addons/…", which is its examples/jsm folder.
+  const path = library === 'three' ? inside.replace(/^\/addons\//, '/examples/jsm/') : inside;
+  const others = SHARED.filter((shared) => shared !== library);
+  return `${CDN}/${library}${version ? `@${version}` : ''}${path}?external=${others.join(',')}`;
+}
+
+/** What a component imports, sorted by where it has to come from. */
+interface Imports {
+  /** npm libraries, by the name in the import line. */
+  libraries: string[];
+  /** Style sheets from npm libraries ("leaflet/dist/leaflet.css"): added to the page as style sheets, not as code. */
+  styles: string[];
+  /** Files beside the component ("./Nav", "@/components/ui/button"), which a one-file artifact does not have. */
+  files: string[];
+  /** True when something is imported by its full web address: the browser fetches it as written. */
+  remote: boolean;
+}
+
+// Names that mean "a file in my project", not an npm library.
+const PROJECT_FILE = /^(\.\.?\/|@\/|~\/|src\/|\/)/;
+// A style sheet import, as a whole line: `import 'leaflet/dist/leaflet.css';`
+const STYLE_IMPORT = /^[ \t]*import\s*['"]([^'"\n]+\.css)['"];?[ \t]*$/gm;
+
+/** Read a component's import lines. Only real import statements count, not the word "from" in ordinary text. */
+function importedNames(code: string): Imports {
+  const names = new Set<string>();
+  const patterns = [
+    /(?:^|[;\n])\s*(?:import|export)\s[^'";]*?\bfrom\s*['"]([^'"\n]+)['"]/g, // import x from 'name' / export … from 'name'
+    /(?:^|[;\n])\s*import\s*['"]([^'"\n]+)['"]/g, // import 'name'
+    /\bimport\s*\(\s*['"]([^'"\n]+)['"]/g, // import('name')
+    /\brequire\(\s*['"]([^'"\n]+)['"]/g, // require('name')
+  ];
+  for (const pattern of patterns) for (const m of code.matchAll(pattern)) names.add(m[1]);
+  const all = [...names];
+  const web = (n: string) => /^https?:/.test(n);
+  const file = (n: string) => PROJECT_FILE.test(n);
+  return {
+    libraries: all.filter((n) => !web(n) && !file(n) && !n.endsWith('.css')),
+    styles: all.filter((n) => !web(n) && !file(n) && n.endsWith('.css')),
+    files: all.filter(file),
+    remote: all.some(web),
+  };
+}
+
 function reactPage(code: string): string {
+  const found = importedNames(code);
+  const local = found.libraries.every((name) => LOCAL_LIBRARIES.has(name)) && !found.styles.length && !found.files.length && !found.remote;
+  return local ? localReactPage(code) : libraryReactPage(code, found);
+}
+
+/** A component that imports libraries this PC doesn't hold: they are fetched as the frame opens. */
+function libraryReactPage(code: string, { libraries, styles, files }: Imports): string {
+  // The browser's list of "this name means that address" (an import map). The shared libraries are
+  // always on it, with the sub-paths that other libraries ask for.
+  const always = ['react', 'react/jsx-runtime', 'react/jsx-dev-runtime', 'react-dom', 'react-dom/client', 'three', '@react-three/fiber'];
+  const imports: Record<string, string> = {};
+  for (const name of [...always, ...libraries]) imports[name] = libraryAddress(name);
+  // Whole folders of the shared libraries, for a fetched library that asks for a part of one by name
+  // ("three/addons/controls/OrbitControls.js"). An exact name above still wins over these.
+  imports['three/addons/'] = `${CDN}/three@${LIBRARY_VERSIONS.three}/examples/jsm/`;
+  imports['three/'] = `${CDN}/three@${LIBRARY_VERSIONS.three}/`;
+  imports['react/'] = `${CDN}/react@${LIBRARY_VERSIONS.react}/`;
+  imports['react-dom/'] = `${CDN}/react-dom@${LIBRARY_VERSIONS['react-dom']}/`;
+  // A 3D canvas fills its parent, so the page gives it a full-height one to fill.
+  const fullHeight = libraries.includes('@react-three/fiber') ? 'html,body,#root{height:100%}' : '';
+  const fetched = libraries.filter((name) => !['react', 'react-dom', 'react-dom/client'].includes(name));
+  // A library's style sheet goes on the page as a style sheet; its import line is taken out of the code.
+  const sheets = styles.map((name) => `<link rel="stylesheet" href="${CDN}/${encodeURI(name).replace(/"/g, '%22')}">`).join('');
+  const script = styles.length ? code.replace(STYLE_IMPORT, '') : code;
+  // "no-referrer": the library service is not told which address asked (this PC's name on the network).
+  return `${FRAME_HEAD}<meta name="referrer" content="no-referrer"><style>html,body{margin:0}${fullHeight}${FRAME_ERROR_STYLE}
+.artifact-wait{margin:16px;font:14px/1.5 system-ui,sans-serif;color:#667}</style>
+<script type="importmap">${JSON.stringify({ imports }).replace(/</g, '\\u003c')}</script>
+${sheets}
+<script src="${RUNTIME}/tailwind.js"></script>
+</head><body><div id="root"><p class="artifact-wait">Fetching ${fetched.length === 1 ? 'a library' : 'libraries'} this component uses…</p></div>
+<script src="${RUNTIME}/babel.js"></script>
+<script>${FRAME_SHOW_ERROR}
+(function () {
+  // Once the component is on screen, a late hiccup (a promise nobody caught, a resize notice) is
+  // written to the console and the component stays up. Before that, it is shown as the reason.
+  var drawn = false;
+  window.addEventListener('error', function (e) {
+    if (/^ResizeObserver loop/.test(e.message || '')) return;
+    showError('The component stopped with an error:', e.error || e.message);
+  });
+  window.addEventListener('unhandledrejection', function (e) {
+    if (drawn) return console.error(e.reason);
+    showError('The component stopped with an error:', e.reason);
+  });
+  var files = JSON.parse(${embed(JSON.stringify(files))});
+  if (files.length) {
+    return showError('This component needs files that are not here:', new Error(files.join(', ') +
+      '\\n\\nA component has to be one file. Ask for everything to be put in the one component.'));
+  }
+  var compiled;
+  try {
+    compiled = Babel.transform(${embed(script)}, {
+      filename: 'artifact.tsx',
+      // Imports are left as they are, for the browser to fetch. "automatic" means the component need not import React itself.
+      presets: [['react', { runtime: 'automatic' }], ['typescript', { isTSX: true, allExtensions: true }]],
+    }).code;
+  } catch (err) { return showError('The component could not run:', err); }
+  var address = URL.createObjectURL(new Blob([compiled], { type: 'text/javascript' }));
+  // React first, and as a global too: components often write React.useState without importing React.
+  import('react').then(function (R) {
+    window.React = R.default || R;
+    return Promise.all([import(address), R, import('react-dom/client')]);
+  }).then(function (got) {
+    var made = got[0], React = got[1], ReactDOM = got[2];
+    var App = made.default || made.App ||
+      Object.keys(made).map(function (k) { return made[k]; }).filter(function (v) { return typeof v === 'function'; })[0];
+    if (!App) throw new Error('The component needs "export default", e.g. export default function App() { … }');
+    ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(App));
+    drawn = true;
+  }).catch(function (err) {
+    var said = (err && err.message) || '';
+    // The browsers' own words for "that name isn't in the library" and for "the file didn't arrive".
+    var missing = /does not provide an export named '([^']+)'|Importing binding name '([^']+)' is not found/.exec(said);
+    var unfetched = /Failed to fetch dynamically imported module|error loading dynamically imported module|Importing a module script failed|Failed to resolve module specifier/i.test(said);
+    if (missing) showError('A library this component uses has nothing called "' + (missing[1] || missing[2]) + '". Ask for the component to be corrected.', err);
+    else if (unfetched) showError('A library this component uses could not be fetched (' + ${embed(fetched.join(', '))} + '). Libraries come from the internet (esm.sh): check the connection, and that the library name is spelled right.', err);
+    else showError('The component could not run:', err);
+  });
+})();
+</script></body></html>`;
+}
+
+/** A component that only uses React, Tailwind and lucide icons: everything comes from this PC. */
+function localReactPage(code: string): string {
   // The icon file is about half a megabyte, so it is only loaded for components that use it.
   const usesIcons = code.includes('lucide-react');
   return `${FRAME_HEAD}<style>html,body{margin:0}${FRAME_ERROR_STYLE}</style>
@@ -336,7 +623,10 @@ function reactPage(code: string): string {
 ${usesIcons ? `<script src="${RUNTIME}/lucide.js"></script>` : ''}
 <script>${FRAME_SHOW_ERROR}
 ${usesIcons ? LUCIDE_REACT : ''}
-window.addEventListener('error', function (e) { showError('The component stopped with an error:', e.error || e.message); });
+window.addEventListener('error', function (e) {
+  if (/^ResizeObserver loop/.test(e.message || '')) return;
+  showError('The component stopped with an error:', e.error || e.message);
+});
 try {
   var compiled = Babel.transform(${embed(code)}, {
     filename: 'artifact.tsx',

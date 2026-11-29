@@ -1,5 +1,17 @@
-import { isCoderModel } from '@/features/umbra/config/umbra';
+// The Alienware's two coding models (Umbra's Coder side). isCoderModel decides where a request is sent.
+export const CODER_MODELS = [
+  { id: 'primary-80b', name: 'Primary 80B: deep work' },
+  { id: 'assist-30b', name: 'Assist 30B: quick fixes' },
+] as const;
+export const isCoderModel = (id: unknown): boolean => CODER_MODELS.some((m) => m.id === id);
 
+// Models that have left the lists, and the one that replaced each. Flickers still set to an old one
+// are moved over when the database opens (core/db/db.ts).
+export const RETIRED_BOT_MODELS: Record<string, string> = {
+  'qwen3:14b': 'gemma4:12b', // the old Big Brain Fish
+  'qwen3:8b': 'qwen3.5:9b', // Quick Chatter Fish
+  'llama3.1:8b': 'qwen3.5:9b', // Little Chatter Fish
+};
 
 export const PAGE_MODELS = {
     chat: [

@@ -19,7 +19,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { LOCAL_WORKER, type GpuWorker } from '@/core/queue/gpu-workers';
 import type { GpuNeeds } from '@/core/queue/gpu/router';
-import { freeMemory, modelFiles, order, pickUp, ranOutOfMemory, upload, type ImageInfo, type Workflow } from '@/features/prism/server/comfy';
+import { freeMemory, modelFiles, order, pickUp, ranOutOfMemory, upload, type ImageInfo, type Workflow } from '@/core/queue/gpu/comfy-client';
 import type { EclipseQuality } from '@/features/eclipse/config';
 
 const RECIPE = 'figure-workflow.json';

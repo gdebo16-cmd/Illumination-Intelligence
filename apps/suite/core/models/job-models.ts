@@ -5,7 +5,7 @@
 // Change a default here and every Flicker, and later the canvas, follows.
 
 import { AUTO_MODEL, CLOUD_MODEL, KIMI_MODEL, PAGE_MODELS, isCloudModel } from '@/core/models/catalog';
-import { PRISM_MODELS, type PrismModelId } from '@/features/prism/config/models';
+import { PRISM_MODELS, type PrismModelId } from './painters';
 
 export type JobKind = 'image' | 'image_edit' | 'code_quick' | 'code_deep' | 'assistant_chat';
 

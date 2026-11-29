@@ -1,4 +1,5 @@
-// core/creators/prism.ts - Prism's picture actions as capabilities (make / edit), for Flickers now and the canvas later.
+// features/prism/server/capabilities.ts - Prism's picture actions as capabilities (make / edit), for Flickers now and
+// the canvas later. Prism offers them to the suite through its plugin (features/prism/plugin.ts).
 
 import { gpuQueue } from '@/core/queue/queue';
 import { generateImage, imageNeeds, type ImageRequest } from '@/features/prism/server/comfy';
@@ -8,8 +9,9 @@ import { PRISM_STYLES } from '@/features/prism/config/styles';
 import { customStyles } from '@/features/prism/server/lora/registry';
 import { JOB_MODELS, jobModel, type JobKind } from '@/core/models/job-models';
 import { findPrismModel } from '@/features/prism/config/models';
-import { params, str, type Capability, type CreatorContext } from './contract';
-import type { ToolResult } from '@/features/umbra/server/types';
+import { madeByFlicker } from '@/core/assets/assets';
+import { params, str, type Capability, type CreatorContext } from '@/core/creators/contract';
+import type { ToolResult } from '@/core/creators/types';
 
 const SHAPES: Record<string, { width: number; height: number }> = {
   square: { width: 1024, height: 1024 },
@@ -46,6 +48,8 @@ async function paint(kind: JobKind, a: Record<string, unknown>, ctx: CreatorCont
       throw new Error(/fetch failed|ECONNREFUSED/i.test(err.message) ? 'Prism can’t paint right now: ComfyUI isn’t running.' : err.message);
     });
   const saved = saveImage(ctx.userId, prompt, style, result, source ? { sourceId } : undefined);
+  // The picture is an asset (core/assets). When a Flicker asked for it, the index notes which one.
+  madeByFlicker(ctx.userId, saved.id, ctx.botId);
   return {
     output:
       `The picture is finished and is shown to the user in the chat (and saved to their Prism gallery). Picture id: ${saved.id} (painter: ${result.model}, seed ${result.seed}). ` +

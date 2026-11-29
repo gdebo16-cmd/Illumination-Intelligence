@@ -2,7 +2,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
-import { RETIRED_BOT_MODELS } from '@/features/umbra/config/umbra';
+import { RETIRED_BOT_MODELS } from '@/core/models/catalog';
 
 const DATA_DIR = path.join(process.cwd(), 'data');
 fs.mkdirSync(DATA_DIR, { recursive: true });

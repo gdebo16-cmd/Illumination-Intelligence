@@ -179,8 +179,10 @@ export interface ImageResult {
   machine: string;
 }
 
-// Shape of one box in the recipe file.
-export type Workflow = Record<string, { class_type: string; inputs: Record<string, unknown> }>;
+// The steps shared with Eclipse live in core (core/queue/gpu/comfy-client.ts). They are passed on from
+// here so Prism's own files keep one place to import from.
+import { askSafely, freeMemory, modelFiles, order, pickUp, ranOutOfMemory, upload, waitFor, type History, type Workflow } from '../../../core/queue/gpu/comfy-client.ts';
+export { freeMemory, modelFiles, order, pickUp, ranOutOfMemory, upload, waitFor, type ImageInfo, type Workflow } from '../../../core/queue/gpu/comfy-client.ts';
 
 // The model needs sizes in steps of 16 pixels, between 256 and 2048.
 const fitSize = (n: number) => Math.min(2048, Math.max(256, Math.round(n / 16) * 16));
@@ -247,13 +249,6 @@ function buildWorkflow(
   return { workflow, seed, width, height, model, expanding };
 }
 
-/** Every model file a recipe loads, read from its Load boxes (LOADERS is in core/queue/gpu/health.ts). */
-export function modelFiles(workflow: Workflow): string[] {
-  return Object.values(workflow)
-    .filter((box) => LOADERS[box.class_type])
-    .map((box) => String(box.inputs[LOADERS[box.class_type]]));
-}
-
 /**
  * What a picture job needs from a machine, for the GPU queue's router: the model's files and
  * about how much graphics memory it takes (vramGB in features/prism/config/models.ts).
@@ -304,131 +299,6 @@ export async function listModels(): Promise<ModelStatus[]> {
     return { ...model, ready: machines.length > 0, missing: machines.length ? [] : closest.missing, machines };
   });
 }
-
-/**
- * Step 0, UPLOAD (editing only): put the picture in ComfyUI's input folder, like the
- * "choose file to upload" button on a Load Image box. Returns the name to put in the recipe.
- */
-export async function upload(url: string, png: Buffer): Promise<string> {
-  const form = new FormData();
-  const name = `edit-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.png`;
-  form.append('image', new Blob([new Uint8Array(png)], { type: 'image/png' }), name);
-  form.append('subfolder', 'prism');
-  form.append('type', 'input');
-  const res = await fetch(`${url}/upload/image`, { method: 'POST', body: form, signal: AbortSignal.timeout(30_000) });
-  if (!res.ok) throw new Error(`ComfyUI wouldn't take the picture (${res.status}): ${await res.text()}`);
-  const data = (await res.json()) as { name: string; subfolder?: string };
-  return data.subfolder ? `${data.subfolder}/${data.name}` : data.name;
-}
-
-/**
- * Ask ComfyUI something that's safe to ask twice, and `read` the answer, with a time limit for
- * both. Tries up to 3 times if the network hiccups (the Alienware is on Wi-Fi). Only used for
- * questions and downloads, never for ORDER, which would paint the picture twice.
- */
-async function askSafely<T>(address: string, timeoutMs: number, step: string, read: (res: Response) => Promise<T>): Promise<T> {
-  for (let attempt = 1; ; attempt++) {
-    try {
-      return await read(await fetch(address, { signal: AbortSignal.timeout(timeoutMs) }));
-    } catch (err) {
-      if (attempt >= 3) throw new Error(`ComfyUI didn't answer (${step}): ${(err as Error).message}`);
-      console.warn(`ComfyUI didn't answer (${step}, try ${attempt} of 3); asking again.`);
-    }
-  }
-}
-
-/**
- * Step 1, ORDER: hand the recipe to ComfyUI. Returns the ticket number.
- * `extraData` rides along with the recipe: a cloud job's account key (features/prism/server/cloud.ts).
- */
-export async function order(url: string, workflow: Workflow, extraData?: Record<string, unknown>): Promise<string> {
-  const res = await fetch(`${url}/prompt`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ prompt: workflow, ...(extraData ? { extra_data: extraData } : {}) }),
-    signal: AbortSignal.timeout(15_000),
-  });
-  if (!res.ok) {
-    // ComfyUI explains what's wrong with the recipe (e.g. a missing model file).
-    throw new Error(`ComfyUI rejected the job (${res.status}): ${await res.text()}`);
-  }
-  const data = (await res.json()) as { prompt_id: string };
-  return data.prompt_id;
-}
-
-// What ComfyUI says about a finished picture: its file name and folder.
-export interface ImageInfo {
-  filename: string;
-  subfolder: string;
-  type: string;
-}
-
-// ComfyUI's notes on a ticket: how it went, and what each box that shows something produced
-// (a Save box lists pictures, a "Preview as Text" box lists text).
-type History = Record<string, {
-  status?: { status_str?: string; messages?: [string, { exception_message?: string; node_type?: string }][] };
-  outputs?: Record<string, { images?: ImageInfo[]; text?: string[] }>;
-}>;
-
-/**
- * Step 2, WAIT: ask about the ticket every half second until it's done.
- * `saveBox` is the box whose result we want (videos come out of a different box than pictures).
- */
-export async function waitFor(url: string, ticket: string, saveBox = BOX.save, timeoutSeconds = 300): Promise<ImageInfo> {
-  const giveUpAt = Date.now() + timeoutSeconds * 1000;
-
-  while (Date.now() < giveUpAt) {
-    // Each question gets 10 seconds (3 tries); no answer means the machine has dropped off the network.
-    const history = await askSafely(`${url}/history/${ticket}`, 10_000, 'is the job done?', async (res) => {
-      if (!res.ok) throw new Error(`it answered ${res.status}`);
-      return (await res.json()) as History;
-    });
-    const job = history[ticket];
-
-    // An empty answer means "not ready yet".
-    if (job) {
-      if (job.status?.status_str === 'error') {
-        const problem = job.status.messages?.find(([kind]) => kind === 'execution_error')?.[1];
-        throw new Error(`ComfyUI failed in ${problem?.node_type ?? 'a step'}: ${problem?.exception_message ?? 'unknown error'}`);
-      }
-      const picture = job.outputs?.[saveBox]?.images?.[0];
-      if (picture) return picture;
-    }
-
-    await new Promise((resolve) => setTimeout(resolve, 500));
-  }
-  throw new Error(`ComfyUI didn't finish within ${timeoutSeconds} seconds.`);
-}
-
-/** Step 3, PICK UP: download the finished picture (over the network, from whichever machine made it). */
-export async function pickUp(url: string, info: ImageInfo, timeoutMs = 15_000): Promise<Buffer> {
-  const query = new URLSearchParams({ filename: info.filename, subfolder: info.subfolder, type: info.type });
-  // The picture is already made, so a slow download is simply asked for again.
-  return askSafely(`${url}/view?${query}`, timeoutMs, 'downloading the result', async (res) => {
-    if (!res.ok) throw new Error(`it answered ${res.status}`);
-    return Buffer.from(await res.arrayBuffer());
-  });
-}
-
-/**
- * Ask ComfyUI to unload its models and give the memory back. The video model is big (10 GB)
- * and didn't fit next to the picture models, so videos clear the way first and tidy up after.
- */
-export async function freeMemory(url: string): Promise<void> {
-  await fetch(`${url}/free`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ unload_models: true, free_memory: true }),
-    signal: AbortSignal.timeout(10_000),
-  });
-}
-
-/**
- * True when ComfyUI failed because Windows had no memory left to load the model. It shows up
- * as "HostBuffer.read_file_slice failed" (Windows error 1450), and happens when a lot of other
- * programs are open or ComfyUI is still holding models from earlier.
- */
-export const ranOutOfMemory = (err: unknown) => /read_file_slice|error=1450/i.test((err as Error)?.message ?? '');
 
 /**
  * All the steps together: describe (or hand over) a picture, get the PNG back.
@@ -499,7 +369,7 @@ async function paintPicture(request: ImageRequest, worker: GpuWorker, url: strin
   const { workflow, seed, width, height, model, expanding } = buildWorkflow(request, uploadedName);
   const paint = async () => {
     const ticket = await order(url, workflow);
-    const image = await pickUp(url, await waitFor(url, ticket));
+    const image = await pickUp(url, await waitFor(url, ticket, BOX.save));
     // With the expander on, also fetch what it wrote, to show under the picture.
     const expandedPrompt = expanding ? await textFrom(url, ticket, BOX.told) : null;
     return { image, expandedPrompt };

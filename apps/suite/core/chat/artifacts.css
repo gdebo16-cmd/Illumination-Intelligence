@@ -1,5 +1,5 @@
-/* Artifacts: the cards in a chat, the panel beside it, Lumen's sidebar list and Umbra's
-   Artifacts page (core/chat/documents.tsx). */
+/* Artifacts: the cards in a chat, the panel beside it, a sidebar list and Umbra's
+   Artifacts page (core/chat/documents.tsx, features/umbra/components/Artifacts.tsx). */
 
 /* #region documents: cards in the chat and the panel beside it (core/chat/documents.tsx) */
 :root {
@@ -12,7 +12,8 @@
   --doc-accent: var(--bot-color, #8f93ff);
 }
 .document-card {
-  /* Per-kind tile colors: a vertical gradient, darker at the bottom, and a lighter icon tint. */
+  /* Per-kind colors: the lighter tint colors the symbol on the front page; the gradient pair is the
+     colored window behind the pages on the Artifacts page. */
   --doc-tile-top: #1e4d8c;
   --doc-tile-bottom: #0a1630;
   --doc-tile-icon: #8eb8f0;
@@ -54,19 +55,65 @@
 .artifact-button.is-markdown {
   --doc-tile-top: #1e4d8c; --doc-tile-bottom: #0a1630; --doc-tile-icon: #8eb8f0;
   --doc-tile-icon-mask: url(/artifact-icons/document.svg); }
-/* Tall 3:4 tile: rounded at the top, runs off the card's bottom edge and is clipped by it. */
+/* The thumbnail: two stacked pages (ArtifactThumb in core/chat/documents.tsx). Each sheet is a
+   "document-leaf"; "document-page" is taken, it is the open document in the panel further down. They run off the
+   card's bottom edge and are clipped by it. The back page peeks out, turned a little; the front
+   page carries the kind's symbol in the kind's color and a few grey lines. */
 .document-thumb {
-  display: grid; place-items: center; flex-shrink: 0;
+  position: relative; flex-shrink: 0;
   width: 4.4rem; height: 5.85rem;
-  background: linear-gradient(180deg, var(--doc-tile-top) 0%, var(--doc-tile-bottom) 100%);
-  border-radius: 1rem 1rem 0.7rem 0.7rem;
-  color: var(--doc-tile-icon);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.14); }
+  color: var(--doc-tile-icon); }
+.document-leaf {
+  position: absolute;
+  border: 1px solid rgb(255 255 255 / 0.14); border-bottom: none;
+  border-radius: 0.6rem 0.6rem 0 0;
+  transform-origin: 50% 100%;
+  /* The spring at the end (the 1.4) lets a page settle a touch past where it stops. */
+  transition: transform 0.4s cubic-bezier(0.3, 1.4, 0.5, 1);
+  /* Arrive once, when the card first shows: each page slides up into place. With "backwards" the
+     animation only sets where a page starts, so the hover moves below still work afterwards. */
+  animation: doc-page-in 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
+.document-leaf-back {
+  inset: 0.3rem 1rem 0 0;
+  background: #2a2c35;
+  transform: rotate(-5deg); }
+.document-leaf-front {
+  inset: 0.7rem 0 0 0.75rem;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 0.45rem;
+  padding: 0.6rem 0.5rem 0;
+  overflow: hidden;
+  background: #353741;
+  box-shadow: -3px 3px 10px rgb(0 0 0 / 0.35);
+  animation-delay: 70ms; }
+@keyframes doc-page-in { from { opacity: 0; transform: translateY(12px); } }
+/* Under the pointer the pages fan apart: the back one swings out, the front one lifts. */
+.document-card:hover .document-leaf-back,
+.document-card:focus-visible .document-leaf-back { transform: rotate(-11deg) translate(-3px, -1px); }
+.document-card:hover .document-leaf-front,
+.document-card:focus-visible .document-leaf-front { transform: translateY(-4px) rotate(2.5deg); }
 .document-thumb-icon {
-  display: block; width: 24px; height: 24px;
+  display: block; flex-shrink: 0; width: 20px; height: 20px;
   background-color: currentColor;
   -webkit-mask: var(--doc-tile-icon-mask) center / contain no-repeat;
   mask: var(--doc-tile-icon-mask) center / contain no-repeat; }
+/* The grey lines that stand for writing on a small page. */
+.document-page-lines { display: flex; flex-direction: column; gap: 0.28rem; width: 100%; }
+.document-page-lines i { display: block; height: 2px; border-radius: 1px; background: rgb(255 255 255 / 0.24); }
+.document-page-lines i:nth-child(2) { width: 72%; }
+.document-page-lines i:nth-child(3) { width: 88%; }
+/* On the Artifacts page the front page shows the start of the real thing (has-preview). */
+.document-page-heading {
+  font-family: Georgia, 'Times New Roman', serif; font-weight: 600; font-size: 0.78rem; line-height: 1.2;
+  color: #f1f2f6;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.document-page-text {
+  display: flex; flex-direction: column; gap: 0.2rem; width: 100%;
+  font-size: 0.5rem; line-height: 1.35; color: #a9acba; }
+.document-page-text > span { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+.document-page-text.is-mono {
+  gap: 0.08rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.44rem; color: #b9c4d6; }
+.document-page-text.is-mono > span { display: block; white-space: pre; text-overflow: clip; }
 .document-icon { display: block; flex-shrink: 0; }
 .document-card-text {
   display: flex; flex-direction: column; gap: 0.22rem;
@@ -179,6 +226,12 @@
   margin: 0; padding: 1.25rem 1.5rem 3rem;
   font: 0.85rem/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   color: #d6d8e4; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* Pages that fade out under the logo do it with a mask on <main> (core/shell/styles/shell.css). A
+   mask hides everything outside the masked box, the panel included: on a wide screen <main> narrows
+   to make room and the panel, sitting beside it, was not drawn at all. So while a panel is open the
+   page it belongs to goes without its fade. */
+header ~ main.umbra:not(.umbra-chat):has(.document-panel),
+header ~ main.prism:has(.document-panel) { -webkit-mask-image: none; mask-image: none; }
 /* Wide screens: the panel sits beside the chat, which narrows to make room. */
 @media (min-width: 1024px) {
   body:has(.document-panel) .site-container { width: calc(100dvw - var(--doc-panel-w)); }
@@ -228,9 +281,10 @@
   gap: 0.65rem;
   padding: 0.4rem 0.5rem 0 0.4rem;
   border-radius: 0.9rem; }
-.sidebar .artifact-list .document-thumb {
-  width: 2.4rem; height: 3.2rem;
-  border-radius: 0.6rem 0.6rem 0.4rem 0.4rem; }
+.sidebar .artifact-list .document-thumb { width: 2.4rem; height: 3.2rem; }
+.sidebar .artifact-list .document-leaf-back { inset: 0.2rem 0.6rem 0 0; }
+.sidebar .artifact-list .document-leaf-front { inset: 0.45rem 0 0 0.45rem; padding: 0.35rem 0.3rem 0; }
+.sidebar .artifact-list .document-page-lines { display: none; }
 .sidebar .artifact-list .document-thumb-icon { width: 16px; height: 16px; }
 .sidebar .artifact-list .document-card-text { padding-bottom: 0.4rem; gap: 0.1rem; }
 .sidebar .artifact-list .document-card-title { font-size: 0.9rem; }
@@ -243,22 +297,226 @@
   font-size: 0.8rem;
   color: #9a9cb8;
   white-space: normal; }
-/* Umbra's Artifacts page: the same tile card as in chat, full width, with actions under the text. */
-.umbra-inbox > .umbra-artifact {
-  background: none;
-  border: none;
-  border-radius: 0;
-  overflow: visible; }
-.umbra-inbox .document-card { max-width: none; margin: 0; }
-.umbra-artifact-actions {
-  margin-top: 0;
-  padding: 0.4rem 1.25rem 0.15rem 6.25rem; }
+/* ---- Umbra's Artifacts page (features/umbra/components/Artifacts.tsx) ---- */
+/* The heading, then one bar: tabs on the left, and search, sort, grid/list and "new" on the right. */
+.artifact-heading { margin: 0.25rem 0 1rem; font-family: Georgia, 'Times New Roman', serif; font-size: 2rem; font-weight: 500; }
+.artifact-bar { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 1.25rem; }
+.artifact-tabs { display: flex; gap: 0.15rem; flex-wrap: wrap; }
+.artifact-tabs button {
+  padding: 0.4rem 0.8rem; font: inherit; font-size: 0.92rem;
+  color: #c9cbd6; background: transparent;
+  border: none; border-radius: 0.6rem; cursor: pointer; }
+.artifact-tabs button:hover { color: #fff; }
+.artifact-tabs button[aria-pressed="true"] { color: #fff; background: rgb(255 255 255 / 0.12); }
+.artifact-tools { position: relative; display: flex; align-items: center; gap: 0.15rem; margin-left: auto; }
+.artifact-tool {
+  display: grid; place-items: center;
+  width: 2.25rem; height: 2.25rem; padding: 0;
+  color: #d9dbe5; background: transparent;
+  border: none; border-radius: 0.6rem; cursor: pointer; text-decoration: none; }
+.artifact-tool:hover, .artifact-tool[aria-expanded="true"], .artifact-tool[aria-pressed="true"] { background: rgb(255 255 255 / 0.1); color: #fff; }
+/* A dot on the sort button when the list is narrowed to one Flicker. */
+.artifact-tool.is-narrowed { position: relative; }
+.artifact-tool.is-narrowed::after {
+  content: ''; position: absolute; top: 0.3rem; right: 0.3rem;
+  width: 7px; height: 7px; border-radius: 50%; background: var(--bot-color, #8f93ff); }
+.artifact-search {
+  width: min(16rem, 46vw); padding: 0.4rem 0.7rem; font: inherit; font-size: 0.9rem;
+  color: #fff; background: rgb(255 255 255 / 0.06);
+  border: 1px solid rgb(255 255 255 / 0.14); border-radius: 0.6rem; }
+.artifact-menu {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 20;
+  min-width: 13rem; max-height: 60vh; overflow-y: auto; padding: 0.35rem;
+  display: flex; flex-direction: column;
+  background: var(--doc-raised);
+  border: 1px solid rgb(255 255 255 / 0.12); border-radius: 0.75rem;
+  box-shadow: 0 14px 34px rgb(0 0 0 / 0.5);
+  animation: artifact-menu-in 0.14s ease-out; }
+@keyframes artifact-menu-in { from { opacity: 0; transform: translateY(-4px); } }
+.artifact-menu-label { padding: 0.45rem 0.65rem 0.2rem; font-size: 0.72rem; letter-spacing: 0.04em; text-transform: uppercase; color: #8b8e99; }
+.artifact-menu button {
+  display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+  padding: 0.5rem 0.65rem; font: inherit; font-size: 0.88rem; text-align: left;
+  color: var(--doc-text); background: transparent;
+  border: none; border-radius: 0.5rem; cursor: pointer; }
+.artifact-menu button:hover { background: rgb(255 255 255 / 0.08); }
+.artifact-menu button[aria-pressed="true"]::after { content: '✓'; color: var(--bot-color, #8f93ff); }
+
+/* "Make something new": a row of colored tiles, one per kind of thing, that slides sideways. The
+   colors and symbols are the kinds' own (the .artifact-button.is-* rules at the top of this file). */
+.artifact-new { margin: 0 0 1.75rem; }
+.artifact-new-heading { margin: 0 0 0.6rem; font-size: 0.85rem; font-weight: 500; color: #9a9cab; }
+.artifact-new-frame { position: relative; }
+.artifact-new-row {
+  display: flex; gap: 0.75rem;
+  overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none;
+  /* Room for a tile to lift without being cut off by the row's edge. */
+  padding: 6px 2px 2px; margin: -6px -2px -2px; }
+.artifact-new-row::-webkit-scrollbar { display: none; }
+.artifact-new-tile {
+  flex: 0 0 9.75rem; scroll-snap-align: start;
+  display: flex; flex-direction: column; gap: 0.45rem;
+  color: #e8e8ee; text-decoration: none;
+  animation: artifact-tile-in 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+  animation-delay: calc(var(--i, 0) * 50ms); }
+.artifact-new-color {
+  position: relative; overflow: hidden;
+  display: grid; place-items: center;
+  height: 6.75rem; border-radius: 0.9rem;
+  color: var(--doc-tile-icon);
+  background: linear-gradient(160deg, var(--doc-tile-top) 0%, color-mix(in srgb, var(--doc-tile-top) 55%, var(--doc-tile-bottom)) 100%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.16);
+  transition: transform 0.3s cubic-bezier(0.3, 1.4, 0.5, 1), box-shadow 0.3s ease, filter 0.3s ease; }
+.artifact-new-color .document-thumb-icon { width: 38px; height: 38px; transition: transform 0.35s cubic-bezier(0.3, 1.6, 0.5, 1); }
+/* A soft glow that drifts across the tile, so the row is never quite still. */
+.artifact-new-color::before {
+  content: ''; position: absolute; inset: -40%;
+  background: radial-gradient(circle at 30% 30%, rgb(255 255 255 / 0.22), transparent 55%);
+  animation: artifact-new-drift 9s ease-in-out infinite alternate;
+  animation-delay: calc(var(--i, 0) * -1.3s); }
+@keyframes artifact-new-drift { from { transform: translate(-12%, -8%); } to { transform: translate(22%, 16%); } }
+.artifact-new-tile:hover .artifact-new-color,
+.artifact-new-tile:focus-visible .artifact-new-color { transform: translateY(-4px); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.2), 0 12px 24px rgb(0 0 0 / 0.4); filter: brightness(1.12); }
+.artifact-new-tile:hover .document-thumb-icon,
+.artifact-new-tile:focus-visible .document-thumb-icon { transform: scale(1.15) rotate(-6deg); }
+.artifact-new-tile:focus-visible { outline: none; }
+.artifact-new-tile:focus-visible .artifact-new-color { outline: 2px solid #fff; outline-offset: 2px; }
+.artifact-new-name { font-size: 0.95rem; padding-left: 0.15rem; }
+/* The round arrows at the row's ends, shown only when there are tiles out of sight on that side. */
+.artifact-new-arrow {
+  position: absolute; top: calc(6.75rem / 2 + 6px); transform: translateY(-50%);
+  display: grid; place-items: center;
+  width: 2.25rem; height: 2.25rem; padding: 0;
+  color: #fff; background: rgb(30 31 38 / 0.92);
+  border: 1px solid rgb(255 255 255 / 0.2); border-radius: 50%;
+  box-shadow: 0 6px 16px rgb(0 0 0 / 0.45); cursor: pointer; }
+.artifact-new-arrow:hover { background: rgb(52 54 66 / 0.96); }
+.artifact-new-arrow.is-next { right: -0.5rem; }
+.artifact-new-arrow.is-back { left: -0.5rem; }
+
+/* Grid view: each tile is a colored window (one color per kind) with the two pages in it, and the
+   name, kind and date underneath. */
+.artifact-grid {
+  list-style: none; margin: 0; padding: 0;
+  display: grid; gap: 1.5rem 1.25rem;
+  /* As many columns as fit, each at least 15rem wide: one on a phone, three on a desktop. */
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); }
+.artifact-tile {
+  position: relative;
+  display: flex; flex-direction: column;
+  overflow: hidden;
+  background: rgb(26 27 32 / 0.92);
+  border: 1px solid rgb(255 255 255 / 0.1); border-radius: 0.9rem;
+  transition: border-color 0.25s ease, box-shadow 0.25s ease;
+  /* Arrive one after another: each tile starts 40ms after the one before it (--i is set in Artifacts.tsx). */
+  animation: artifact-tile-in 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+  animation-delay: calc(var(--i, 0) * 40ms); }
+@keyframes artifact-tile-in { from { opacity: 0; transform: translateY(14px) scale(0.98); } }
+.artifact-tile:hover,
+.artifact-tile:focus-within { border-color: rgb(255 255 255 / 0.24); box-shadow: 0 14px 30px rgb(0 0 0 / 0.4); }
+/* The card inside a tile gives up its own frame: the tile is the frame. */
+.artifact-tile .document-card {
+  flex: 1; flex-direction: column; align-items: stretch; gap: 0;
+  max-width: none; margin: 0; padding: 0;
+  background: none; backdrop-filter: none; border: none; border-radius: 0; }
+.artifact-tile .document-card:active { transform: none; }
+/* The ring for keyboard focus is drawn inside the card: the tile clips anything outside its edge. */
+.artifact-tile .document-card:focus-visible { outline: 2px solid var(--bot-color, #8f93ff); outline-offset: -2px; border-radius: 0.9rem; }
+/* The colored window. The pages are bigger here and sit in the middle. */
+.artifact-tile .document-thumb {
+  width: 100%; height: 10.5rem; overflow: hidden;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--doc-tile-top) 78%, #000) 0%, var(--doc-tile-bottom) 130%); }
+.artifact-tile .document-leaf { border-radius: 0.75rem 0.75rem 0 0; }
+.artifact-tile .document-leaf-back { inset: 1.2rem 13% 0 17%; background: #1c1d22; transform: rotate(3deg) translateX(8px); }
+.artifact-tile .document-leaf-front {
+  inset: 1.75rem 15% 0 15%;
+  gap: 0.4rem; padding: 0.85rem 0.9rem 0;
+  background: #24252b;
+  box-shadow: 0 -2px 18px rgb(0 0 0 / 0.4);
+  /* The tile's place in line, plus a beat, so its pages rise just after the tile itself arrives. */
+  animation-delay: calc(var(--i, 0) * 40ms + 120ms); }
+.artifact-tile .document-leaf-back { animation-delay: calc(var(--i, 0) * 40ms + 60ms); }
+.artifact-tile .document-card:hover .document-leaf-back,
+.artifact-tile .document-card:focus-visible .document-leaf-back { transform: rotate(7deg) translate(16px, -4px); }
+.artifact-tile .document-card:hover .document-leaf-front,
+.artifact-tile .document-card:focus-visible .document-leaf-front { transform: translateY(-8px) rotate(-1.5deg); }
+/* A page with nothing written on it (a picture) shows the kind's symbol, large, in the middle. */
+.artifact-tile .document-leaf-front:has(> .document-thumb-icon) { align-items: center; justify-content: center; padding-bottom: 1rem; }
+.artifact-tile .document-thumb-icon { width: 40px; height: 40px; }
+/* A picture fills its page, on a light checkerboard so see-through parts read as see-through. */
+.document-leaf-front.is-picture {
+  padding: 0.5rem;
+  align-items: center; justify-content: center;
+  background-color: #e9e9ee;
+  background-image: conic-gradient(#dcdce2 25%, transparent 0 50%, #dcdce2 0 75%, transparent 0);
+  background-size: 14px 14px; }
+.document-page-image { max-width: 100%; max-height: 100%; min-height: 0; object-fit: contain; }
+.artifact-tile .document-page-lines { display: none; }
+.artifact-tile .document-card-text { align-self: stretch; gap: 0.15rem; padding: 0.8rem 1rem 0.85rem; }
+.artifact-tile .document-card-title { font-size: 1rem; font-weight: 500; }
+.artifact-tile .document-card-subtitle { font-size: 0.82rem; font-weight: 400; }
+/* The actions wait in the tile's top corner and show when the pointer is over the tile, or it is
+   reached with the keyboard. On a touch screen there is no pointer to wait for, so they always show. */
+.artifact-tile-actions {
+  position: absolute; top: 0.5rem; right: 0.5rem; margin: 0;
+  display: flex; gap: 0.3rem;
+  opacity: 0; transition: opacity 0.2s ease; }
+.artifact-tile:hover .artifact-tile-actions,
+.artifact-tile:focus-within .artifact-tile-actions { opacity: 1; }
+.artifact-tile-actions a,
+.artifact-tile-actions button {
+  padding: 0.3rem 0.6rem; font: inherit; font-size: 0.75rem; text-decoration: none;
+  color: #fff; background: rgb(12 13 17 / 0.78); backdrop-filter: blur(8px);
+  border: 1px solid rgb(255 255 255 / 0.2); border-radius: 0.5rem; cursor: pointer; }
+.artifact-tile-actions a:hover,
+.artifact-tile-actions button:hover { background: rgb(40 42 52 / 0.92); }
+@media (hover: none) { .artifact-tile-actions { opacity: 1; } }
+
+/* List view: one row each, the chat card laid flat, with its actions at the end of the row. */
+.artifact-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+.artifact-rows .artifact-tile { flex-direction: row; align-items: center; }
+.artifact-rows .document-card { flex-direction: row; align-items: flex-start; gap: 1rem; padding: 0.55rem 1rem 0 0.7rem; overflow: hidden; }
+.artifact-rows .document-thumb { width: 3.4rem; height: 4.2rem; background: none; overflow: visible; }
+.artifact-rows .document-leaf { border-radius: 0.5rem 0.5rem 0 0; }
+.artifact-rows .document-leaf-back { inset: 0.3rem 0.8rem 0 0; background: #23252c; transform: rotate(-5deg); }
+.artifact-rows .document-leaf-front { inset: 0.6rem 0 0 0.6rem; padding: 0.5rem 0.4rem 0; background: #2c2e36; box-shadow: -3px 3px 10px rgb(0 0 0 / 0.35); }
+.artifact-rows .document-card:hover .document-leaf-back,
+.artifact-rows .document-card:focus-visible .document-leaf-back { transform: rotate(-11deg) translate(-3px, -1px); }
+.artifact-rows .document-card:hover .document-leaf-front,
+.artifact-rows .document-card:focus-visible .document-leaf-front { transform: translateY(-4px) rotate(2.5deg); }
+.artifact-rows .document-leaf-front:has(> .document-thumb-icon) { align-items: flex-start; justify-content: flex-start; padding-bottom: 0; }
+.artifact-rows .document-thumb-icon { width: 16px; height: 16px; }
+.artifact-rows .document-page-lines { display: flex; }
+.artifact-rows .document-card-text { align-self: center; padding: 0 0 0.55rem; }
+.artifact-rows .artifact-tile-actions { position: static; opacity: 1; padding-right: 0.75rem; flex-shrink: 0; }
+.artifact-rows .artifact-tile-actions a,
+.artifact-rows .artifact-tile-actions button { background: transparent; backdrop-filter: none; }
+@media (max-width: 600px) {
+  .artifact-heading { font-size: 1.6rem; }
+  /* The tabs stay on one line and slide sideways, so the buttons keep their place beside them. */
+  .artifact-bar { flex-wrap: nowrap; }
+  .artifact-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; min-width: 0; }
+  .artifact-tabs button { flex-shrink: 0; }
+  .artifact-tools { flex-shrink: 0; }
+  .artifact-search { position: absolute; right: 0; top: calc(100% + 6px); z-index: 19; width: min(20rem, 88vw); background: var(--doc-raised); }
+  .artifact-rows .artifact-tile { flex-direction: column; align-items: stretch; }
+  .artifact-rows .artifact-tile-actions { padding: 0 0.75rem 0.6rem; } }
 .umbra-chat-name {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis; }
-@media (max-width: 768px) {
-  .umbra-artifact-actions { padding-left: 1rem; } }
+/* People who ask their device for less motion get the pages and tiles with no movement. */
+@media (prefers-reduced-motion: reduce) {
+  .document-leaf, .artifact-tile, .artifact-menu, .artifact-new-tile, .artifact-new-color::before { animation: none; transition: none; }
+  .artifact-new-color, .artifact-new-color .document-thumb-icon { transition: none; }
+  .artifact-new-tile:hover .artifact-new-color, .artifact-new-tile:focus-visible .artifact-new-color,
+  .artifact-new-tile:hover .document-thumb-icon, .artifact-new-tile:focus-visible .document-thumb-icon { transform: none; }
+  .document-card:hover .document-leaf-back, .document-card:focus-visible .document-leaf-back { transform: rotate(-5deg); }
+  .document-card:hover .document-leaf-front, .document-card:focus-visible .document-leaf-front { transform: none; }
+  .artifact-tile .document-card:hover .document-leaf-back, .artifact-tile .document-card:focus-visible .document-leaf-back { transform: rotate(3deg) translateX(8px); }
+  .artifact-tile .document-card:hover .document-leaf-front, .artifact-tile .document-card:focus-visible .document-leaf-front { transform: none; }
+  .artifact-rows .document-card:hover .document-leaf-back, .artifact-rows .document-card:focus-visible .document-leaf-back { transform: rotate(-5deg); }
+  .artifact-rows .document-card:hover .document-leaf-front, .artifact-rows .document-card:focus-visible .document-leaf-front { transform: none; } }
 /* #endregion artifacts */
 
 /* Print / PDF: just the document, dark on white. */

@@ -1,0 +1,29 @@
+import { connection, NextResponse } from 'next/server';
+import { getCurrentUserId, noProfile } from '@/core/db/user';
+import { ASSET_TYPES, assetRelatives, getAsset, listAssets, type AssetType } from '@/core/assets/assets';
+
+// GET /api/assets[?type=image|video|font|figure|…][&plugin=prism|eclipse|astra][&limit=200]
+//   The signed-in profile's assets from every creator, newest first (core/assets/assets.ts).
+// GET /api/assets?id=<asset id>
+//   One asset, with what it was made from (parents) and what was made from it (children).
+export async function GET(req: Request) {
+  // Run on every request, so something just made always shows up.
+  await connection();
+  const userId = await getCurrentUserId();
+  if (!userId) return noProfile();
+
+  const params = new URL(req.url).searchParams;
+  const id = params.get('id');
+  if (id) {
+    const asset = getAsset(userId, id);
+    if (!asset) return NextResponse.json({ error: 'That asset wasn’t found.' }, { status: 404 });
+    return NextResponse.json({ asset, ...assetRelatives(userId, id) });
+  }
+
+  const type = params.get('type');
+  if (type && !ASSET_TYPES.includes(type as AssetType)) {
+    return NextResponse.json({ error: `type must be one of: ${ASSET_TYPES.join(', ')}.` }, { status: 400 });
+  }
+  const limit = Number(params.get('limit')) || undefined;
+  return NextResponse.json(listAssets(userId, { type: (type as AssetType) || undefined, plugin: params.get('plugin') || undefined, limit }));
+}

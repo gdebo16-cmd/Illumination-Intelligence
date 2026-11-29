@@ -17,7 +17,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import db from '@/core/db/db';
 import { gpuQueue } from '@/core/queue/queue';
-import { ranOutOfMemory } from '@/features/prism/server/comfy';
+import { ranOutOfMemory } from '@/core/queue/gpu/comfy-client';
 import { findEclipseQuality, type EclipseQualityId } from '@/features/eclipse/config';
 import { cleanEdits, type EclipseEdits } from '@/features/eclipse/config';
 import { figureNeeds, makeFigure } from './figure';

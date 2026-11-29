@@ -1,28 +1,24 @@
 'use client';
 
-// The Flicker template, moved here from Halo: make the animation a Flicker looks like. It uses
-// Halo's template engine (features/halo/server/templates.ts) and its preview and controls, then saves the
-// animation as a look (POST /api/umbra/looks) and carries on to the "create a Flicker" form for
-// the side of Umbra you came from: everyday Flickers, or Coders.
+// The Flicker template as a look maker: make the animation a Flicker looks like. It uses Halo's
+// template engine (features/halo/server/templates.ts) and its preview and controls. What happens to
+// the finished animation is up to the host around it (core/creators/look-maker.tsx): on
+// /umbra/looks/new that is Umbra, which saves it as a look and carries on to the Flicker form.
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
-import LottiePreview from '@/features/halo/components/LottiePreview';
-import TemplateControls from '@/features/halo/components/TemplateControls';
+import { useLookMakerHost } from '@/core/creators/look-maker';
 import { defaultValues, FLICKER_TEMPLATE, type LayerOptions, type TemplateLayers, type TemplateValues } from '@/features/halo/server/templates';
-import { useUmbraMode } from './UmbraShell';
+import LottiePreview from './LottiePreview';
+import TemplateControls from './TemplateControls';
 
 const ONLY_FLICKER = [FLICKER_TEMPLATE] as const;
 
-export default function FlickerMaker() {
-  const router = useRouter();
-  // Which side of Umbra the look is for (the Helper/Coder switch): it decides where "Use this look" goes.
-  const [mode] = useUmbraMode();
-  const coder = mode === 'coder';
-  // Until you type a name, it follows the side you're on.
+export default function LookMaker() {
+  const host = useLookMakerHost();
+  // Until you type a name, it follows the host's (for Umbra: the side you're on).
   const [typedName, setName] = useState<string | null>(null);
-  const name = typedName ?? (coder ? 'Coder' : 'Flicker');
+  const name = typedName ?? host.defaultName;
   // useMemo/useState so the defaults are one object; a new one each render would restart the preview.
   const [values, setValues] = useState<TemplateValues>(() => defaultValues(FLICKER_TEMPLATE));
   const [layers, setLayers] = useState<TemplateLayers>({});
@@ -39,14 +35,7 @@ export default function FlickerMaker() {
     setSaving(true);
     setError('');
     try {
-      const res = await fetch('/api/umbra/looks', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ animation, color: String(values.color ?? '#a77bff') }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? 'Could not save the look.');
-      router.push(`/umbra/new?${coder ? 'mode=coder&' : ''}look=${encodeURIComponent(data.look)}`);
+      await host.save(animation, String(values.color ?? '#a77bff'));
     } catch (err) {
       setError((err as Error).message);
       setSaving(false);
@@ -62,7 +51,7 @@ export default function FlickerMaker() {
           {saving ? 'Saving...' : 'Use this look'}
         </button>
         {error && <p className="halo-note" role="alert">{error}</p>}
-        <Link href="/umbra" className="umbra-back">Back to Umbra</Link>
+        <Link href={host.back.href} className="umbra-back">{host.back.label}</Link>
       </section>
       <div className="halo-controls">
         <TemplateControls template={FLICKER_TEMPLATE} templates={ONLY_FLICKER} values={values} layers={layers} onChange={changeValue} onLayerChange={changeLayer} />

@@ -40,6 +40,11 @@ export interface ArtifactSummary {
   sourceName: string;
   title: string;
   size: number;
+  /**
+   * The start of it, for the small preview on the Artifacts page. For a web page: its title on the
+   * first line, then its first words. For a small picture: the whole picture.
+   */
+  preview: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -59,6 +64,7 @@ interface Row {
   source_name: string;
   title: string;
   size: number;
+  preview?: string;
   content?: string;
   createdAt: string;
   updatedAt: string;
@@ -67,6 +73,46 @@ interface Row {
 const MAX_TITLE = 200;
 // About 500 KB of text: far more than any reply, but stops a runaway file filling the database.
 const MAX_CONTENT = 500_000;
+
+// How much of an artifact the list carries for its small preview (ArtifactThumb in core/chat/documents.tsx):
+//   - a picture: all of it, when it is small enough, so the preview can be the picture itself;
+//   - a web page: a long start, because a page opens with styling and its words come later;
+//   - anything else: the first few hundred characters.
+const PREVIEW_CHARS = 700;
+const PREVIEW_PICTURE_CHARS = 12_000;
+const PREVIEW_SQL = `CASE
+    WHEN format = 'svg' THEN (CASE WHEN length(content) <= ${PREVIEW_PICTURE_CHARS} THEN content ELSE '' END)
+    WHEN format = 'html' THEN substr(content, 1, 20000)
+    ELSE substr(content, 1, ${PREVIEW_CHARS}) END`;
+
+/** A web page's preview is cut down here to its title and its first words, so the list stays small. */
+function previewOf(format: ArtifactFormat, start: string): string {
+  if (format !== 'html') return start;
+  // Web pages write some characters as codes ("&amp;" for "&"). Turn the common ones back; drop the rest.
+  const readable = (text: string) =>
+    text
+      .replace(/&nbsp;/g, ' ')
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;|&apos;/g, "'")
+      .replace(/&(?!amp;)[a-z]+;|&#\d+;/gi, ' ')
+      .replace(/&amp;/g, '&');
+  const title = readable(/<title[^>]*>([^<]*)<\/title>/i.exec(start)?.[1] ?? '').replace(/\s+/g, ' ').trim();
+  const words = readable(
+    start
+      .replace(/<(style|script|head|svg)\b[\s\S]*?(<\/\1>|$)/gi, ' ')
+      .replace(/<!--[\s\S]*?(-->|$)/g, ' ')
+      .replace(/<\/(p|div|h[1-6]|li|section|header|footer|tr|button|label|summary)>|<br\s*\/?>/gi, '\n')
+      .replace(/<[^>]*>?/g, ' '),
+  )
+    .split('\n')
+    .map((line) => line.replace(/\s+/g, ' ').trim())
+    .filter((line) => line.length > 2)
+    .join('\n')
+    .slice(0, PREVIEW_CHARS);
+  return `${title}\n${words}`;
+}
 
 const toSummary = (r: Row): ArtifactSummary => ({
   id: r.id,
@@ -79,6 +125,7 @@ const toSummary = (r: Row): ArtifactSummary => ({
   sourceName: r.source_name,
   title: r.title,
   size: r.size,
+  preview: previewOf(r.format, r.preview ?? ''),
   createdAt: r.createdAt,
   updatedAt: r.updatedAt,
 });
@@ -141,13 +188,13 @@ export function listArtifacts(userId: string, app: ArtifactApp, sourceId?: strin
     sourceId
       ? db
           .prepare(
-            `SELECT id, app, kind, format, language, source_kind, source_id, source_name, title, length(content) AS size, createdAt, updatedAt
+            `SELECT id, app, kind, format, language, source_kind, source_id, source_name, title, length(content) AS size, ${PREVIEW_SQL} AS preview, createdAt, updatedAt
              FROM Artifact WHERE user_id = ? AND app = ? AND source_id = ? ORDER BY updatedAt DESC`,
           )
           .all(userId, app, sourceId)
       : db
           .prepare(
-            `SELECT id, app, kind, format, language, source_kind, source_id, source_name, title, length(content) AS size, createdAt, updatedAt
+            `SELECT id, app, kind, format, language, source_kind, source_id, source_name, title, length(content) AS size, ${PREVIEW_SQL} AS preview, createdAt, updatedAt
              FROM Artifact WHERE user_id = ? AND app = ? ORDER BY updatedAt DESC`,
           )
           .all(userId, app)
