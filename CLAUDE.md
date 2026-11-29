@@ -13,7 +13,7 @@ Gabriel is new to coding. Explain in plain words, in small steps, and define ter
 | App | Route | What it does | Main code |
 | --- | --- | --- | --- |
 | Lumen | `/lumen` | Chat with local models through Ollama | `apps/suite/app/(apps)/lumen`, `apps/suite/app/api/lumen`, `apps/suite/lib/chat-memory.ts` |
-| Umbra | `/umbra` | Flickers: chat bots with a look, a personality and tools; teams; tasks; the Code tutor | `apps/suite/app/(apps)/umbra`, `apps/suite/lib/umbra/` |
+| Umbra | `/umbra` | Flickers: chat bots with a look, a personality and tools; conversations; tasks; the Code tutor | `apps/suite/app/(apps)/umbra`, `apps/suite/lib/umbra/` |
 | Prism | `/prism` | Pictures and short videos with ComfyUI (FLUX.2 Klein, Wan 2.2), upscaling, background removal | `apps/suite/lib/prism/` |
 | Astra | `/astra` | Font maker: draw or trace letters | `apps/suite/lib/astra/` |
 | Refract | `/refract` | A VirtualBox virtual machine, used as a safe workshop | `apps/suite/lib/refract/` |
@@ -43,13 +43,16 @@ Every path in this file is written from the top of the repo, so `apps/suite/lib/
 - `apps/suite/lib/umbra/runs.ts`: runs a chat reply in the background, so it keeps going if the page closes.
 - `apps/suite/lib/umbra/tutor.ts`: the Code tutor: read-only tools, the learning log, and its instructions.
 - `apps/suite/lib/umbra/code.ts`: the reading tools (and the parked Code helper's edit tool), kept inside one folder.
-- `apps/suite/lib/umbra/teams.ts`, `tasks.ts` and `scheduler.ts`: teams of Flickers, and scheduled tasks.
+- `apps/suite/lib/umbra/tasks.ts` and `scheduler.ts`: scheduled tasks.
 - `apps/suite/lib/umbra/threads.ts`: a Flicker's threads, separate conversations besides its main chat. A message's `thread_id` (empty for the main chat), the chat key `umbra:<bot id>:<thread id>` and a run's thread all come from here. The API has them (`/api/umbra/bots/<id>/threads`, and `?thread=` on the messages and chat addresses). A Flicker's chat page lists them in its side panel and opens one at `/umbra/<bot id>?thread=<thread id>` (`BotChat.tsx`, `BotChatWithThread.tsx`).
 - `apps/suite/lib/umbra/primary.ts`: each profile's primary Flicker, picked on the Flickers page. It is the one that will follow the person around the suite, and its chat has taken over from Lumen chat: `/lumen` opens it once a primary is picked, and its chat page has a quick model switch. The older Lumen page and conversations are still at `/lumen?classic=1` (Project Twilight, step A4).
 - `apps/suite/lib/umbra/lumen-import.ts`: copies a profile's Lumen conversations into threads of its primary Flicker, with their summaries and saved exchanges (`POST /api/umbra/primary/import`). Each conversation is copied once; the Lumen tables are only read.
 
 ## Decisions to remember
 
+- **Teams were removed (2026-11-28).** Nobody had made one, and a Flicker can already hand a job to
+  another Flicker from its own chat (`delegate_to_flicker` in `apps/suite/lib/umbra/runs.ts`). An older
+  database still has the empty tables `UmbraTeam`, `UmbraTeamMember` and `UmbraTeamMessage`.
 - **Coding left the everyday Flickers (2026-11-17).** The Code helper, Refract workshop and Prod control
   are *parked*: hidden from the Flicker form, code kept (`PARKED_TOOL_IDS` in `apps/suite/config/umbra.ts`).
   Coding help is now the **Code tutor** (`/umbra/tutor`), which only reads and explains. Small local

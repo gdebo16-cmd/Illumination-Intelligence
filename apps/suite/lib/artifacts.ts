@@ -1,7 +1,7 @@
 // lib/artifacts.ts — the Markdown documents Lumen and Umbra write, kept in one place.
 //
 // An artifact is saved whenever:
-//   - a reply holds a <document title="…"> block (Lumen chats, Flicker chats, team chats, task reports), or
+//   - a reply holds a <document title="…"> block (Lumen chats, Flicker chats, task reports), or
 //   - a Flicker writes a .md file in a Refract workspace.
 // Writing a document again with the same title, in the same chat, updates it instead of adding a copy.
 // Artifacts belong to the profile: clearing or deleting a chat keeps them. Delete one from its list.
@@ -15,14 +15,14 @@ export type { ArtifactFormat };
 
 export type ArtifactApp = 'lumen' | 'umbra';
 export type ArtifactKind = 'document' | 'file';
-type ArtifactSourceKind = 'chat' | 'bot' | 'team';
+type ArtifactSourceKind = 'chat' | 'bot';
 
 export interface ArtifactSource {
   userId: string;
   app: ArtifactApp;
   sourceKind: ArtifactSourceKind;
   sourceId: string;
-  /** Shown in the list: the chat's title, or the Flicker's or team's name. */
+  /** Shown in the list: the chat's title, or the Flicker's name. */
   sourceName: string;
 }
 
@@ -134,7 +134,7 @@ export function saveDocumentArtifacts(source: ArtifactSource, reply: string, at?
   }
 }
 
-/** The profile's artifacts in one app, newest first. Optionally only one chat's, Flicker's or team's. */
+/** The profile's artifacts in one app, newest first. Optionally only one chat's or Flicker's. */
 export function listArtifacts(userId: string, app: ArtifactApp, sourceId?: string): ArtifactSummary[] {
   backfillOnce();
   const rows = (
@@ -169,14 +169,14 @@ export function deleteArtifact(userId: string, id: string): boolean {
   return db.prepare('DELETE FROM Artifact WHERE id = ? AND user_id = ?').run(id, userId).changes > 0;
 }
 
-/** A chat, Flicker or team was renamed: keep the name shown next to its artifacts current. */
+/** A chat or Flicker was renamed: keep the name shown next to its artifacts current. */
 export function renameArtifactSource(userId: string, sourceId: string, sourceName: string): void {
   db.prepare('UPDATE Artifact SET source_name = ? WHERE user_id = ? AND source_id = ?').run(sourceName, userId, sourceId);
 }
 
 // ------------------------------------------------------------------ backfill
 // Replies written before artifacts existed (or before ```markdown documents counted) are collected
-// the first time artifacts are listed: Lumen chats, Flicker chats and team chats. Oldest first, so
+// the first time artifacts are listed: Lumen chats and Flicker chats. Oldest first, so
 // a revised document ends up with its last version. Saving is an upsert, so running it again is safe.
 const BACKFILL_KEY = 'backfill-v2';
 let backfilled = false;
@@ -204,14 +204,6 @@ function backfillOnce(): void {
          ORDER BY m.createdAt ASC, m.rowid ASC`,
       )
       .all() as BackfillRow[];
-    const teams = db
-      .prepare(
-        `SELECT m.content, m.createdAt, t.id AS sourceId, t.name, t.user_id AS userId
-         FROM UmbraTeamMessage m JOIN UmbraTeam t ON t.id = m.team_id
-         WHERE m.role = 'assistant' AND ${like}
-         ORDER BY m.createdAt ASC, m.rowid ASC`,
-      )
-      .all() as BackfillRow[];
     const collect = (rows: BackfillRow[], app: ArtifactApp, sourceKind: ArtifactSourceKind) => {
       for (const r of rows) {
         saveDocumentArtifacts({ userId: r.userId, app, sourceKind, sourceId: r.sourceId, sourceName: r.name }, r.content, r.createdAt);
@@ -219,7 +211,6 @@ function backfillOnce(): void {
     };
     collect(lumen, 'lumen', 'chat');
     collect(bots, 'umbra', 'bot');
-    collect(teams, 'umbra', 'team');
   } catch (err) {
     console.error('Collecting older documents failed:', err);
   }

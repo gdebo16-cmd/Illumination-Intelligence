@@ -1,13 +1,13 @@
 'use client';
 
-// /umbra/artifacts — what your Flickers and teams have made (documents, web pages, images, code):
+// /umbra/artifacts — what your Flickers have made (documents, web pages, images, code):
 // <document> blocks from chats and task reports, and .md files a Flicker wrote in Refract.
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { ArtifactThumb, DocumentPanel, useArtifacts, type ArtifactSummary, type OpenDocument } from '@/components/documents';
 import { formatArtifactSize, formatLabel } from '@/lib/document-blocks';
-import type { Bot, Team } from './types';
+import type { Bot } from './types';
 
 const when = (iso: string) =>
   new Date(iso).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -15,18 +15,14 @@ const when = (iso: string) =>
 export default function Artifacts({ source }: { source?: string }) {
   const { artifacts, error, open, remove } = useArtifacts('umbra', source);
   const [openDoc, setOpenDoc] = useState<OpenDocument | null>(null);
-  // Known Flickers and teams, so a card can offer a link back to their chat.
+  // Known Flickers, so a card can offer a link back to their chat.
   const [flames, setFlames] = useState<Record<string, string>>({});
 
   useEffect(() => {
-    Promise.all([
-      fetch('/api/umbra/bots').then((r) => (r.ok ? r.json() : [])) as Promise<Bot[]>,
-      fetch('/api/umbra/teams').then((r) => (r.ok ? r.json() : [])) as Promise<Team[]>,
-    ])
-      .then(([bots, teams]) => {
+    (fetch('/api/umbra/bots').then((r) => (r.ok ? r.json() : [])) as Promise<Bot[]>)
+      .then((bots) => {
         const map: Record<string, string> = {};
         for (const b of bots) map[b.id] = b.flame;
-        for (const t of teams) map[t.id] = t.leader.flame;
         setFlames(map);
       })
       .catch(() => {});
@@ -42,7 +38,7 @@ export default function Artifacts({ source }: { source?: string }) {
   };
 
   const sourceName = source ? artifacts?.[0]?.sourceName : undefined;
-  const chatLink = (a: ArtifactSummary) => (a.sourceKind === 'team' ? `/umbra/teams/${a.sourceId}` : `/umbra/${a.sourceId}`);
+  const chatLink = (a: ArtifactSummary) => `/umbra/${a.sourceId}`;
 
   return (
     <main className="umbra">
@@ -81,7 +77,7 @@ export default function Artifacts({ source }: { source?: string }) {
                     <span className="document-card-title">{a.title}</span>
                     <span className="document-card-subtitle">{meta}</span>
                     <span className="document-card-origin">
-                      {a.sourceName}{a.sourceKind === 'team' ? ' (team)' : ''} · {when(a.updatedAt)}
+                      {a.sourceName} · {when(a.updatedAt)}
                     </span>
                   </span>
                 </button>

@@ -211,42 +211,10 @@ const addColumn = (table: string, column: string, definition: string) => {
 addColumn('UmbraBot', 'tools', "TEXT NOT NULL DEFAULT '[]'");
 addColumn('UmbraMessage', 'steps', 'TEXT');
 
-// Umbra stage 4: teams. A leader bot plus teammates (each with a role), and one team chat.
-db.exec(`
-  CREATE TABLE IF NOT EXISTS UmbraTeam (
-    id TEXT PRIMARY KEY,
-    user_id TEXT NOT NULL,
-    name TEXT NOT NULL,
-    purpose TEXT NOT NULL DEFAULT '',
-    leader_id TEXT NOT NULL,
-    createdAt TEXT NOT NULL,
-    updatedAt TEXT NOT NULL,
-    FOREIGN KEY (leader_id) REFERENCES UmbraBot(id) ON DELETE CASCADE
-  );
-  CREATE INDEX IF NOT EXISTS idx_umbra_team_user ON UmbraTeam (user_id, updatedAt);
-
-  CREATE TABLE IF NOT EXISTS UmbraTeamMember (
-    team_id TEXT NOT NULL,
-    bot_id TEXT NOT NULL,
-    role TEXT NOT NULL DEFAULT '',
-    position INTEGER NOT NULL DEFAULT 0,
-    PRIMARY KEY (team_id, bot_id),
-    FOREIGN KEY (team_id) REFERENCES UmbraTeam(id) ON DELETE CASCADE,
-    FOREIGN KEY (bot_id) REFERENCES UmbraBot(id) ON DELETE CASCADE
-  );
-
-  CREATE TABLE IF NOT EXISTS UmbraTeamMessage (
-    id TEXT PRIMARY KEY,
-    team_id TEXT NOT NULL,
-    role TEXT NOT NULL,
-    content TEXT NOT NULL,
-    steps TEXT,
-    createdAt TEXT NOT NULL,
-    FOREIGN KEY (team_id) REFERENCES UmbraTeam(id) ON DELETE CASCADE
-  );
-  CREATE INDEX IF NOT EXISTS idx_umbra_team_message ON UmbraTeamMessage (team_id, createdAt);
-`);
-// A task or report that belongs to a team (its bot_id is the team's leader).
+// Teams (a leader Flicker plus teammates) were removed on 2026-11-28: nobody used them, and a
+// Flicker can already hand work to another one (lib/umbra/runs.ts). A database made before then
+// still has the empty tables UmbraTeam, UmbraTeamMember and UmbraTeamMessage; nothing reads them.
+// The team_id columns below are left from then too: always empty now.
 addColumn('UmbraTask', 'team_id', 'TEXT');
 
 // Memory shared between Lumen and the Flickers (lib/memory.ts). A fact with a bot_id is one
@@ -427,7 +395,7 @@ db.exec(`
     user_id TEXT NOT NULL,
     app TEXT NOT NULL,               -- lumen | umbra
     kind TEXT NOT NULL,              -- document (a <document> block) | file (a .md file in Refract)
-    source_kind TEXT NOT NULL,       -- chat (Lumen) | bot | team (Umbra)
+    source_kind TEXT NOT NULL,       -- chat (Lumen) | bot (Umbra)
     source_id TEXT NOT NULL,
     source_name TEXT NOT NULL DEFAULT '',
     title TEXT NOT NULL,

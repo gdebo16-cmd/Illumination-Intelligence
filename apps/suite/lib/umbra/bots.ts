@@ -18,7 +18,7 @@ import { checkCodeFolder, editStatuses } from './code';
 import os from 'node:os';
 import { approvalStatuses } from './prod-control';
 import { chatKey, deletePhotos, photoIds } from '@/lib/chat-images';
-import { forgetChat, teamChatKey } from '@/lib/chat-memory';
+import { forgetChat } from '@/lib/chat-memory';
 import { deleteBotNotes, forgetMemory, listBotNotes, listSharedFacts, memoryFor, type Memory } from '@/lib/memory';
 import { canThink } from '@/config/models';
 import type { AgentStep } from './types';
@@ -251,16 +251,6 @@ export function deleteBot(userId: string, id: string): boolean {
   try {
     db.prepare('DELETE FROM UmbraApproval WHERE bot_id = ?').run(id);
   } catch {}
-  // Teams: drop it from teams it's on; teams it leads go too (a team can't work without its leader).
-  db.prepare('DELETE FROM UmbraTeamMember WHERE bot_id = ?').run(id);
-  for (const { id: teamId } of db.prepare('SELECT id FROM UmbraTeam WHERE leader_id = ?').all(id) as { id: string }[]) {
-    db.prepare('DELETE FROM UmbraTeamMessage WHERE team_id = ?').run(teamId);
-    forgetChat(teamChatKey(teamId));
-    db.prepare('DELETE FROM memory_extractions WHERE conversation_id = ?').run(teamChatKey(teamId));
-    db.prepare('DELETE FROM UmbraTeamMember WHERE team_id = ?').run(teamId);
-    db.prepare('DELETE FROM UmbraTask WHERE team_id = ?').run(teamId);
-    db.prepare('DELETE FROM UmbraTeam WHERE id = ?').run(teamId);
-  }
   db.prepare('DELETE FROM UmbraBot WHERE id = ?').run(id);
   return true;
 }

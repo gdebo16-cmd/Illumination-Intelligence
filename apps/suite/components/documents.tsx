@@ -26,7 +26,7 @@ export interface ArtifactSummary {
   format: ArtifactFormat;
   /** For code: its language. */
   language: string;
-  sourceKind: 'chat' | 'bot' | 'team';
+  sourceKind: 'chat' | 'bot';
   sourceId: string;
   sourceName: string;
   title: string;
@@ -526,7 +526,7 @@ const Panel = ({ title, content, format = 'markdown', language, fileName, versio
 
 // ---------------------------------------------------------------- saved artifacts
 /**
- * The profile's artifacts in one app (optionally only one chat's, Flicker's or team's), newest
+ * The profile's artifacts in one app (optionally only one chat's or Flicker's), newest
  * first. `open` loads one's full text for the DocumentPanel.
  */
 async function fetchArtifacts(app: 'lumen' | 'umbra', source?: string): Promise<ArtifactSummary[]> {

@@ -197,10 +197,10 @@ export function cosine(a: Float32Array, b: Float32Array): number {
 // ---------------------------------------------------------------- extraction
 /** The chat to read for facts. */
 export interface ExtractSource {
-  /** Where extraction keeps how far it has read: a Lumen conversation id, or a chat key ("umbra:<bot id>", "umbra-team:<team id>"). */
+  /** Where extraction keeps how far it has read: a Lumen conversation id, or a chat key ("umbra:<bot id>", "umbra:<bot id>:<thread id>"). */
   cursorKey: string;
-  table: 'Message' | 'UmbraMessage' | 'UmbraTeamMessage';
-  column: 'conversationId' | 'bot_id' | 'team_id';
+  table: 'Message' | 'UmbraMessage';
+  column: 'conversationId' | 'bot_id';
   id: string;
   /** A Flicker's chat only: which thread (lib/umbra/threads.ts). Left out or null for its main chat. */
   thread?: string | null;

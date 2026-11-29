@@ -1,13 +1,13 @@
 'use client';
 
-// /umbra/<id>/tasks and /umbra/teams/<id>/tasks — jobs a bot (or a team) does on its own, on a schedule.
+// /umbra/<id>/tasks — jobs a bot does on its own, on a schedule.
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { flameColor } from '@/config/umbra';
 import { describeSchedule, WEEKDAYS, type Schedule } from '@/config/umbra-schedule';
 import Flame from './Flame';
-import type { Bot, Task, Team } from './types';
+import type { Bot, Task } from './types';
 
 const KINDS = [
   { id: 'once', name: 'Once, right now' },
@@ -31,16 +31,16 @@ function toSchedule(f: typeof BLANK): Schedule {
   }
 }
 
-/** Who does the tasks: a bot, or a team (shown with its leader's flame). */
+/** Who does the tasks. */
 interface Owner {
   name: string;
   flame: string;
   chatHref: string;
 }
 
-export default function BotTasks({ botId, teamId }: { botId?: string; teamId?: string }) {
-  const base = teamId ? `/api/umbra/teams/${teamId}` : `/api/umbra/bots/${botId}`;
-  const backHref = teamId ? `/umbra/teams/${teamId}` : `/umbra/${botId}`;
+export default function BotTasks({ botId }: { botId: string }) {
+  const base = `/api/umbra/bots/${botId}`;
+  const backHref = `/umbra/${botId}`;
   const [bot, setBot] = useState<Owner | null>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [form, setForm] = useState(BLANK);
@@ -53,17 +53,12 @@ export default function BotTasks({ botId, teamId }: { botId?: string; teamId?: s
       .then(async ([ownerRes, taskRes]) => {
         if (!ownerRes.ok) throw new Error((await ownerRes.json()).error ?? 'Could not load this page.');
         const data = await ownerRes.json();
-        if (teamId) {
-          const team = data as Team;
-          setBot({ name: team.name, flame: team.leader.flame, chatHref: `/umbra/teams/${team.id}` });
-        } else {
-          const b = data as Bot;
-          setBot({ name: b.name, flame: b.flame, chatHref: `/umbra/${b.id}` });
-        }
+        const b = data as Bot;
+        setBot({ name: b.name, flame: b.flame, chatHref: `/umbra/${b.id}` });
         if (taskRes.ok) setTasks(await taskRes.json());
       })
       .catch((err: Error) => setError(err.message));
-  }, [base, teamId]);
+  }, [base]);
 
   const add = async (e: React.FormEvent) => {
     e.preventDefault();

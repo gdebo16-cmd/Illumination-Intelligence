@@ -17,7 +17,7 @@
 // Summaries and embeddings live in SQLite and cost no graphics memory. Embedding runs on the
 // processor; the summary is written by the chat's own model, which is already loaded.
 //
-// Used by Lumen's chats, each Flicker's own chat, and team chats. The Memory page
+// Used by Lumen's chats and each Flicker's chats. The Memory page
 // (/umbra/memory) shows each chat's summary and what was last recalled, from here.
 
 import 'server-only';
@@ -30,15 +30,15 @@ import { askOllama } from '@/core/models/ollama';
 
 /** Which chat, and where its messages are kept. */
 export interface ChatRef {
-  /** "lumen:<conversation id>", "umbra:<bot id>" or "umbra-team:<team id>". */
+  /** "lumen:<conversation id>", "umbra:<bot id>" or "umbra:<bot id>:<thread id>". */
   key: string;
   userId: string;
-  table: 'Message' | 'UmbraMessage' | 'UmbraTeamMessage';
-  column: 'conversationId' | 'bot_id' | 'team_id';
+  table: 'Message' | 'UmbraMessage';
+  column: 'conversationId' | 'bot_id';
   id: string;
   /** A Flicker's chat only: which thread (lib/umbra/threads.ts). Left out or null for its main chat. */
   thread?: string | null;
-  /** Where recall looks: every Lumen chat of this profile, or only this chat (a Flicker's or a team's). */
+  /** Where recall looks: every Lumen chat of this profile, or only this chat (a Flicker's). */
   recallScope: 'all-lumen' | 'this-chat';
 }
 
@@ -47,10 +47,6 @@ export const lumenChat = (userId: string, conversationId: string): ChatRef => ({
 });
 export const umbraChat = (userId: string, botId: string, threadId?: string | null): ChatRef => ({
   key: chatKey.umbra(botId, threadId), userId, table: 'UmbraMessage', column: 'bot_id', id: botId, thread: threadId ?? null, recallScope: 'this-chat',
-});
-export const teamChatKey = (teamId: string) => `umbra-team:${teamId}`;
-export const teamChat = (userId: string, teamId: string): ChatRef => ({
-  key: teamChatKey(teamId), userId, table: 'UmbraTeamMessage', column: 'team_id', id: teamId, recallScope: 'this-chat',
 });
 
 export interface HistoryMessage {
@@ -136,15 +132,13 @@ type Row = { rid: number; role: string; content: string; images: string | null; 
 
 function messagesAfter(chat: ChatRef, rowid: number, limit = -1): (HistoryMessage & { createdAt: string })[] {
   // Table and column come from the fixed ChatRef makers above, never from a request.
-  // Team chats have no photos.
-  const images = chat.table === 'UmbraTeamMessage' ? 'NULL AS images' : 'images';
   // Only a Flicker's own chat keeps work logs (lib/umbra/bots.ts addMessage).
   const workLog = chat.table === 'UmbraMessage' ? 'work_log AS workLog' : 'NULL AS workLog';
   // A Flicker's messages are split by thread; no thread is its main chat.
   const flicker = chat.table === 'UmbraMessage';
   const rows = db
     .prepare(
-      `SELECT rowid AS rid, role, content, ${images}, ${workLog}, createdAt FROM ${chat.table}
+      `SELECT rowid AS rid, role, content, images, ${workLog}, createdAt FROM ${chat.table}
        WHERE ${chat.column} = ? ${flicker ? 'AND thread_id IS ?' : ''} AND rowid > ? ORDER BY rowid LIMIT ?`,
     )
     .all(...(flicker ? [chat.id, chat.thread ?? null, rowid, limit] : [chat.id, rowid, limit])) as Row[];
@@ -452,8 +446,8 @@ export function maintainChat(chat: ChatRef, chatModel: string, numCtx: number, b
 
 export interface ChatMemoryView {
   key: string;
-  kind: 'lumen' | 'flicker' | 'team';
-  /** The chat's title, or the Flicker's or team's name. */
+  kind: 'lumen' | 'flicker';
+  /** The chat's title, or the Flicker's name. */
   title: string;
   /** Where to open the chat. */
   href: string;
@@ -480,9 +474,6 @@ function ownedChats(userId: string): Map<string, { kind: ChatMemoryView['kind'];
     .all(userId) as { id: string; botId: string; title: string; name: string }[];
   for (const t of threads) {
     owned.set(chatKey.umbra(t.botId, t.id), { kind: 'flicker', title: `${t.name}: ${t.title}`, href: `/umbra/${t.botId}` });
-  }
-  for (const t of db.prepare('SELECT id, name FROM UmbraTeam WHERE user_id = ?').all(userId) as { id: string; name: string }[]) {
-    owned.set(teamChatKey(t.id), { kind: 'team', title: t.name, href: `/umbra/teams/${t.id}` });
   }
   return owned;
 }

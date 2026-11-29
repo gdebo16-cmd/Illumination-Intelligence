@@ -501,7 +501,7 @@ const SAVED_THOUGHT_CHARS = 12_000;
 export async function runAgent(options: {
   model: string;
   toolIds: ToolId[];
-  /** Tools only this run gets, on top of the bot's own (a team leader's "ask_teammate"). */
+  /** Tools only this run gets, on top of the bot's own (handing a job to another Flicker). */
   extraTools?: ToolDef[];
   messages: ChatMessage[];
   context: ToolContext;

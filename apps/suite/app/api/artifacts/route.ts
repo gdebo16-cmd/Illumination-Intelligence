@@ -4,7 +4,7 @@ import { listArtifacts, type ArtifactApp } from '@/lib/artifacts';
 
 const APPS: ArtifactApp[] = ['lumen', 'umbra'];
 
-// GET /api/artifacts?app=lumen|umbra[&source=<chat, Flicker or team id>]
+// GET /api/artifacts?app=lumen|umbra[&source=<chat or Flicker id>]
 // The signed-in profile's artifacts (Markdown documents), newest first, without their text.
 export async function GET(req: Request) {
   // Run on every request, so new artifacts always show up in a production build.

@@ -89,7 +89,7 @@ export interface ToolResult {
   edit?: CodeEditView;
   /** Something that needs the user's OK first (Prod control), with Approve / Deny buttons in the chat. */
   approval?: ApprovalView;
-  /** Teams: who did the work, the tools they used, and their full answer. */
+  /** A job handed to another Flicker: who did the work, the tools they used, and their full answer. */
   bot?: AgentStep['bot'];
   children?: AgentStep[];
   detail?: string;

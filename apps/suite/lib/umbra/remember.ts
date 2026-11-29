@@ -1,4 +1,4 @@
-// lib/umbra/remember.ts — after a Flicker or a team replies, pick up facts from the chat in the
+// lib/umbra/remember.ts — after a Flicker replies, pick up facts from the chat in the
 // background (lib/memory.ts), the way Lumen does. Only for a Flicker with Memory turned on.
 
 import 'server-only';
@@ -9,7 +9,7 @@ import { numCtxFor } from './agent';
 import type { Bot } from './bots';
 
 /**
- * `bot` is the Flicker that answered (a team's leader), and keeps any notes of its own; `chat` says
+ * `bot` is the Flicker that answered, and keeps any notes of its own; `chat` says
  * where the messages are. `model` and `toolIds` are what the reply ran with, so the model is
  * already on the card and is asked for the same context size.
  */

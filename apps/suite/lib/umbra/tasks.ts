@@ -12,7 +12,6 @@ import { nextRun, parseSchedule, type Schedule } from '@/config/umbra-schedule';
 import { runAgent } from './agent';
 import type { AgentStep } from './types';
 import { botMemory, getBot, systemPrompt } from './bots';
-import { getTeam, listTeamMessages, runTeam, viewTeam } from './teams';
 import { saveDocumentArtifacts } from '@/lib/artifacts';
 
 const TASK_LIMITS = { title: 80, instructions: 2000 };
@@ -20,8 +19,6 @@ const TASK_LIMITS = { title: 80, instructions: 2000 };
 export interface Task {
   id: string;
   botId: string;
-  /** Set for a team's task (then botId is the team's leader). */
-  teamId: string | null;
   title: string;
   instructions: string;
   schedule: Schedule;
@@ -35,7 +32,6 @@ export interface Run {
   id: string;
   taskId: string | null;
   botId: string;
-  teamId: string | null;
   title: string;
   status: 'running' | 'done' | 'error';
   report: string | null;
@@ -54,7 +50,6 @@ type TaskRow = {
 const toTask = (r: TaskRow): Task => ({
   id: r.id,
   botId: r.bot_id,
-  teamId: r.team_id ?? null,
   title: r.title,
   instructions: r.instructions,
   schedule: parseSchedule(safeJson(r.schedule)) ?? { kind: 'once' },
@@ -72,7 +67,6 @@ const toRun = (r: RunRow): Run => ({
   id: r.id,
   taskId: r.task_id,
   botId: r.bot_id,
-  teamId: r.team_id ?? null,
   title: r.title,
   status: r.status,
   report: r.report,
@@ -114,35 +108,24 @@ export function listTasks(userId: string, botId: string): Task[] {
   return rows.map(toTask);
 }
 
-export function listTeamTasks(userId: string, teamId: string): Task[] {
-  const rows = db
-    .prepare('SELECT * FROM UmbraTask WHERE user_id = ? AND team_id = ? ORDER BY createdAt ASC')
-    .all(userId, teamId) as unknown as TaskRow[];
-  return rows.map(toTask);
-}
-
 export function getTask(userId: string, id: string): Task | null {
   const row = db.prepare('SELECT * FROM UmbraTask WHERE id = ? AND user_id = ?').get(id, userId) as TaskRow | undefined;
   return row ? toTask(row) : null;
 }
 
-/**
- * A new task. "Once" tasks are due right away; others at their first scheduled time.
- * For a team's task, botId is the team's leader.
- */
+/** A new task. "Once" tasks are due right away; others at their first scheduled time. */
 export function createTask(
   userId: string,
   botId: string,
   input: Pick<Task, 'title' | 'instructions' | 'schedule'>,
-  teamId: string | null = null,
 ): Task {
   const id = crypto.randomUUID();
   const now = new Date();
   const due = input.schedule.kind === 'once' ? now : nextRun(input.schedule, now);
   db.prepare(
-    `INSERT INTO UmbraTask (id, bot_id, team_id, user_id, title, instructions, schedule, enabled, nextRunAt, createdAt)
-     VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
-  ).run(id, botId, teamId, userId, input.title, input.instructions, JSON.stringify(input.schedule), due?.toISOString() ?? null, now.toISOString());
+    `INSERT INTO UmbraTask (id, bot_id, user_id, title, instructions, schedule, enabled, nextRunAt, createdAt)
+     VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+  ).run(id, botId, userId, input.title, input.instructions, JSON.stringify(input.schedule), due?.toISOString() ?? null, now.toISOString());
   return getTask(userId, id)!;
 }
 
@@ -246,21 +229,16 @@ function earlierReports(taskId: string, before: string): string {
 async function runTask(userId: string, task: Task): Promise<Run> {
   const bot = getBot(userId, task.botId);
   if (!bot) throw new Error('The Flicker for this task no longer exists.');
-  const teamRow = task.teamId ? getTeam(userId, task.teamId) : null;
-  const team = teamRow ? viewTeam(userId, teamRow) : null;
-  if (task.teamId && !team) throw new Error('The team for this task no longer exists.');
 
   const runId = crypto.randomUUID();
   const startedAt = new Date().toISOString();
   db.prepare(
-    `INSERT INTO UmbraRun (id, task_id, bot_id, team_id, user_id, title, status, read, startedAt) VALUES (?, ?, ?, ?, ?, ?, 'running', 0, ?)`,
-  ).run(runId, task.id, bot.id, task.teamId, userId, task.title, startedAt);
+    `INSERT INTO UmbraRun (id, task_id, bot_id, user_id, title, status, read, startedAt) VALUES (?, ?, ?, ?, ?, 'running', 0, ?)`,
+  ).run(runId, task.id, bot.id, userId, task.title, startedAt);
 
   const userName = USERS[userId as UserId] ?? 'your user';
   const job = [
-    team
-      ? `This is a task your team is doing on its own; ${userName} isn't watching. They'll read your report later in their inbox.`
-      : `This is a task you're doing on your own; ${userName} isn't watching. They'll read your report later in their inbox.`,
+    `This is a task you're doing on your own; ${userName} isn't watching. They'll read your report later in their inbox.`,
     `Task: ${task.title}`,
     `Instructions: ${task.instructions}`,
     earlierReports(task.id, startedAt),
@@ -273,39 +251,23 @@ async function runTask(userId: string, task: Task): Promise<Run> {
     .join('\n\n');
 
   try {
-    const result = team
-      ? await runTeam({
-          userId,
-          userName,
-          team,
-          // The leader gets the recent team chat for context, like in a live chat.
-          history: listTeamMessages(team.id, 10).map((m) => ({ role: m.role, content: m.content })),
-          message: job,
-          priority: 'low',
-          onStep: () => {},
-        })
-      : await runAgent({
-          model: bot.model,
-          toolIds: bot.tools,
-          think: bot.think,
-          messages: [
-            { role: 'system', content: systemPrompt(bot, userName, await botMemory(userId, bot, userName, `${task.title}\n${task.instructions}`)) },
-            { role: 'user', content: job },
-          ],
-          context: { userId, botId: bot.id },
-          priority: 'low',
-          onStep: () => {},
-        });
+    const result = await runAgent({
+      model: bot.model,
+      toolIds: bot.tools,
+      think: bot.think,
+      messages: [
+        { role: 'system', content: systemPrompt(bot, userName, await botMemory(userId, bot, userName, `${task.title}\n${task.instructions}`)) },
+        { role: 'user', content: job },
+      ],
+      context: { userId, botId: bot.id },
+      priority: 'low',
+      onStep: () => {},
+    });
     db.prepare("UPDATE UmbraRun SET status = 'done', report = ?, steps = ?, finishedAt = ? WHERE id = ?").run(
       result.reply, JSON.stringify(result.steps), new Date().toISOString(), runId,
     );
-    // A document in the report goes to Umbra's artifacts, under the team or Flicker that wrote it.
-    saveDocumentArtifacts(
-      team
-        ? { userId, app: 'umbra', sourceKind: 'team', sourceId: team.id, sourceName: team.name }
-        : { userId, app: 'umbra', sourceKind: 'bot', sourceId: bot.id, sourceName: bot.name },
-      result.reply,
-    );
+    // A document in the report goes to Umbra's artifacts, under the Flicker that wrote it.
+    saveDocumentArtifacts({ userId, app: 'umbra', sourceKind: 'bot', sourceId: bot.id, sourceName: bot.name }, result.reply);
   } catch (err) {
     const message = (err as Error).message || 'The task failed.';
     db.prepare("UPDATE UmbraRun SET status = 'error', report = ?, finishedAt = ? WHERE id = ?").run(

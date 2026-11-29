@@ -7,13 +7,12 @@ import { useEffect, useState } from 'react';
 import { flameColor } from '@/config/umbra';
 import Flame from './Flame';
 import { useUmbraMode, useUmbraSidebar } from './UmbraShell';
-import type { Bot, Team } from './types';
+import type { Bot } from './types';
 
 export default function BotGallery() {
   const [bots, setBots] = useState<Bot[] | null>(null);
   const [error, setError] = useState('');
   const [unread, setUnread] = useState(0);
-  const [teams, setTeams] = useState<Team[]>([]);
   // The primary Flicker: the one that follows you around the suite (lib/umbra/primary.ts).
   const [primaryId, setPrimaryId] = useState<string | null>(null);
 
@@ -37,10 +36,6 @@ export default function BotGallery() {
   }, [mode]);
 
   useEffect(() => {
-    fetch('/api/umbra/teams')
-      .then((res) => (res.ok ? res.json() : []))
-      .then(setTeams)
-      .catch(() => {});
     fetch('/api/umbra/primary')
       .then((res) => (res.ok ? res.json() : { botId: null }))
       .then((data) => setPrimaryId(data.botId ?? null))
@@ -131,37 +126,6 @@ export default function BotGallery() {
 
         {bots === null && !error && <p className="umbra-muted">Gathering your flames…</p>}
 
-        {/* Teams: bots working together under a leader. */}
-        {!coder && bots && bots.length >= 2 && (
-          <section className="umbra-teams">
-            <h2>Teams</h2>
-            <p className="umbra-muted">Flickers working together: a leader hands parts of a job to its teammates.</p>
-            <div className="umbra-grid">
-              {teams.map((team) => (
-                <Link
-                  key={team.id}
-                  href={`/umbra/teams/${team.id}`}
-                  className="umbra-card umbra-team-card"
-                  style={{ '--bot-color': flameColor(team.leader.flame) } as React.CSSProperties}
-                >
-                  <span className="umbra-team-flames">
-                    <Flame flame={team.leader.flame} size={84} />
-                    {team.crew.slice(0, 3).map((c) => <Flame key={c.bot.id} flame={c.bot.flame} size={52} still />)}
-                  </span>
-                  <span className="umbra-card-name">{team.name}</span>
-                  <span className="umbra-card-purpose">
-                    {team.leader.name} + {team.crew.map((c) => c.bot.name).join(', ')}
-                  </span>
-                </Link>
-              ))}
-              <Link href="/umbra/teams/new" className="umbra-card umbra-card-new">
-                <span className="umbra-card-plus" aria-hidden>+</span>
-                <span className="umbra-card-name">Build a team</span>
-                <span className="umbra-card-purpose">Put a few Flickers on one job</span>
-              </Link>
-            </div>
-          </section>
-        )}
       </div>
     </main>
   );
