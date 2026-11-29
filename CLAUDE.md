@@ -44,8 +44,8 @@ Every path in this file is written from the top of the repo, so `apps/suite/lib/
 - `apps/suite/lib/umbra/tutor.ts`: the Code tutor: read-only tools, the learning log, and its instructions.
 - `apps/suite/lib/umbra/code.ts`: the reading tools (and the parked Code helper's edit tool), kept inside one folder.
 - `apps/suite/lib/umbra/teams.ts`, `tasks.ts` and `scheduler.ts`: teams of Flickers, and scheduled tasks.
-- `apps/suite/lib/umbra/threads.ts`: a Flicker's threads, separate conversations besides its main chat. A message's `thread_id` (empty for the main chat), the chat key `umbra:<bot id>:<thread id>` and a run's thread all come from here. The API has them (`/api/umbra/bots/<id>/threads`, and `?thread=` on the messages and chat addresses); no page shows them yet.
-- `apps/suite/lib/umbra/primary.ts`: each profile's primary Flicker, picked on the Flickers page. It is the one that will follow the person around the suite and take over from Lumen chat (Project Twilight, step A4).
+- `apps/suite/lib/umbra/threads.ts`: a Flicker's threads, separate conversations besides its main chat. A message's `thread_id` (empty for the main chat), the chat key `umbra:<bot id>:<thread id>` and a run's thread all come from here. The API has them (`/api/umbra/bots/<id>/threads`, and `?thread=` on the messages and chat addresses). A Flicker's chat page lists them in its side panel and opens one at `/umbra/<bot id>?thread=<thread id>` (`BotChat.tsx`, `BotChatWithThread.tsx`).
+- `apps/suite/lib/umbra/primary.ts`: each profile's primary Flicker, picked on the Flickers page. It is the one that will follow the person around the suite, and its chat has taken over from Lumen chat: `/lumen` opens it once a primary is picked, and its chat page has a quick model switch. The older Lumen page and conversations are still at `/lumen?classic=1` (Project Twilight, step A4).
 - `apps/suite/lib/umbra/lumen-import.ts`: copies a profile's Lumen conversations into threads of its primary Flicker, with their summaries and saved exchanges (`POST /api/umbra/primary/import`). Each conversation is copied once; the Lumen tables are only read.
 
 ## Decisions to remember

@@ -36,6 +36,10 @@ export async function GET(req: Request, { params }: Params) {
     id: `queued-${q.id}`, role: 'user' as const, content: q.message, createdAt: q.createdAt, queued: true,
     ...(q.images.length ? { images: q.images } : {}),
   }));
+  // The Flicker works on one thing at a time. If that is in another of its conversations and
+  // nothing is waiting in this one, this conversation isn't the busy one.
+  const run = activeRun(found.bot.id);
+  if (run && run.threadId !== found.threadId && queued.length === 0) headers['X-Umbra-Busy'] = '0';
   return NextResponse.json([...listMessages(found.bot.id, 200, found.threadId), ...queued], { headers });
 }
 

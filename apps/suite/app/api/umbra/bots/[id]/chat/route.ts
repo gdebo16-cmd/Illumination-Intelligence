@@ -21,7 +21,7 @@ import { chatBusy, drainQueue, enqueueChat, startChatTurn } from '@/lib/umbra/ru
 import { clearWorkError } from '@/lib/umbra/busy';
 import { canSeeImages } from '@/config/models';
 import { chatKey, PhotoError, preparePhotos, savePhotos, uploadedPhotos } from '@/lib/chat-images';
-import { getThread } from '@/lib/umbra/threads';
+import { getThread, NEW_THREAD_TITLE, renameThread } from '@/lib/umbra/threads';
 
 const MAX_MESSAGE = 4000;
 
@@ -92,7 +92,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   }
   // A message can be sent in one of the Flicker's threads (lib/umbra/threads.ts); none means its main chat.
   const threadId = typeof body.thread === 'string' && body.thread ? body.thread : undefined;
-  if (threadId && !getThread(userId, bot.id, threadId)) return NextResponse.json({ error: 'Conversation not found.' }, { status: 404 });
+  const thread = threadId ? getThread(userId, bot.id, threadId) : null;
+  if (threadId && !thread) return NextResponse.json({ error: 'Conversation not found.' }, { status: 404 });
+  // A new thread is named after its first message, the way Lumen named its chats.
+  if (thread && thread.title === NEW_THREAD_TITLE && message) {
+    renameThread(userId, bot.id, thread.id, message.length > 30 ? `${message.slice(0, 30)}...` : message);
+  }
   const canSee = canSeeImages(bot.model);
   // The photo button is hidden for bots that can't see, so this is only a safety net.
   if (uploads.length > 0 && !canSee) {

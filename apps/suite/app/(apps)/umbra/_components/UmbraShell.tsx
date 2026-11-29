@@ -93,15 +93,15 @@ export default function UmbraShell({ children }: { children: ReactNode }) {
       ))}
     </div>
     <nav className="umbra-side-nav" aria-label={title}>
-      {(sidebar?.items ?? DEFAULT_ITEMS).map((item) =>
+      {(sidebar?.items ?? DEFAULT_ITEMS).map((item, index) =>
         item.href && !item.disabled ? (
-          <Link key={item.label} href={item.href} className="umbra-side-link" onClick={panel.closeOnPhone}>
+          <Link key={`${index}:${item.label}`} href={item.href} className="umbra-side-link" onClick={panel.closeOnPhone}>
             <span>{item.label}</span>
             {item.badge ? <span className="umbra-badge">{item.badge}</span> : null}
           </Link>
         ) : (
           <button
-            key={item.label}
+            key={`${index}:${item.label}`}
             type="button"
             className="umbra-side-link"
             disabled={item.disabled}

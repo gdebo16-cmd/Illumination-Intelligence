@@ -1,10 +1,13 @@
 'use client';
 
 // /umbra/<id> — chatting with one bot. Tool steps appear live while the bot works.
+// /umbra/<id>?thread=<thread id> is one of its other conversations (lib/umbra/threads.ts); the side
+// panel lists them. Without a thread it is the Flicker's main, ongoing chat.
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import { flameColor } from '@/config/umbra';
+import { BOT_MODELS, flameColor } from '@/config/umbra';
 import { DocumentPanel, ReplyContent, type OpenDocument } from '@/components/documents';
 import QueueNotice from '@/components/QueueNotice';
 import AppLauncher from '@/components/AppLauncher';
@@ -31,7 +34,16 @@ type HubRepo = {
 
 const repoStorageKey = (id: string) => `umbra-workshop-repo:${id}`;
 
-export default function BotChat({ botId }: { botId: string }) {
+/** One of a Flicker's conversations besides its main chat. (Mirrors lib/umbra/threads.ts.) */
+type Thread = { id: string; title: string; updatedAt: string };
+
+export default function BotChat({ botId, threadId = null }: { botId: string; threadId?: string | null }) {
+  const router = useRouter();
+  // Added to the chat addresses when this page shows a thread instead of the main chat.
+  const threadQuery = threadId ? `?thread=${encodeURIComponent(threadId)}` : '';
+  const [threads, setThreads] = useState<Thread[]>([]);
+  // Is this the profile's primary Flicker (lib/umbra/primary.ts)? It gets a quick model switch.
+  const [isPrimary, setIsPrimary] = useState(false);
   const [bot, setBot] = useState<Bot | null>(null);
   const [messages, setMessages] = useState<BotMessage[]>([]);
   const [input, setInput] = useState('');
@@ -58,7 +70,7 @@ export default function BotChat({ botId }: { botId: string }) {
 
   // Load the bot and its chat.
   useEffect(() => {
-    Promise.all([fetch(`/api/umbra/bots/${botId}`), fetch(`/api/umbra/bots/${botId}/messages`)])
+    Promise.all([fetch(`/api/umbra/bots/${botId}`), fetch(`/api/umbra/bots/${botId}/messages${threadQuery}`)])
       .then(async ([botRes, msgRes]) => {
         if (!botRes.ok) throw new Error((await botRes.json()).error ?? 'Could not load this Flicker.');
         setBot(await botRes.json());
@@ -68,7 +80,22 @@ export default function BotChat({ botId }: { botId: string }) {
         }
       })
       .catch((err: Error) => setError(err.message));
-  }, [botId]);
+    // Whether it is the primary Flicker.
+    fetch('/api/umbra/primary', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : { botId: null }))
+      .then((data: { botId?: string | null }) => setIsPrimary(data.botId === botId))
+      .catch(() => {});
+  }, [botId, threadQuery]);
+
+  // Its other conversations, for the side panel. Read again when this one gets its first messages
+  // and when a reply finishes, because a new conversation is named after the first thing you say in it.
+  const started = messages.length > 0;
+  useEffect(() => {
+    fetch(`/api/umbra/bots/${botId}/threads`, { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : []))
+      .then((found: Thread[]) => setThreads(Array.isArray(found) ? found : []))
+      .catch(() => {});
+  }, [botId, threadId, started, thinking]);
 
   // A push opens /umbra/<id>#continue or #approval-<id>. Scroll that control into view once the chat is on screen.
   useEffect(() => {
@@ -117,7 +144,7 @@ export default function BotChat({ botId }: { botId: string }) {
   }
   async function syncChat() {
     if (streaming.current) return;
-    const res = await fetch(`/api/umbra/bots/${botId}/messages`, { cache: 'no-store' }).catch(() => null);
+    const res = await fetch(`/api/umbra/bots/${botId}/messages${threadQuery}`, { cache: 'no-store' }).catch(() => null);
     if (!res?.ok || streaming.current) return;
     setMessages(await res.json());
     readWork(res);
@@ -129,8 +156,10 @@ export default function BotChat({ botId }: { botId: string }) {
     const res = await fetch(`/api/umbra/bots/${botId}/run`, { cache: 'no-store' }).catch(() => null);
     if (!res?.ok || streaming.current) return;
     const data = await res.json().catch(() => null);
-    const run = data?.run as { status?: string; steps?: AgentStep[] } | null;
-    setLiveSteps(run?.status === 'working' && Array.isArray(run.steps) ? run.steps : []);
+    const run = data?.run as { status?: string; steps?: AgentStep[]; threadId?: string | null } | null;
+    // The Flicker works on one thing at a time: only show its steps in the conversation they belong to.
+    const here = (run?.threadId ?? null) === threadId;
+    setLiveSteps(here && run?.status === 'working' && Array.isArray(run.steps) ? run.steps : []);
   }
   useEffect(() => {
     const onShow = () => {
@@ -196,6 +225,7 @@ export default function BotChat({ botId }: { botId: string }) {
       if (sending.length) {
         const form = new FormData();
         form.append('message', text);
+        if (threadId) form.append('thread', threadId);
         form.append('queue', '1');
         if (repoPayload) form.append('repo', JSON.stringify(repoPayload));
         for (const photo of sending) form.append('image', photo.file);
@@ -204,7 +234,7 @@ export default function BotChat({ botId }: { botId: string }) {
         res = await fetch(`/api/umbra/bots/${botId}/chat`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ message: text, repo: repoPayload, queue: true }),
+          body: JSON.stringify({ message: text, repo: repoPayload, queue: true, thread: threadId ?? undefined }),
         });
       }
       const data = await res.json().catch(() => ({}));
@@ -239,6 +269,7 @@ export default function BotChat({ botId }: { botId: string }) {
         // Photos go as a form, the way a browser uploads attachments.
         const form = new FormData();
         form.append('message', text);
+        if (threadId) form.append('thread', threadId);
         if (repoPayload) form.append('repo', JSON.stringify(repoPayload));
         for (const photo of sending) form.append('image', photo.file);
         res = await fetch(`/api/umbra/bots/${botId}/chat`, { method: 'POST', body: form });
@@ -246,7 +277,7 @@ export default function BotChat({ botId }: { botId: string }) {
         res = await fetch(`/api/umbra/bots/${botId}/chat`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ message: text, repo: repoPayload }),
+          body: JSON.stringify({ message: text, repo: repoPayload, thread: threadId ?? undefined }),
         });
       }
       if (res.status === 202) {
@@ -324,12 +355,53 @@ export default function BotChat({ botId }: { botId: string }) {
   };
 
   const clearChat = async () => {
-    if (!bot || !window.confirm(`Clear your whole chat with ${bot.name}? The Flicker itself stays.`)) return;
-    const res = await fetch(`/api/umbra/bots/${botId}/messages`, { method: 'DELETE' });
+    const ask = threadId ? `Clear every message in this conversation with ${bot?.name}?` : `Clear your whole chat with ${bot?.name}? The Flicker itself stays.`;
+    if (!bot || !window.confirm(ask)) return;
+    const res = await fetch(`/api/umbra/bots/${botId}/messages${threadQuery}`, { method: 'DELETE' });
     if (res.ok) {
       setMessages([]);
       setError('');
     } else setError((await res.json().catch(() => ({}))).error ?? 'Could not clear the chat.');
+  };
+
+  // ---- conversations (threads) ----
+  const thread = threadId ? threads.find((t) => t.id === threadId) ?? null : null;
+  const threadPath = (id: string | null) => (id ? `/umbra/${botId}?thread=${encodeURIComponent(id)}` : `/umbra/${botId}`);
+  const newThread = async () => {
+    const res = await fetch(`/api/umbra/bots/${botId}/threads`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    const made = await res.json().catch(() => null);
+    if (res.ok && made?.id) router.push(threadPath(made.id));
+    else setError(made?.error ?? 'Could not start a new conversation.');
+  };
+  const renameThread = async () => {
+    if (!thread) return;
+    const title = window.prompt('Name this conversation', thread.title);
+    if (!title?.trim()) return;
+    const res = await fetch(`/api/umbra/bots/${botId}/threads/${thread.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title }) });
+    const saved = await res.json().catch(() => null);
+    if (res.ok && saved?.id) setThreads((all) => all.map((t) => (t.id === saved.id ? { ...t, title: saved.title } : t)));
+    else setError(saved?.error ?? 'Could not rename the conversation.');
+  };
+  const deleteThread = async () => {
+    if (!thread || !window.confirm(`Delete "${thread.title}" and its messages? This can't be undone.`)) return;
+    const res = await fetch(`/api/umbra/bots/${botId}/threads/${thread.id}`, { method: 'DELETE' });
+    if (res.ok) router.push(threadPath(null));
+    else setError((await res.json().catch(() => ({}))).error ?? 'Could not delete the conversation.');
+  };
+  // The primary Flicker's quick model switch: saves the Flicker with only its model changed.
+  const changeModel = async (model: string) => {
+    if (!bot || model === bot.model) return;
+    const res = await fetch(`/api/umbra/bots/${botId}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: bot.name, flame: bot.flame, personality: bot.personality, purpose: bot.purpose, model, tools: bot.tools,
+        codeFolder: bot.codeFolder, codeAutoWrite: bot.codeAutoWrite, think: bot.think, mode: bot.mode,
+      }),
+    });
+    const saved = await res.json().catch(() => null);
+    if (res.ok && saved?.id) setBot(saved);
+    else setError(saved?.error ?? 'Could not change the model.');
   };
 
   // A Code tutor project goes back to its projects; it has no tasks or Flicker settings.
@@ -356,7 +428,15 @@ export default function BotChat({ botId }: { botId: string }) {
       { label: 'Tasks', href: `/umbra/${bot.id}/tasks` },
       { label: 'Edit', href: `/umbra/${bot.id}/edit` },
       { label: 'Artifacts', href: `/umbra/artifacts?source=${bot.id}` },
-      { label: 'Clear', onClick: clearChat, disabled: messages.length === 0 },
+      { label: threadId ? 'Clear this conversation' : 'Clear', onClick: clearChat, disabled: messages.length === 0 },
+      // Its conversations: the main chat, then the others, the one used most recently first.
+      { label: '+ New conversation', onClick: () => void newThread() },
+      ...(thread ? [
+        { label: 'Rename this conversation', onClick: () => void renameThread() },
+        { label: 'Delete this conversation', onClick: () => void deleteThread() },
+      ] : []),
+      { label: 'Main chat', href: threadPath(null), disabled: !threadId },
+      ...threads.map((t) => ({ label: t.title, href: threadPath(t.id), disabled: t.id === threadId })),
     ],
   }));
 
@@ -382,9 +462,23 @@ export default function BotChat({ botId }: { botId: string }) {
           <span className="umbra-chat-name">{bot.name}</span>
           {tutor
             ? <span className="umbra-chat-purpose">Code tutor · reads only, changes nothing</span>
-            : bot.purpose && <span className="umbra-chat-purpose">{bot.purpose}</span>}
+            : thread
+              ? <span className="umbra-chat-purpose">{thread.title}</span>
+              : bot.purpose && <span className="umbra-chat-purpose">{bot.purpose}</span>}
         </div>
       </div>
+      {isPrimary && !tutor && bot.mode === 'helper' && (
+        <div className="umbra-repo-bar">
+          <label>
+            <span className="umbra-repo-label">Model</span>
+            <select className="umbra-repo-select" value={bot.model} onChange={(e) => void changeModel(e.target.value)} aria-label="Model">
+              {BOT_MODELS.map((m) => (
+                <option key={m.id} value={m.id}>{m.name}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+      )}
       {!tutor && bot.mode === 'coder' && <CoderPanel botId={bot.id} />}
       {usesWorkshop && (
         <div className="umbra-repo-bar">

@@ -26,7 +26,8 @@ export interface Thread {
 }
 
 export const THREAD_TITLE_MAX = 80;
-const DEFAULT_TITLE = 'New conversation';
+/** What a thread is called until its first message names it (app/api/umbra/bots/[id]/chat). */
+export const NEW_THREAD_TITLE = 'New conversation';
 const COLUMNS = 'id, bot_id AS botId, title, createdAt, updatedAt';
 
 /** A title as typed: trimmed, on one line, not too long. '' when there is nothing usable. */
@@ -55,7 +56,7 @@ export function createThread(userId: string, botId: string, title?: unknown): Th
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
   db.prepare('INSERT INTO UmbraThread (id, bot_id, user_id, title, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?)').run(
-    id, botId, userId, tidy(title) || DEFAULT_TITLE, now, now,
+    id, botId, userId, tidy(title) || NEW_THREAD_TITLE, now, now,
   );
   return getThread(userId, botId, id);
 }

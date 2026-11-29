@@ -25,6 +25,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
         error: run.error,
         startedAt: run.startedAt,
         finishedAt: run.finishedAt,
+        // Which of the Flicker's conversations it is working in; null for its main chat.
+        threadId: run.threadId,
       },
     },
     { headers: { 'Cache-Control': 'no-store' } },
