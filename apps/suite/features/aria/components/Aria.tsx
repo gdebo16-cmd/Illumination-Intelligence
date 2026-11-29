@@ -41,6 +41,10 @@ interface Sound {
   singer?: string | null;
   songModel?: boolean;
   quality?: string | null;
+  /** A name it was given afterwards. Without one it goes by its description. */
+  title?: string | null;
+  /** A trimmed copy: the sound it was cut from. */
+  trimOf?: string | null;
 }
 
 /** One of your videos, to pick. Drawn by the app that made it (core/creators/views.tsx). */
@@ -248,14 +252,14 @@ export default function Aria() {
               type="button"
               className="chat-button"
               aria-current={shown?.id === s.id}
-              title={s.prompt}
+              title={s.title || s.prompt}
               onClick={() => {
                 setPicked(s.id);
                 panel.closeOnPhone();
               }}
             >
-              {s.prompt}
-              <span className="aria-side-meta">{findSoundKind(s.kind).name} · {s.status === 'working' ? 'being made…' : s.status === 'failed' ? 'failed' : `${s.seconds} s`}</span>
+              {s.title || s.prompt}
+              <span className="aria-side-meta">{findSoundKind(s.kind).name} · {s.status === 'working' ? 'being made…' : s.status === 'failed' ? 'failed' : `${s.seconds} s`}{s.trimOf ? ' · trimmed' : ''}</span>
             </button>
           </div>
         ))}
@@ -403,9 +407,10 @@ export default function Aria() {
         {shown && (
           <section className="aria-sound" aria-label={shown.id === newestFirst?.[0]?.id ? 'Your newest sound' : 'The sound you picked'}>
             <div className="aria-sound-text">
-              <span className="aria-sound-prompt">{shown.prompt}</span>
+              <span className="aria-sound-prompt">{shown.title || shown.prompt}</span>
               <span className="aria-sound-meta">
                 {findSoundKind(shown.kind).name} · {shown.seconds} s · {when(shown.createdAt)}
+                {shown.trimOf && ' · trimmed'}
                 {shown.songModel && ' · song model'}
                 {shown.quality === 'best' && ' · best quality'}
                 {shown.withVoice && ` · sung by ${findSinger(shown.singer)?.name ?? 'a recorded voice'}`}
@@ -425,7 +430,7 @@ export default function Aria() {
             {shown.status === 'done' && shown.videoUrl && <video key={shown.id} className="aria-video" src={shown.videoUrl} controls playsInline preload="metadata" />}
             {shown.status === 'done' && shown.url && !shown.videoUrl && <audio key={shown.id} className="aria-player" src={shown.url} controls preload="none" />}
             <div className="aria-sound-actions">
-              {shown.status === 'done' && shown.url && <a href={shown.url} download={`${shown.prompt.slice(0, 40).replace(/[^\w .-]+/g, '_') || 'sound'}.mp3`}>{shown.videoUrl ? 'Download the sound' : 'Download'}</a>}
+              {shown.status === 'done' && shown.url && <a href={shown.url} download={`${(shown.title || shown.prompt).slice(0, 40).replace(/[^\w .-]+/g, '_') || 'sound'}.mp3`}>{shown.videoUrl ? 'Download the sound' : 'Download'}</a>}
               {shown.status === 'done' && shown.videoUrl && <a href={shown.videoUrl} download="video-with-sound.mp4">Download the video</a>}
               {shown.status === 'done' && shown.url && (
                 onBoard === shown.id

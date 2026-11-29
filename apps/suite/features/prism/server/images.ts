@@ -34,6 +34,8 @@ export interface PrismImage {
   mode: 'create' | 'edit' | 'upscale' | 'cutout';
   /** For an edit, an upscale or a cut-out of one of your Prism pictures: which one. */
   sourceId: string | null;
+  /** A name given to it afterwards (by you or a Flicker). Null while it goes by its prompt. */
+  title: string | null;
   createdAt: string;
   /** Where the browser loads the picture from. */
   url: string;
@@ -76,7 +78,7 @@ export function saveImage(
 
   return withUrl({
     id, prompt, style, seed: result.seed, width: result.width, height: result.height, seconds: result.seconds,
-    model: result.model, expandedPrompt: result.expandedPrompt, mode, sourceId, createdAt,
+    model: result.model, expandedPrompt: result.expandedPrompt, mode, sourceId, title: null, createdAt,
   });
 }
 
@@ -85,7 +87,7 @@ export function listImages(userId: string, limit = 60): PrismImage[] {
   const rows = db
     .prepare(
       `SELECT id, prompt, style, seed, width, height, seconds, model, expanded_prompt AS expandedPrompt, mode,
-              source_id AS sourceId, createdAt
+              source_id AS sourceId, title, createdAt
        FROM PrismImage WHERE user_id = ? ORDER BY createdAt DESC LIMIT ?`,
     )
     .all(userId, limit) as Row[];
@@ -97,11 +99,16 @@ export function getImage(userId: string, id: string): PrismImage | null {
   const row = db
     .prepare(
       `SELECT id, prompt, style, seed, width, height, seconds, model, expanded_prompt AS expandedPrompt, mode,
-              source_id AS sourceId, createdAt
+              source_id AS sourceId, title, createdAt
        FROM PrismImage WHERE id = ? AND user_id = ?`,
     )
     .get(id, userId) as Row | undefined;
   return row ? withUrl(row) : null;
+}
+
+/** Give a picture a name. Its prompt, which is how it was made, is not touched. False when there is no such picture. */
+export function renameImage(userId: string, id: string, title: string): boolean {
+  return db.prepare('UPDATE PrismImage SET title = ? WHERE id = ? AND user_id = ?').run(title.trim().slice(0, 120) || null, id, userId).changes > 0;
 }
 
 /**

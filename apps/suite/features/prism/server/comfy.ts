@@ -277,6 +277,11 @@ export interface ModelStatus {
   missing: string[];
   /** The machines that can paint with it right now, e.g. ["Raider", "Alienware"]. */
   machines: string[];
+  /**
+   * For a model that isn't ready: the machines whose ComfyUI isn't answering. One of them may well
+   * have the files, so the page says "ComfyUI on Raider isn't answering", not "not downloaded".
+   */
+  offline: string[];
 }
 
 /**
@@ -285,8 +290,10 @@ export interface ModelStatus {
  * to date. Throws when ComfyUI isn't running anywhere.
  */
 export async function listModels(): Promise<ModelStatus[]> {
-  const online = (await checkWorkers(GPU_WORKERS)).filter((s) => s.online);
+  const all = await checkWorkers(GPU_WORKERS);
+  const online = all.filter((s) => s.online);
   if (!online.length) throw new Error('ComfyUI isn’t running on any machine.');
+  const notAnswering = all.filter((s) => !s.online).map((s) => s.worker.name);
 
   // (The models route adds Cloud Painting: it has no files to look for.)
   return PRISM_MODELS.filter((model) => !isCloudPainting(model.id)).map((model) => {
@@ -296,7 +303,7 @@ export async function listModels(): Promise<ModelStatus[]> {
     const missingOn = online.map((s) => ({ name: s.worker.name, missing: files.filter((f) => !s.files.has(f)) }));
     const machines = missingOn.filter((m) => m.missing.length === 0).map((m) => m.name);
     const closest = [...missingOn].sort((a, b) => a.missing.length - b.missing.length)[0];
-    return { ...model, ready: machines.length > 0, missing: machines.length ? [] : closest.missing, machines };
+    return { ...model, ready: machines.length > 0, missing: machines.length ? [] : closest.missing, machines, offline: machines.length ? [] : notAnswering };
   });
 }
 

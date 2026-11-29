@@ -4,6 +4,8 @@
 //   - a row in the EclipseFigure table: who made it, from which picture, how it went
 //   - the picture it was made from, in data/eclipse/<id>-source.png
 //   - the finished figure, in data/eclipse/<id>.glb (once it's done)
+//   - once someone has asked for a quick look at it: that picture and what the file holds, in
+//     data/eclipse/<id>-look.png and <id>-look.json (quick-look.ts). They can be made again at any time.
 //
 // Figures are made in the background, like Prism's pictures (features/prism/server/imageJobs.ts):
 //   1. startFigure() saves the picture, writes a row with status 'working' and answers right away;
@@ -22,6 +24,7 @@ import { findEclipseQuality, type EclipseQualityId } from '@/features/eclipse/co
 import { cleanEdits, type EclipseEdits } from '@/features/eclipse/config';
 import { figureNeeds, makeFigure } from './figure';
 import { runBlender } from './blender';
+import { drawFigure, type FigureFacts } from './quick-look';
 
 const FIGURE_DIR = path.join(process.cwd(), 'data', 'eclipse');
 
@@ -132,6 +135,8 @@ const toFigure = (row: Row): EclipseFigure => ({
 
 const sourcePath = (id: string) => path.join(FIGURE_DIR, `${id}-source.png`);
 const modelPath = (id: string) => path.join(FIGURE_DIR, `${id}.glb`);
+
+const lookPath = (id: string, kind: 'png' | 'json') => path.join(FIGURE_DIR, `${id}-look.${kind}`);
 
 /** Where a figure's files live (for features/eclipse/server/exports.ts). */
 export const figureFile = (id: string, kind: 'source' | 'model') => (kind === 'source' ? sourcePath(id) : modelPath(id));
@@ -281,14 +286,41 @@ export function getFigure(userId: string, id: string): EclipseFigure | null {
   return row ? toFigure(row) : null;
 }
 
+/** Give a figure a new name. False when there is no such figure. */
+export function renameFigure(userId: string, id: string, name: string): boolean {
+  ready();
+  const clean = name.replace(/\s+/g, ' ').trim().slice(0, 80);
+  return clean ? db.prepare('UPDATE EclipseFigure SET name = ? WHERE user_id = ? AND id = ?').run(clean, userId, id).changes > 0 : false;
+}
+
 /** Delete a figure and its files. A figure still being made can't be deleted (the queue would save it anyway). */
 export function deleteFigure(userId: string, id: string): 'deleted' | 'missing' | 'working' {
   const figure = getFigure(userId, id);
   if (!figure) return 'missing';
   if (figure.status === 'working') return 'working';
   db.prepare('DELETE FROM EclipseFigure WHERE user_id = ? AND id = ?').run(userId, id);
-  for (const file of [sourcePath(id), modelPath(id)]) fs.rmSync(file, { force: true });
+  for (const file of [sourcePath(id), modelPath(id), lookPath(id, 'png'), lookPath(id, 'json')]) fs.rmSync(file, { force: true });
   return 'deleted';
+}
+
+/**
+ * A quick look at a finished figure: one picture with four views, and what the file holds. It is
+ * drawn here from the .glb (quick-look.ts), in about a second, with no Blender and no graphics
+ * card. A finished figure never changes (an edit makes a new figure), so the picture is kept and
+ * the next look is instant. Null when this profile has no such finished figure.
+ */
+export async function figureLook(userId: string, id: string): Promise<{ png: Buffer; facts: FigureFacts } | null> {
+  const figure = getFigure(userId, id);
+  if (!figure || figure.status !== 'done' || !fs.existsSync(modelPath(id))) return null;
+  try {
+    return { png: fs.readFileSync(lookPath(id, 'png')), facts: JSON.parse(fs.readFileSync(lookPath(id, 'json'), 'utf8')) as FigureFacts };
+  } catch {
+    // not drawn yet (or a kept file was damaged): draw it now
+  }
+  const look = await drawFigure(fs.readFileSync(modelPath(id)));
+  fs.writeFileSync(lookPath(id, 'png'), look.png);
+  fs.writeFileSync(lookPath(id, 'json'), JSON.stringify(look.facts));
+  return look;
 }
 
 /** One of a figure's files, when it belongs to this profile. */

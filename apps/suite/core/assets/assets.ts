@@ -250,6 +250,44 @@ export function madeByFlicker(userId: string, assetId: string, flickerId: string
   }
 }
 
+/**
+ * Give an asset a new name. The creator that made it keeps the name (the index only repeats what
+ * creators report), so this asks that creator's plugin and then brings the index in step.
+ * Gives back the renamed asset, or throws with a plain reason.
+ */
+export function renameAsset(userId: string, id: string, title: string): Asset {
+  const asset = getAsset(userId, id);
+  if (!asset) throw new Error('Nothing with that id was found.');
+  const name = tidyTitle(title);
+  if (!name) throw new Error('Give it a name.');
+  const rename = pluginOf(asset.plugin)?.rename;
+  if (!rename) throw new Error(`${pluginOf(asset.plugin)?.name ?? asset.plugin} cannot rename its things yet.`);
+  if (!rename(userId, id, name)) throw new Error('Nothing with that id was found.');
+  syncAssets(userId, true);
+  return getAsset(userId, id) ?? { ...asset, title: name };
+}
+
+/** Whether an asset can be deleted through the index, and what else would go with it. */
+export function removalOf(userId: string, asset: Asset): { possible: boolean; note: string | null } {
+  const plugin = pluginOf(asset.plugin);
+  return { possible: Boolean(plugin?.remove), note: plugin?.removalNote?.(userId, asset.id) ?? null };
+}
+
+/**
+ * Delete an asset for good: the creator that made it deletes it and its files, and the index
+ * follows. This does not ask anyone; whoever calls it must already have the person's OK
+ * (a Flicker's delete_assets tool shows an approval card first, core/creators/library.ts).
+ */
+export function deleteAsset(userId: string, id: string): 'deleted' | 'working' | 'missing' | 'cannot' {
+  const asset = getAsset(userId, id);
+  if (!asset) return 'missing';
+  const remove = pluginOf(asset.plugin)?.remove;
+  if (!remove) return 'cannot';
+  const result = remove(userId, id);
+  if (result === 'deleted') syncAssets(userId, true);
+  return result;
+}
+
 /** How an asset was made, from the creator that made it (its recipe stays there). Null when unknown. */
 export function assetRecipe(userId: string, id: string): Record<string, unknown> | null {
   const asset = getAsset(userId, id);

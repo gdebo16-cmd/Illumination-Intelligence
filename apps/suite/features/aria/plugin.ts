@@ -10,7 +10,7 @@ import { madeByFlicker } from '@/core/assets/assets';
 import { params, str, type Capability } from '@/core/creators/contract';
 import type { Plugin } from '@/core/creators/plugin';
 import { MAX_SECONDS, MUSIC_MAKERS, SINGERS, SOUND_QUALITIES, SONG_MAX_SECONDS, SONG_MOODS, SONG_SPEEDS, SOUND_KINDS, findSinger, fromAssetId, videoAssetId } from './config';
-import { getSound, listSounds, readSound, startSound, waitForSound } from './server/sounds';
+import { deleteSound, getSound, listSounds, readSound, renameSound, soundTitle, startSound, trimSound, waitForSound } from './server/sounds';
 
 const makeSound: Capability = {
   app: 'aria',
@@ -55,22 +55,50 @@ const makeSound: Capability = {
   },
 };
 
+const trimSoundTool: Capability = {
+  app: 'aria',
+  toolName: 'trim_sound',
+  group: 'creator',
+  description:
+    'Keep only a stretch of one of the user’s finished Aria sounds, e.g. to cut silence off the start or end, or to keep just the chorus. It is saved as a NEW sound; the original is kept. Give times in seconds from the beginning. It is done at once (nothing is made again), and the cut lands within about 0.03 seconds of what was asked. Returns the new sound id.',
+  parameters: params(
+    {
+      sound_id: { type: 'string', description: 'The sound to trim (list_creations kind "sounds" shows ids and lengths).' },
+      start: { type: 'number', description: 'Where the kept stretch begins, in seconds. Leave out to keep from the beginning.' },
+      end: { type: 'number', description: 'Where the kept stretch ends, in seconds. Leave out to keep to the end.' },
+    },
+    ['sound_id'],
+  ),
+  label: () => 'Trimming a sound',
+  run: async (a, ctx) => {
+    const { soundId } = fromAssetId(str(a.sound_id));
+    const sound = trimSound(ctx.userId, soundId, a.start, a.end);
+    madeByFlicker(ctx.userId, sound.id, ctx.botId);
+    return {
+      output: `Trimmed. The new sound is ${sound.seconds} seconds long and is saved in the user's Aria and Library beside the original. Sound id: ${sound.id}.`,
+      summary: `Trimmed to ${sound.seconds}s`,
+      assets: [sound.id],
+    };
+  },
+};
+
 export const ARIA_PLUGIN: Plugin = {
   app: 'aria',
   name: 'Aria',
   makes: ['sound', 'video'],
-  capabilities: [makeSound],
+  capabilities: [makeSound, trimSoundTool],
   assets: (userId) => {
     const sounds = listSounds(userId, 100_000);
     // A finished sound for a video comes with the video with that sound on it: an asset of its own.
     const withVideo = sounds.filter((s) => s.videoUrl);
     return {
       assets: [
-        ...sounds.map((s) => ({ id: s.id, type: 'sound' as const, title: s.prompt, status: s.status, createdAt: s.createdAt })),
-        ...withVideo.map((s) => ({ id: videoAssetId(s.id), type: 'video' as const, title: s.prompt, status: s.status, createdAt: s.createdAt })),
+        ...sounds.map((s) => ({ id: s.id, type: 'sound' as const, title: soundTitle(s), status: s.status, createdAt: s.createdAt })),
+        ...withVideo.map((s) => ({ id: videoAssetId(s.id), type: 'video' as const, title: soundTitle(s), status: s.status, createdAt: s.createdAt })),
       ],
-      // Both hang off the video they were made for.
+      // Both hang off the video they were made for. A trimmed copy hangs off the sound it was cut from.
       links: [
+        ...sounds.filter((s) => s.trimOf).map((s) => ({ parentId: s.trimOf!, childId: s.id, relation: 'trim' })),
         ...sounds.filter((s) => s.sourceId).map((s) => ({ parentId: s.sourceId!, childId: s.id, relation: 'sound' })),
         ...withVideo.filter((s) => s.sourceId).map((s) => ({ parentId: s.sourceId!, childId: videoAssetId(s.id), relation: 'sound' })),
       ],
@@ -107,11 +135,20 @@ export const ARIA_PLUGIN: Plugin = {
       },
     };
   },
+  // A sound made for a video and the video with that sound on it are one row here, with one name,
+  // and they are deleted together: the note tells the person so before they approve.
+  rename: (userId, assetId, title) => renameSound(userId, fromAssetId(assetId).soundId, title),
+  remove: (userId, assetId) => deleteSound(userId, fromAssetId(assetId).soundId),
+  removalNote: (userId, assetId) => {
+    const { soundId, video } = fromAssetId(assetId);
+    if (!getSound(userId, soundId)?.videoUrl) return null;
+    return video ? 'The sound that is on this video is deleted too. The video it was made for is kept.' : 'The copy of the video with this sound on it is deleted too. The video it was made for is kept.';
+  },
   shelves: [
     {
       kind: 'sounds',
       help: 'Aria sound ids and what each is',
-      list: (ctx) => listSounds(ctx.userId, 20).map((s) => `${s.id} | ${s.status} | ${s.kind} | ${s.seconds}s | ${s.prompt.slice(0, 90)}`),
+      list: (ctx) => listSounds(ctx.userId, 20).map((s) => `${s.id} | ${s.status} | ${s.kind} | ${s.seconds}s | ${s.title ? `“${s.title}”: ` : ''}${s.prompt.slice(0, 90)}`),
     },
   ],
 };

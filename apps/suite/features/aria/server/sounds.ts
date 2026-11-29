@@ -54,6 +54,7 @@ import songRecipe from './song-workflow.json';
 import videoRecipe from './video-sound-workflow.json';
 import rewriting from './sound-prompts.json';
 import { checkVoice, readVoice } from './voices';
+import { cutMp3, mp3Seconds } from './mp3-cut';
 
 const SOUND_DIR = path.join(process.cwd(), 'data', 'aria');
 const soundPath = (id: string) => path.join(SOUND_DIR, `${id}.mp3`);
@@ -127,6 +128,10 @@ export interface AriaSound {
   songModel: boolean;
   /** 'best' when it was made with the full sound model. Null for the quick one, and for songs and videos. */
   quality: string | null;
+  /** A name given to it afterwards (by you or a Flicker). Null while it goes by its description. */
+  title: string | null;
+  /** A trimmed copy: the sound it was cut from. Null for every other sound. */
+  trimOf: string | null;
   /** How long it took to make, in seconds. */
   took: number | null;
   createdAt: string;
@@ -143,7 +148,7 @@ const withUrl = ({ hasVideo, withVoice, songModel, ...row }: Row): AriaSound => 
   url: row.status === 'done' ? `/api/aria/sounds/${row.id}` : null,
   videoUrl: row.status === 'done' && hasVideo ? `/api/aria/sounds/${row.id}?video=1` : null,
 });
-const COLUMNS = 'id, prompt, kind, seconds, seed, status, error, took, createdAt, expanded_prompt AS expandedPrompt, lyrics, bpm, keyscale, source_id AS sourceId, has_video AS hasVideo, with_voice AS withVoice, singer, song_model AS songModel, quality';
+const COLUMNS = 'id, prompt, kind, seconds, seed, status, error, took, createdAt, expanded_prompt AS expandedPrompt, lyrics, bpm, keyscale, source_id AS sourceId, has_video AS hasVideo, with_voice AS withVoice, singer, song_model AS songModel, quality, title, trim_of AS trimOf';
 
 // The table is made the first time it is needed, not when this file loads (`next build` loads every
 // route in many workers at once; the same reason as features/eclipse/server/figures.ts).
@@ -183,6 +188,9 @@ function ready(): void {
   if (!columns.includes('song_model')) db.exec('ALTER TABLE AriaSound ADD COLUMN song_model INTEGER');
   // Added with the Best quality choice.
   if (!columns.includes('quality')) db.exec('ALTER TABLE AriaSound ADD COLUMN quality TEXT');
+  // Added with renaming and trimming.
+  if (!columns.includes('title')) db.exec('ALTER TABLE AriaSound ADD COLUMN title TEXT');
+  if (!columns.includes('trim_of')) db.exec('ALTER TABLE AriaSound ADD COLUMN trim_of TEXT');
   // Which server process started each sound. The line for the graphics card lives in that process's
   // memory, so a sound whose server has stopped will never finish: say so at once. A sound the OTHER
   // server (dev or live) is still making is left alone.
@@ -447,7 +455,7 @@ export function startSound(userId: string, options: StartSound): AriaSound {
       db.prepare("UPDATE AriaSound SET status = 'failed', error = ? WHERE id = ?").run(friendly(err), id);
     });
 
-  return withUrl({ id, prompt: shown, kind: kind.id, seconds: Math.round(seconds), sourceId, seed, status: 'working', error: null, took: null, expandedPrompt: null, lyrics, bpm, keyscale, createdAt, withVoice: Boolean(voice), singer, songModel: songModel && !isSong, quality: best ? 'best' : null });
+  return withUrl({ id, prompt: shown, kind: kind.id, seconds: Math.round(seconds), sourceId, seed, status: 'working', error: null, took: null, expandedPrompt: null, lyrics, bpm, keyscale, createdAt, withVoice: Boolean(voice), singer, songModel: songModel && !isSong, quality: best ? 'best' : null, title: null, trimOf: null });
 }
 
 /** A profile's sounds, newest first. */
@@ -486,6 +494,73 @@ export function deleteSound(userId: string, id: string): 'deleted' | 'working' |
   fs.rmSync(soundPath(id), { force: true });
   fs.rmSync(videoPath(id), { force: true });
   return 'deleted';
+}
+
+/** What a sound goes by: the name it was given, or else its description. */
+export const soundTitle = (sound: Pick<AriaSound, 'title' | 'prompt'>): string => sound.title || sound.prompt;
+
+/** Give a sound a name. An empty name takes the name away again, so it goes by its description. False when there is no such sound. */
+export function renameSound(userId: string, id: string, title: string): boolean {
+  ready();
+  const name = title.replace(/\s+/g, ' ').trim().slice(0, 120) || null;
+  return db.prepare('UPDATE AriaSound SET title = ? WHERE id = ? AND user_id = ?').run(name, id, userId).changes > 0;
+}
+
+/** The shortest sound a trim may leave, in seconds. */
+export const SHORTEST_TRIM = 0.2;
+
+/**
+ * Decide which stretch of a sound to keep, from what was asked for. `start` and `end` are seconds
+ * from the beginning, as the person or a Flicker gave them (either may be missing: NaN); `length`
+ * is how long the sound is. Gives back the stretch to keep, or throws an Error whose message says,
+ * in plain words, why the request makes no sense.
+ */
+export function trimRange(start: number, end: number, length: number): { start: number; end: number } {
+  // Forgiving where the meaning is plain: a missing start is the beginning, a missing end is the
+  // very end, and a time before the beginning or past the end is pulled back to it.
+  const from = Math.max(0, Number.isFinite(start) ? start : 0);
+  const to = Math.min(length, Number.isFinite(end) ? end : length);
+  // Strict where a guess could quietly give the wrong clip.
+  const long = length.toFixed(1);
+  if (from >= length) throw new Error(`The sound is only ${long} seconds long, so nothing starts at ${from} seconds.`);
+  if (to <= from) throw new Error(`The end (${to} s) has to come after the start (${from} s). Give both in seconds from the beginning.`);
+  if (to - from < SHORTEST_TRIM) throw new Error(`That would leave less than ${SHORTEST_TRIM} seconds of sound. Pick a longer stretch.`);
+  if (from === 0 && to === length) throw new Error(`That is already the whole sound (${long} seconds). Give a start, an end, or both.`);
+  return { start: from, end: to };
+}
+
+/**
+ * Keep only a stretch of a finished sound, as a NEW sound (the original stays, like an edited
+ * picture in Prism). Nothing is made again: the .mp3's own pieces are copied (mp3-cut.ts), so it
+ * is done at once and needs no graphics card. The video that came with a "sound for a video" is
+ * not trimmed; the copy is the sound alone.
+ */
+export function trimSound(userId: string, id: string, from: unknown, to: unknown): AriaSound {
+  const sound = getSound(userId, id);
+  if (!sound) throw new Error('That sound wasn’t found.');
+  if (sound.status !== 'done') throw new Error('That sound isn’t finished yet.');
+  const mp3 = readSound(userId, id);
+  const length = mp3 && mp3Seconds(mp3);
+  if (!mp3 || !length) throw new Error('That sound’s file is missing.');
+  const asNumber = (v: unknown) => (typeof v === 'number' ? v : typeof v === 'string' && v.trim() ? Number(v) : NaN);
+  const range = trimRange(asNumber(from), asNumber(to), length);
+  const started = Date.now();
+  const cut = cutMp3(mp3, range.start, range.end);
+  const newId = crypto.randomUUID();
+  const seconds = Math.max(1, Math.round(cut.seconds));
+  fs.writeFileSync(soundPath(newId), cut.data);
+  try {
+    // A copy of the original's row (so its recipe still says how the sound was made), with the new length.
+    db.prepare(
+      `INSERT INTO AriaSound (id, user_id, prompt, kind, seconds, seed, status, took, createdAt, expanded_prompt, lyrics, bpm, keyscale, with_voice, singer, song_model, quality, title, trim_of)
+       SELECT ?, user_id, prompt, kind, ?, seed, 'done', ?, ?, expanded_prompt, lyrics, bpm, keyscale, with_voice, singer, song_model, quality, title, ?
+       FROM AriaSound WHERE id = ? AND user_id = ?`,
+    ).run(newId, seconds, (Date.now() - started) / 1000, new Date().toISOString(), id, id, userId);
+  } catch (err) {
+    fs.rmSync(soundPath(newId), { force: true }); // no file without a record of it
+    throw err;
+  }
+  return getSound(userId, newId)!;
 }
 
 /** Wait for a sound to finish (for a Flicker's tool, which hands back the finished thing). */

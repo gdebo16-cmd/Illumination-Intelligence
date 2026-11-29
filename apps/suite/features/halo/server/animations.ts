@@ -90,6 +90,13 @@ export function animationSettings(userId: string, id: string): Record<string, un
   }
 }
 
+/** Give a saved animation a new name. False when there is no such animation. */
+export function renameAnimation(userId: string, id: string, name: string): boolean {
+  ready();
+  const title = name.replace(/\s+/g, ' ').trim().slice(0, NAME_LIMIT);
+  return title ? db.prepare('UPDATE HaloAnimation SET name = ? WHERE id = ? AND user_id = ?').run(title, id, userId).changes > 0 : false;
+}
+
 export function deleteAnimation(userId: string, id: string): boolean {
   ready();
   return db.prepare('DELETE FROM HaloAnimation WHERE id = ? AND user_id = ?').run(id, userId).changes > 0;

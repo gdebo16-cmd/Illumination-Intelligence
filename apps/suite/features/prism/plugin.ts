@@ -10,8 +10,8 @@ import type { Plugin } from '@/core/creators/plugin';
 import { PRISM_MODELS } from './config/models';
 import { PRISM_STYLES } from './config/styles';
 import { prismEdit, prismGenerate } from './server/capabilities';
-import { getImage, listImages, readImageFile } from './server/images';
-import { listVideos, videoFilePath } from './server/videos';
+import { deleteImage, getImage, listImages, readImageFile, renameImage } from './server/images';
+import { deleteVideo, listVideos, renameVideo, videoFilePath } from './server/videos';
 import fs from 'node:fs';
 import { customStyles } from './server/lora/registry';
 
@@ -31,8 +31,8 @@ export const PRISM_PLUGIN: Plugin = {
     const videoIds = new Set(videos.map((v) => v.id));
     return {
       assets: [
-        ...images.map((i) => ({ id: i.id, type: 'image' as const, title: i.prompt, status: 'done' as const, createdAt: i.createdAt })),
-        ...videos.map((v) => ({ id: v.id, type: 'video' as const, title: v.prompt, status: v.status, createdAt: v.createdAt })),
+        ...images.map((i) => ({ id: i.id, type: 'image' as const, title: i.title || i.prompt, status: 'done' as const, createdAt: i.createdAt })),
+        ...videos.map((v) => ({ id: v.id, type: 'video' as const, title: v.title || v.prompt, status: v.status, createdAt: v.createdAt })),
       ],
       links: [
         // A picture made from another picture: an edit, a bigger copy, or a cut-out.
@@ -76,16 +76,19 @@ export const PRISM_PLUGIN: Plugin = {
       },
     };
   },
+  // A new name is kept beside the prompt, never instead of it: the prompt is the recipe.
+  rename: (userId, id, title) => renameImage(userId, id, title) || renameVideo(userId, id, title),
+  remove: (userId, id) => (deleteImage(userId, id) ? 'deleted' : deleteVideo(userId, id)),
   shelves: [
     {
       kind: 'images',
       help: 'Prism picture ids, for edit_image or make_figure',
-      list: (ctx) => listImages(ctx.userId, 12).map((i) => `${i.id} | ${i.mode} | ${i.model} | ${i.prompt.slice(0, 90).replace(/\s+/g, ' ')}`),
+      list: (ctx) => listImages(ctx.userId, 12).map((i) => `${i.id} | ${i.mode} | ${i.model} | ${i.title ? `“${i.title}”: ` : ''}${i.prompt.slice(0, 90).replace(/\s+/g, ' ')}`),
     },
     {
       kind: 'videos',
       help: 'Prism video ids and what each shows',
-      list: (ctx) => listVideos(ctx.userId, 12).map((v) => `${v.id} | ${v.status} | ${v.clipSeconds}s | ${v.prompt.slice(0, 90).replace(/\s+/g, ' ')}`),
+      list: (ctx) => listVideos(ctx.userId, 12).map((v) => `${v.id} | ${v.status} | ${v.clipSeconds}s | ${v.title ? `“${v.title}”: ` : ''}${v.prompt.slice(0, 90).replace(/\s+/g, ' ')}`),
     },
     {
       kind: 'styles',

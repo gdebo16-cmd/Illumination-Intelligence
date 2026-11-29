@@ -570,6 +570,7 @@ const Prism = () => {
         videoShape={videoShape}
         setVideoShape={setVideoShape}
         videoReady={videoReady}
+        videoOffline={videoModels?.[0]?.offline}
       />
 
       <Gallery jobs={jobs} images={images} recent={recent} shown={shown} show={show} remove={remove} />

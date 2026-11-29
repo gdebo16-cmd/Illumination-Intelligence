@@ -4,7 +4,7 @@
 
 import 'server-only';
 import type { Plugin } from '@/core/creators/plugin';
-import { getFigure, listFigures, readFigureFile } from './server/figures';
+import { deleteFigure, getFigure, listFigures, readFigureFile, renameFigure } from './server/figures';
 import { ECLIPSE_CAPABILITIES } from './server/flicker-tools';
 
 export const ECLIPSE_PLUGIN: Plugin = {
@@ -45,7 +45,9 @@ export const ECLIPSE_PLUGIN: Plugin = {
       ],
     };
   },
-  // make_figure, get_figure, edit_figure and blender_run, switched on by the "eclipse" tool id.
+  rename: renameFigure,
+  remove: deleteFigure,
+  // make_figure, get_figure, look_at_figure, edit_figure and blender_run, switched on by the "eclipse" tool id.
   capabilities: ECLIPSE_CAPABILITIES,
   shelves: [
     {

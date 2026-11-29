@@ -76,6 +76,23 @@ export interface Plugin {
    * never writes to the index itself: it only has to answer this truthfully.
    */
   assets?: (userId: string) => { assets: AssetRecord[]; links: AssetLinkRecord[] };
+  /**
+   * Give one of its assets a new name (what the Library and list_creations show). How it was made
+   * (the prompt, the settings) is not touched. False when it has no such asset. Reached through
+   * renameAsset in core/assets/assets.ts.
+   */
+  rename?: (userId: string, assetId: string, title: string) => boolean;
+  /**
+   * Delete one of its assets for good, with its files. 'working' when it is still being made and
+   * so cannot be deleted yet. Reached through deleteAsset in core/assets/assets.ts; a Flicker's
+   * tool asks the person first.
+   */
+  remove?: (userId: string, assetId: string) => 'deleted' | 'working' | 'missing';
+  /**
+   * Anything else that goes when this asset is deleted, in words for the person who is asked
+   * ("The video with this sound on it is deleted too."). Null when only the asset itself goes.
+   */
+  removalNote?: (userId: string, assetId: string) => string | null;
   /** Tools for Flickers that are not capabilities (yet), by the tool id that switches them on in a Flicker's settings (features/umbra/config/umbra.ts). */
   toolGroups?: Record<string, ToolDef[]>;
   shelves?: LibraryShelf[];

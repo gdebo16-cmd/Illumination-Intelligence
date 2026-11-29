@@ -5,6 +5,9 @@
 // (make_figure, then get_figure until it is done) → blender_run imports that .glb to clean up,
 // sculpt, paint, unwrap, bake and re-export, with a preview PNG.
 //
+// look_at_figure shows a finished figure from four sides without starting Blender: the picture is
+// drawn in the app from the .glb (quick-look.ts), in about a second.
+//
 // Writes stay in apps/suite/data/umbra/blender/ (or a new Eclipse figure when save_as_figure
 // is set). Writing anywhere else, or running a custom Python script, waits for the user's OK
 // (the same approval cards as the Coder host tools, asked for through core/creators/approvals.ts).
@@ -17,6 +20,7 @@ import path from 'node:path';
 import sharp from 'sharp';
 import { findEclipseQuality, type EclipseQualityId } from '@/features/eclipse/config';
 import {
+  figureLook,
   getFigure,
   listFigures,
   figureFile,
@@ -37,6 +41,7 @@ import {
   runBlenderScript,
   type BlenderScriptName,
 } from '@/features/eclipse/server/blender-script';
+import { LOOK_VIEWS } from '@/features/eclipse/server/quick-look';
 
 const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
 const params = (properties: Record<string, unknown>, required: string[]) => ({ type: 'object', properties, required });
@@ -200,6 +205,38 @@ const getFigureTool: ToolDef = {
     const figure = getFigure(ctx.userId, id);
     if (!figure) throw new Error('That figure wasn’t found.');
     return { output: describeFigure(figure), summary: `${figure.status}: ${figure.name}` };
+  },
+};
+
+const lookAtFigure: ToolDef = {
+  schema: {
+    type: 'function',
+    function: {
+      name: 'look_at_figure',
+      description:
+        'Take a quick look at a finished Eclipse figure without running Blender: shows the user one picture of it from four sides (three-quarter, front, side, back) and tells you what its file holds (how many triangles, its width, height and depth, its texture size). It takes about a second and needs no graphics card, so use it to check a figure after make_figure, edit_figure or a blender_run saved with save_as_figure, and whenever the user asks to see a figure. You are told the numbers, not what the picture shows: ask the user how it looks. For a properly lit render use blender_run with script "render_preview".',
+      parameters: params({ figure_id: { type: 'string', description: 'The finished figure to look at.' } }, ['figure_id']),
+    },
+  },
+  label: () => 'Taking a quick look at a figure',
+  run: async (a, ctx) => {
+    const figure = getFigure(ctx.userId, str(a.figure_id));
+    if (!figure) throw new Error('That figure wasn’t found. Use get_figure without an id to list the figures.');
+    if (figure.status !== 'done') throw new Error(`That figure isn’t ready yet (status ${figure.status}). Call get_figure until it is done.`);
+    const look = await figureLook(ctx.userId, figure.id);
+    if (!look) throw new Error('That figure has no .glb on disk.');
+    const { triangles, points, parts, size, texture } = look.facts;
+    const [width, height, depth] = size.map((n) => n.toFixed(2));
+    // Which way is "up" matters most: a figure much wider or deeper than it is tall may be lying down.
+    const lying = size[1] < Math.max(size[0], size[2]) * 0.6 ? ' It is much lower than it is wide or deep: if it should be standing, it may be lying down (edit_figure with tip_forward stands it up).' : '';
+    return {
+      output:
+        `A picture of "${figure.name}" from four sides is now showing in the chat (${LOOK_VIEWS.map((v) => v.name).join(', ')}; a flat drawing, not a lit render). ` +
+        `The file holds ${triangles.toLocaleString('en-GB')} triangles on ${points.toLocaleString('en-GB')} points${parts > 1 ? ` in ${parts} pieces` : ''}; it is ${width} wide, ${height} tall and ${depth} deep` +
+        `${texture ? `, with a ${texture} pixel colour texture` : ', with no colour texture'}.${lying} You cannot see the picture yourself: ask the user whether it looks right.`,
+      summary: `${figure.name.slice(0, 40)}: ${Math.round(triangles / 1000)}k triangles`,
+      image: { url: `/api/eclipse/figures/${figure.id}/look`, prompt: `“${figure.name}” from four sides` },
+    };
   },
 };
 
@@ -411,8 +448,8 @@ const blenderRun: ToolDef = {
   },
 };
 
-/** The four tools as capabilities (core/creators/contract.ts), switched on by the "eclipse" tool id. */
-export const ECLIPSE_CAPABILITIES: Capability[] = [makeFigure, getFigureTool, editFigure, blenderRun].map((tool) => ({
+/** The five tools as capabilities (core/creators/contract.ts), switched on by the "eclipse" tool id. */
+export const ECLIPSE_CAPABILITIES: Capability[] = [makeFigure, getFigureTool, lookAtFigure, editFigure, blenderRun].map((tool) => ({
   app: 'eclipse',
   toolName: tool.schema.function.name,
   group: 'eclipse',

@@ -87,6 +87,11 @@ Never add it, or anyone's name, to a commit.
   there now, and `syncAssets()` brings the index in step whenever it is read. To add a creator's things to the
   index, give its plugin `makes` and `assets`.
 - Only the index knows who made an asset. A tool a Flicker uses calls `madeByFlicker()` after the creator saves.
+- Renaming and deleting go through the index but are done by the creator (2026-11-29): a plugin's `rename` and
+  `remove` (and `removalNote`, a line for the person about anything else that goes with it). `renameAsset()` and
+  `deleteAsset()` in `assets.ts` call them. Every creator has both. A picture, video or sound keeps its prompt
+  (that is its recipe); its new name is a `title` column beside it, and the plugin reports `title || prompt`.
+  `deleteAsset()` asks nobody: whoever calls it must already have the person's OK.
 - `GET /api/assets` lists a profile's assets; `GET /api/assets?id=<id>` gives one with its parents, children,
   recipe and preview address; `GET /api/assets/<id>/file` gives its original file. The recipe and the file come
   from the owning plugin's `recipe` and `files`.
@@ -98,7 +103,7 @@ Never add it, or anyone's name, to a commit.
   open on an asset at `/<app>?asset=<id>`.
 - Halo saves animations in its own table (`apps/suite/features/halo/server/animations.ts`, the Save button), so
   they are assets. Astra's Flicker tools (`start_font`, `draw_character`) are in
-  `apps/suite/features/astra/server/capabilities.ts`; Eclipse's four are capabilities built from
+  `apps/suite/features/astra/server/capabilities.ts`; Eclipse's five are capabilities built from
   `apps/suite/features/eclipse/server/flicker-tools.ts`.
 - A plugin's `capabilities` are the things it can do. One with a `group` reaches Flickers as a tool under that
   tool id (Prism's `make_image` and `edit_image`). A capability's result lists the `assets` it made.
@@ -196,6 +201,22 @@ Never add it, or anyone's name, to a commit.
   (a .ttf link). Halo: `make_animation`, `show_animation` and `edit_animation`
   (`features/halo/server/capabilities.ts`), which have the local model pick Halo's settings and build the Lottie
   on the server the way the page does. `/library?asset=<id>` opens the Library on one thing.
+- **Flickers can rename and delete made things (2026-11-29).** `rename_asset` and `delete_assets` in
+  `apps/suite/core/creators/library.ts`, given with the creator, make_image and eclipse tool ids
+  (`apps/suite/core/creators/index.ts`). Deleting (up to 20 at once) always shows an approval card that names each
+  thing (`askFirst` in `core/creators/approvals.ts`); nothing goes until the person presses Approve. There are no
+  folders or tags anywhere in the suite yet, so "organize" is renaming and deleting for now.
+- **A sound can be trimmed (2026-11-29).** `trim_sound` for Flickers and `POST /api/aria/sounds/<id>/trim`
+  (`trimSound()` in `features/aria/server/sounds.ts`). The trimmed stretch is a NEW sound (`trim_of` names the
+  original; relation `trim` in the Library). Nothing is made again and no graphics card is used:
+  `features/aria/server/mp3-cut.ts` copies the .mp3's own frames, so a cut lands within about 0.03 seconds and
+  takes a millisecond. (The PC has no ffmpeg.) `trimRange()` decides what an awkward request means. Aria's page
+  has no trim control yet.
+- **A quick look at a figure needs no Blender (2026-11-29).** `look_at_figure` and
+  `GET /api/eclipse/figures/<id>/look`: one picture with four views, drawn in the app from the .glb by
+  `features/eclipse/server/quick-look.ts` (a small depth-buffer drawing routine; under a second for 700,000
+  triangles) and kept as `data/eclipse/<id>-look.png` with `<id>-look.json` (triangles, size, texture). The model
+  is told the numbers; only the person sees the picture. Blender's `render_preview` is still there for a lit render.
 - **The soundboard (2026-11-29).** `/aria/soundboard` (`features/aria/components/Soundboard.tsx`,
   `features/aria/server/soundboard.ts`, table `AriaBoardButton`, `/api/aria/board`): buttons that each play one
   of your Aria sounds; several can play at once; keys 1 to 0 press the first ten. Deleting a sound removes its buttons.
@@ -215,6 +236,14 @@ Never add it, or anyone's name, to a commit.
   `apps/suite/features/eclipse/config.ts` (the recipe's box 94, `target_resolution`): Quick 1024, Standard 1280,
   Best 1536. It was 1536 for every quality, and a big rounded shape then took over half an hour (75 seconds a step
   in the two slowest steps); at 1024 the same picture took 6.5 minutes.
+- **A ComfyUI the app starts must outlive the app (2026-11-29).** `suite rebuild` stops the app "and everything
+  it started" (`taskkill /T` in `tools/suite/common.ps1`). A ComfyUI started by `restart_comfyui` was closed by the
+  next rebuild a minute later, and Prism then listed every model the other PC lacks as "not downloaded yet".
+  `startComfy()` in `apps/suite/core/queue/gpu/restart.ts` now starts ComfyUI through a go-between program that
+  ends at once, so Windows no longer counts ComfyUI as something the app started (`detached` alone does not do
+  this; both were tried). Prism's model lists now say "ComfyUI on Raider isn't answering" when a machine is off
+  (`offline` in `listModels()` and `videoModelStatus()`, `notReadyReason` in `features/prism/components/types.ts`).
+  If models show as not downloaded, first check that ComfyUI is running on port 8188.
 - **Prism's second ComfyUI (port 8189, for Precision) is restarted when it has lost the graphics card (2026-11-29).**
   It was found running but answering every question with an error; `startSeparateComfy()` in
   `features/prism/server/comfy.ts` now closes it and starts it again.

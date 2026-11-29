@@ -61,7 +61,13 @@ export interface ModelChoice {
   ready: boolean;
   /** True for Cloud Painting: made online, so it's "set up" (an account key), not "downloaded". */
   cloud?: boolean;
+  /** For a model that isn't ready: the machines whose ComfyUI isn't answering (one may have its files). */
+  offline?: string[];
 }
+
+/** Why a model can't be picked, for the words in brackets after its name. */
+export const notReadyReason = (cloud: boolean, offline?: string[]) =>
+  cloud ? 'not set up yet' : offline?.length ? `ComfyUI on ${offline.join(' and ')} isn’t answering` : 'not downloaded yet';
 
 // ...and for each video.
 export interface PrismVideo {
@@ -109,6 +115,7 @@ export const FIRST_GUESS = Object.fromEntries(
 export interface VideoModelStatus {
   id: VideoModelId;
   ready: { image: boolean; text: boolean };
+  offline?: string[];
 }
 
 /** CSS modifier for an empty video frame: is-landscape, is-portrait, or is-square. */

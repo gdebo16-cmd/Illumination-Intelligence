@@ -4,7 +4,7 @@ import {
   PRISM_VIDEO_MODELS, VIDEO_SHAPES, findVideoModel, isCloudVideo,
   type VideoModelId, type VideoShapeId,
 } from '@/features/prism/config/video-models';
-import { SHAPES, type ModelChoice, type ShapeId } from './types';
+import { SHAPES, notReadyReason, type ModelChoice, type ShapeId } from './types';
 
 // The side panel's pickers: model (and its prompt expander), art style and shape.
 export default function StudioSettings({
@@ -26,6 +26,7 @@ export default function StudioSettings({
   videoShape,
   setVideoShape,
   videoReady,
+  videoOffline,
 }: {
   animating: boolean;
   fromWords: boolean;
@@ -46,6 +47,8 @@ export default function StudioSettings({
   videoShape: VideoShapeId;
   setVideoShape: (id: VideoShapeId) => void;
   videoReady: (id: VideoModelId) => boolean;
+  /** The machines whose ComfyUI isn't answering, for the reason shown beside a video model that can't be picked. */
+  videoOffline?: string[];
 }) {
   const pickedModel = models.find((m) => m.id === model);
   const pickedStyle = styles.find((s) => s.id === style);
@@ -62,7 +65,7 @@ export default function StudioSettings({
           >
             {PRISM_VIDEO_MODELS.map((m) => (
               <option key={m.id} value={m.id} disabled={!videoReady(m.id)}>
-                {videoReady(m.id) ? m.name : `${m.name} (${isCloudVideo(m.id) ? 'not set up yet' : 'not downloaded yet'})`}
+                {videoReady(m.id) ? m.name : `${m.name} (${notReadyReason(isCloudVideo(m.id), videoOffline)})`}
               </option>
             ))}
           </select>
@@ -102,7 +105,7 @@ export default function StudioSettings({
           <select id="prism-model" className="prism-select" value={model} onChange={(e) => setModel(e.target.value)}>
             {models.map((m) => (
               <option key={m.id} value={m.id} disabled={!m.ready}>
-                {m.ready ? m.name : `${m.name} (${m.cloud ? 'not set up yet' : 'not downloaded yet'})`}
+                {m.ready ? m.name : `${m.name} (${notReadyReason(Boolean(m.cloud), m.offline)})`}
               </option>
             ))}
           </select>

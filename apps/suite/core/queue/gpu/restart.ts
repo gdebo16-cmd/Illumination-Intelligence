@@ -45,14 +45,18 @@ export async function startComfy(dir: string, port: string, logName: string): Pr
   const python = path.join(dir, 'python_embeded', 'python.exe');
   if (!fs.existsSync(python)) throw new Error(`There is no ComfyUI in ${dir}.`);
   const log = fs.openSync(path.join(dir, logName), 'a');
-  const child = spawn(python, ['-s', 'ComfyUI\\main.py', '--windows-standalone-build', '--disable-auto-launch', '--port', port], {
-    cwd: dir,
-    detached: true,
-    stdio: ['ignore', log, log],
-    windowsHide: true,
-  });
+  // Started through a go-between, not directly. Windows remembers which program started which, and
+  // `suite rebuild` stops the app "and everything it started" (taskkill /T in tools/suite/common.ps1).
+  // A ComfyUI started directly by the app was therefore closed by the next rebuild, and Prism then
+  // showed its models as not downloaded (seen 2026-11-29). The go-between is a tiny node program
+  // that starts ComfyUI and ends at once, so ComfyUI's recorded starter no longer exists and a
+  // rebuild leaves it alone. ("detached" by itself does not do this; tried both.)
+  const args = ['-s', 'ComfyUI\\main.py', '--windows-standalone-build', '--disable-auto-launch', '--port', port];
+  const goBetween = `require('child_process').spawn(${JSON.stringify(python)}, ${JSON.stringify(args)}, { cwd: ${JSON.stringify(dir)}, detached: true, stdio: ['ignore', 1, 2], windowsHide: true }).unref()`;
+  const child = spawn(process.execPath, ['-e', goBetween], { cwd: dir, detached: true, stdio: ['ignore', log, log], windowsHide: true });
   child.on('error', (err) => console.warn(`ComfyUI (port ${port}) wouldn’t start: ${err.message}`));
   child.unref();
+  fs.closeSync(log); // ComfyUI has its own hold on the log now
   const url = `http://127.0.0.1:${port}`;
   for (let i = 0; i < 90; i++) {
     await new Promise((resolve) => setTimeout(resolve, 2_000));

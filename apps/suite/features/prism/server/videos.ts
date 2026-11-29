@@ -46,6 +46,8 @@ export interface PrismVideo {
   clipSeconds: number;
   /** For a smoothed copy ("Smooth"): the video it was made from. Null for every other video. */
   smoothOf: string | null;
+  /** A name given to it afterwards (by you or a Flicker). Null while it goes by its prompt. */
+  title: string | null;
   /** Frames per second: the model's, or twice that for a smoothed copy. */
   fps: number;
   frames: number;
@@ -81,7 +83,7 @@ const withUrls = (row: Row): PrismVideo => {
   };
 };
 
-const COLUMNS = `id, image_id AS imageId, prompt, model, mode, smooth_of AS smoothOf, length, frames, seed, width, height, status, error, seconds, createdAt`;
+const COLUMNS = `id, image_id AS imageId, prompt, model, mode, smooth_of AS smoothOf, title, length, frames, seed, width, height, status, error, seconds, createdAt`;
 
 /**
  * Order a video. Returns straight away with status 'working'; the video is made in the
@@ -143,7 +145,7 @@ export function startVideo(
     });
 
   return withUrls({
-    id, imageId: options.imageId, prompt: options.prompt, model: model.id, mode, smoothOf: null, length: length.id, frames, seed: 0,
+    id, imageId: options.imageId, prompt: options.prompt, model: model.id, mode, smoothOf: null, title: null, length: length.id, frames, seed: 0,
     width: size.width, height: size.height, status: 'working', error: null, seconds: null, createdAt,
   });
 }
@@ -193,7 +195,7 @@ export function startSmooth(userId: string, sourceId: string): PrismVideo | 'mis
     });
 
   return withUrls({
-    id, imageId: source.imageId, prompt: source.prompt, model: source.model, mode: source.mode, smoothOf: source.id,
+    id, imageId: source.imageId, prompt: source.prompt, model: source.model, mode: source.mode, smoothOf: source.id, title: null,
     length: source.length, frames, seed: source.seed, width: source.width, height: source.height,
     status: 'working', error: null, seconds: null, createdAt,
   });
@@ -261,6 +263,8 @@ export interface VideoModelStatus {
   ready: Record<VideoMode, boolean>;
   /** The files still missing for each (on the machine closest to having them all). */
   missing: Record<VideoMode, string[]>;
+  /** The machines whose ComfyUI isn't answering: one of them may have the files a model seems to lack. */
+  offline: string[];
 }
 
 /**
@@ -269,11 +273,13 @@ export interface VideoModelStatus {
  * tell (the page then lets you pick anything).
  */
 export async function videoModelStatus(): Promise<{ models: VideoModelStatus[]; smooth: boolean } | null> {
-  const online = (await checkWorkers(GPU_WORKERS)).filter((s) => s.online);
+  const all = await checkWorkers(GPU_WORKERS);
+  const online = all.filter((s) => s.online);
   if (!online.length) return null;
+  const offline = all.filter((s) => !s.online).map((s) => s.worker.name);
   const smooth = online.some((s) => s.files.has(SMOOTH_FILE));
   const models = PRISM_VIDEO_MODELS.map((model) => {
-    const status: VideoModelStatus = { id: model.id, ready: { image: false, text: false }, missing: { image: [], text: [] } };
+    const status: VideoModelStatus = { id: model.id, ready: { image: false, text: false }, missing: { image: [], text: [] }, offline };
     const modelId = model.id;
     // A Cloud Movies model has no files to look for: it's ready once the account key is set.
     if (isCloudVideo(modelId)) {
@@ -289,6 +295,11 @@ export async function videoModelStatus(): Promise<{ models: VideoModelStatus[]; 
     return status;
   });
   return { models, smooth };
+}
+
+/** Give a video a name. Its prompt is not touched. False when there is no such video. */
+export function renameVideo(userId: string, id: string, title: string): boolean {
+  return db.prepare('UPDATE PrismVideo SET title = ? WHERE id = ? AND user_id = ?').run(title.trim().slice(0, 120) || null, id, userId).changes > 0;
 }
 
 /**

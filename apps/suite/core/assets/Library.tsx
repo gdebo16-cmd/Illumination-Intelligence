@@ -41,8 +41,8 @@ const TABS = [
 const TYPE_NAME: Record<string, string> = { image: 'Picture', video: 'Video', figure: '3D figure', font: 'Font', animation: 'Animation', sound: 'Sound', vector: 'Drawing', shader: 'Shader' };
 
 // How a link reads from each end: "Edited from" on the newer thing, "Edited into" on the older one.
-const FROM: Record<string, string> = { edit: 'Edited from', upscale: 'Enlarged from', cutout: 'Cut out from', animate: 'Animated from', smooth: 'Smoothed from', sound: 'Sound made for', to_3d: 'Made 3D from', from_sketch: 'Made from the sketch' };
-const INTO: Record<string, string> = { edit: 'Edited into', upscale: 'Enlarged into', cutout: 'Cut out into', animate: 'Animated into', smooth: 'Smoothed into', sound: 'Given sound in', to_3d: 'Made 3D into', from_sketch: 'Became' };
+const FROM: Record<string, string> = { edit: 'Edited from', upscale: 'Enlarged from', cutout: 'Cut out from', animate: 'Animated from', smooth: 'Smoothed from', sound: 'Sound made for', trim: 'Trimmed from', to_3d: 'Made 3D from', from_sketch: 'Made from the sketch' };
+const INTO: Record<string, string> = { edit: 'Edited into', upscale: 'Enlarged into', cutout: 'Cut out into', animate: 'Animated into', smooth: 'Smoothed into', sound: 'Given sound in', trim: 'Trimmed into', to_3d: 'Made 3D into', from_sketch: 'Became' };
 
 const day = (iso: string) => {
   const date = new Date(iso);

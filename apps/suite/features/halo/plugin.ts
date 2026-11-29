@@ -4,7 +4,7 @@
 
 import 'server-only';
 import type { Plugin } from '@/core/creators/plugin';
-import { animationSettings, getAnimation, listAnimations, readAnimation } from './server/animations';
+import { animationSettings, deleteAnimation, getAnimation, listAnimations, readAnimation, renameAnimation } from './server/animations';
 import { haloEditAnimation, haloMakeAnimation, haloShowAnimation } from './server/capabilities';
 
 export const HALO_PLUGIN: Plugin = {
@@ -32,6 +32,8 @@ export const HALO_PLUGIN: Plugin = {
       },
     };
   },
+  rename: renameAnimation,
+  remove: (userId, id) => (deleteAnimation(userId, id) ? 'deleted' : 'missing'),
   shelves: [
     {
       kind: 'animations',

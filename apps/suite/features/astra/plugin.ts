@@ -6,7 +6,7 @@
 import 'server-only';
 import type { Plugin } from '@/core/creators/plugin';
 import { astraDrawCharacter, astraExportFont, astraPreviewFont, astraReadFont, astraStartFont } from './server/capabilities';
-import { getFont, listFonts } from './server/fonts';
+import { cleanName, deleteFont, getFont, listFonts, updateFont } from './server/fonts';
 
 export const ASTRA_PLUGIN: Plugin = {
   app: 'astra',
@@ -22,6 +22,11 @@ export const ASTRA_PLUGIN: Plugin = {
     assets: listFonts(userId).map((f) => ({ id: f.id, type: 'font' as const, title: f.name, status: 'done' as const, createdAt: f.createdAt })),
     links: [],
   }),
+  rename: (userId, id, title) => {
+    const name = cleanName(title);
+    return name ? updateFont(userId, id, { name }) !== null : false;
+  },
+  remove: (userId, id) => (deleteFont(userId, id) ? 'deleted' : 'missing'),
   shelves: [
     {
       kind: 'fonts',

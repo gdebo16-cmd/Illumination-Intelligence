@@ -251,6 +251,8 @@ addColumn('PrismImage', 'source_id', 'TEXT');
 addColumn('PrismImage', 'model', "TEXT NOT NULL DEFAULT 'flux2-klein'");
 // What the model's prompt expander turned the prompt into (empty when it wasn't used).
 addColumn('PrismImage', 'expanded_prompt', 'TEXT');
+// A name given to the picture afterwards (rename_asset). Empty while it goes by its prompt.
+addColumn('PrismImage', 'title', 'TEXT');
 addColumn('UmbraRun', 'team_id', 'TEXT');
 
 // Flickers set to a model that has left the list move to the one that replaced it.
@@ -332,6 +334,8 @@ addColumn('PrismVideo', 'mode', "TEXT NOT NULL DEFAULT 'image'");
 // A smoothed copy ("Smooth" on a finished video: RIFE doubles its frames) names the video it
 // was made from; empty for every other video.
 addColumn('PrismVideo', 'smooth_of', 'TEXT');
+// A name given to the video afterwards (rename_asset). Empty while it goes by its prompt.
+addColumn('PrismVideo', 'title', 'TEXT');
 
 // Photos attached to chat messages (Lumen and Umbra). The files are data/chat-images/<id>.jpg.
 // `chat` says which chat a photo belongs to ("lumen:<conversation id>" or "umbra:<bot id>"), so
