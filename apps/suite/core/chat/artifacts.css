@@ -299,6 +299,7 @@ header ~ main.prism:has(.document-panel) { -webkit-mask-image: none; mask-image:
   white-space: normal; }
 /* ---- Umbra's Artifacts page (features/umbra/components/Artifacts.tsx) ---- */
 /* The heading, then one bar: tabs on the left, and search, sort, grid/list and "new" on the right. */
+.artifact-library-link { float: right; }
 .artifact-heading { margin: 0.25rem 0 1rem; font-family: Georgia, 'Times New Roman', serif; font-size: 2rem; font-weight: 500; }
 .artifact-bar { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 1.25rem; }
 .artifact-tabs { display: flex; gap: 0.15rem; flex-wrap: wrap; }

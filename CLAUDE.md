@@ -86,7 +86,13 @@ The plan and the contract it follows are in `docs/twilight/` (`twilight-plan.md`
 - Only the index knows who made an asset. A tool a Flicker uses calls `madeByFlicker()` after the creator saves.
 - `GET /api/assets` lists a profile's assets; `GET /api/assets?id=<id>` gives one with its parents, children,
   recipe and preview address; `GET /api/assets/<id>/file` gives its original file. The recipe and the file come
-  from the owning plugin's `recipe` and `files`. Nothing on screen uses the index yet.
+  from the owning plugin's `recipe` and `files`.
+- The **Library** (`/library`, `apps/suite/core/assets/Library.tsx`) shows the index: the latest of each chain
+  by default, and an opened asset shows what it came from and what was made from it.
+- The screen half of a plugin is `features/<app>/plugin-view.tsx`: a `Preview` component and `openUrl`
+  (`apps/suite/core/creators/views.tsx`). `apps/suite/features/views.tsx` lists them and wraps the app in
+  `app/(apps)/layout.tsx`; anything that draws an asset calls `useCreatorView(plugin)`. Prism opens on an asset
+  at `/prism?asset=<id>`.
 - A plugin's `capabilities` are the things it can do. One with a `group` reaches Flickers as a tool under that
   tool id (Prism's `make_image` and `edit_image`). A capability's result lists the `assets` it made.
 

@@ -188,6 +188,8 @@ export function syncAssets(userId: string, force = false): void {
 export interface AssetFilter {
   type?: AssetType;
   plugin?: string;
+  /** Only the latest of each chain: leave out anything that something else was made from. */
+  latest?: boolean;
   limit?: number;
 }
 
@@ -204,6 +206,7 @@ export function listAssets(userId: string, filter: AssetFilter = {}): Asset[] {
     where.push('plugin = ?');
     values.push(filter.plugin);
   }
+  if (filter.latest) where.push('NOT EXISTS (SELECT 1 FROM AssetLink l WHERE l.parent_id = Asset.id)');
   values.push(Math.min(Math.max(1, Math.floor(filter.limit ?? 200)), 2000));
   return db.prepare(`SELECT ${COLUMNS} FROM Asset WHERE ${where.join(' AND ')} ORDER BY createdAt DESC LIMIT ?`).all(...values) as unknown as Asset[];
 }

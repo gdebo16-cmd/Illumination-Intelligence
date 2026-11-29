@@ -1,6 +1,7 @@
 import { Suspense, type ReactNode } from 'react';
 import { redirect } from 'next/navigation';
 import { getCurrentUserId } from '@/core/db/user';
+import { CreatorViews } from '@/features/views';
 
 // Every product in the suite needs a selected profile.
 async function UserGate({ children }: { children: ReactNode }) {
@@ -12,7 +13,10 @@ async function UserGate({ children }: { children: ReactNode }) {
 export default function AppsLayout({ children }: { children: ReactNode }) {
   return (
     <Suspense fallback={null}>
-      <UserGate>{children}</UserGate>
+      {/* Every creator's preview, for anything that draws an asset (core/creators/views.tsx). */}
+      <UserGate>
+        <CreatorViews>{children}</CreatorViews>
+      </UserGate>
     </Suspense>
   );
 }

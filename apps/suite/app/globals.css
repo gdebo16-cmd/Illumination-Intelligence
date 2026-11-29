@@ -9,4 +9,5 @@
 @import '../features/eclipse/eclipse.css';
 @import '../core/shell/styles/landing.css';
 @import '../core/chat/artifacts.css';
+@import '../core/assets/library.css';
 @import '../core/shell/styles/glass.css';

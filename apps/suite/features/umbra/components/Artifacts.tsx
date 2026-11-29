@@ -254,6 +254,8 @@ export default function Artifacts({ source }: { source?: string }) {
         ) : (
           <Link href="/umbra" className="umbra-back">← Your Flickers</Link>
         )}
+        {/* The library holds what the creators made (pictures, videos, figures, fonts); this page holds what Flickers wrote. */}
+        <Link href="/library" className="umbra-back artifact-library-link">Pictures, videos and 3D figures are in the Library →</Link>
         <h1 className="artifact-heading">{sourceName ? `${sourceName}’s artifacts` : 'Artifacts'}</h1>
 
         <div className="artifact-bar">

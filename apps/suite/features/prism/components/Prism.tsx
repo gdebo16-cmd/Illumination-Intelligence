@@ -112,6 +112,8 @@ const Prism = () => {
   const [lengthsByModel, setLengths] = useState<Record<VideoModelId, LengthChoice[]>>(FIRST_GUESS);
   const lengths = lengthsByModel[videoModel] ?? FIRST_GUESS[videoModel];
   const [shown, setShown] = useState<Shown | null>(null);
+  // The video asked for in the address (?asset=) has been shown; later refreshes of the list leave the choice alone.
+  const openedAsked = useRef(false);
   const shownImage = shown?.kind === 'image' ? images.find((i) => i.id === shown.id) : undefined;
   const shownVideo = shown?.kind === 'video' ? videos.find((v) => v.id === shown.id) : undefined;
   const anyWorking = videos.some((v) => v.status === 'working');
@@ -178,6 +180,12 @@ const Prism = () => {
       } | null) => {
         if (!data) return;
         setVideos(data.videos);
+        // Opened on a chosen video (/prism?asset=<id>): show it, once.
+        const asked = new URLSearchParams(window.location.search).get('asset');
+        if (asked && !openedAsked.current && data.videos.some((v) => v.id === asked)) {
+          openedAsked.current = true;
+          setShown({ kind: 'video', id: asked });
+        }
         setLengths(data.lengths);
         if (data.models) setVideoModels(data.models);
         if (data.smooth !== null) setSmoothReady(data.smooth);
@@ -195,7 +203,10 @@ const Prism = () => {
       .then((list: PrismImage[]) => {
         if (cancelled) return;
         setImages(list);
-        setShown((current) => current ?? (list[0] ? { kind: 'image', id: list[0].id } : null));
+        // Opened on a chosen picture (/prism?asset=<id>, from the library): show that one.
+        const asked = new URLSearchParams(window.location.search).get('asset');
+        if (asked && list.some((i) => i.id === asked)) setShown({ kind: 'image', id: asked });
+        else setShown((current) => current ?? (list[0] ? { kind: 'image', id: list[0].id } : null));
       })
       .catch(() => {});
     void loadJobs();
