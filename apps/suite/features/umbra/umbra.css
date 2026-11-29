@@ -990,6 +990,24 @@ main.umbra > .umbra-form { flex-shrink: 0; overflow: visible; }
   border-bottom: 1px solid rgb(255 255 255 / 0.07);
   font-variant-numeric: tabular-nums; }
 
+/* Rebuild the live app (/umbra/rebuild) */
+.umbra-rebuild h1 { margin: 0.5rem 0 0.25rem; font-size: 1.4rem; }
+.umbra-rebuild-state { margin: 1rem 0; }
+.umbra-rebuild-note { margin-top: 0.9rem; font-size: 0.85rem; }
+.umbra-rebuild-log {
+  margin: 1rem 0 0;
+  padding: 0.8rem 1rem;
+  max-height: 22rem;
+  overflow: auto;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: #c9cbe0;
+  background: rgb(0 0 0 / 0.3);
+  border: 1px solid rgb(255 255 255 / 0.08);
+  border-radius: 10px; }
+
 /* Memory page (/umbra/memory) */
 .umbra-memory-section {
   margin: 0 0 2rem;

@@ -76,6 +76,7 @@ export default function BotGallery() {
       { label: 'Artifacts', href: '/umbra/artifacts' },
       { label: 'Memory', href: '/umbra/memory' },
       { label: 'Online spending', href: '/umbra/spending' },
+      { label: 'Rebuild the live app', href: '/umbra/rebuild' },
     ],
   });
 
