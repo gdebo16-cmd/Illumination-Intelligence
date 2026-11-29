@@ -13,6 +13,16 @@
   width: 100%; padding: 0.7rem 0.8rem; resize: vertical;
   font: inherit; color: #fff; background: rgb(255 255 255 / 0.05);
   border: 1px solid rgb(255 255 255 / 0.14); border-radius: 0.7rem; }
+.aria-lyrics { font-size: 0.95rem; line-height: 1.5; }
+/* Aria's button rows wrap onto a second line on a phone, instead of sliding sideways out of sight. */
+.aria-form .artifact-tabs { flex-wrap: wrap; overflow-x: visible; }
+.aria-hint { margin: 0; font-size: 0.85rem; color: #a9acba; }
+.aria-choice { display: inline-flex; align-items: center; gap: 0.5rem; }
+.aria-choice-name { font-size: 0.9rem; color: #c9cbd6; }
+.aria-row.aria-song-choices { justify-content: flex-start; }
+.aria-sound-lyrics { font-size: 0.85rem; color: #c9cbd6; }
+.aria-sound-lyrics summary { cursor: pointer; color: #a9acba; }
+.aria-sound-lyrics p { margin: 0.4rem 0 0; white-space: pre-wrap; }
 .aria-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
 .aria-length { display: flex; align-items: center; gap: 0.6rem; flex: 1 1 14rem; font-size: 0.9rem; color: #c9cbd6; }
 .aria-length input { flex: 1; accent-color: #cfd6dc; }

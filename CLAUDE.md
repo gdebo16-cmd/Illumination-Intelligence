@@ -20,7 +20,7 @@ Gabriel is new to coding. Explain in plain words, in small steps, and define ter
 | Aegis | `/aegis` | Scans a repo for messy structure and writes suggestions | `apps/suite/features/aegis/` |
 | Halo | `/halo` | Makes Lottie animations from templates, and saves them | `apps/suite/features/halo/` |
 | Eclipse | `/eclipse` | Turns a picture into a 3D figure (.glb) with ComfyUI (TRELLIS.2) | `apps/suite/features/eclipse/` |
-| Aria | `/aria` | Makes sound from a description with ComfyUI (Stable Audio 3): effects, ambience, instrumental music | `apps/suite/features/aria/` |
+| Aria | `/aria` | Makes sound from a description with ComfyUI: effects, ambience and instrumental music (Stable Audio 3), and songs with singing (ACE-Step 1.5) | `apps/suite/features/aria/` |
 
 The launcher's list of apps is `apps/suite/core/shell/apps.ts`.
 
@@ -158,6 +158,12 @@ Never add it, or anyone's name, to a commit.
   the description first, with the template's own instructions (`sound-prompts.json`). Model files, in ComfyUI's
   `models` folder: `checkpoints/stable_audio_3_medium.safetensors`, `text_encoders/t5gemma_b_b_ul2.safetensors`,
   and for expanding `text_encoders/qwen3.5_2b_bf16.safetensors`. A 5 second clip takes about 6 seconds.
+- **Aria sings with a second model (2026-11-29).** The kind "Song" uses ACE-Step 1.5 (also built into ComfyUI),
+  from a style, lyrics, a speed and a mood. Its recipe is `apps/suite/features/aria/server/song-workflow.json`, with
+  the same box numbers as the sound recipe, so `sounds.ts` treats both alike. Speed becomes beats a minute and mood
+  a major or minor key (picked by the seed) in `startSound()`; the lists are in `apps/suite/features/aria/config.ts`.
+  Empty lyrics are sent as `[instrumental]`. One model file: `checkpoints/ace_step_1.5_turbo_aio.safetensors`
+  (9.3 GB). A 30 second song takes about 8 seconds. A song may be up to 240 seconds; other sounds 120.
 - **A new app needs three pictures** in `apps/suite/public/brand/` named after its id: the banner (`<id>.png`,
   2560×300), the icon (`icons/<id>.png`, 192×192, see-through) and the header mark (`cutouts/<id>.png`, about
   1600×700, see-through, symbol and name). Then an entry in `apps/suite/core/shell/apps.ts`.

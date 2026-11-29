@@ -16,6 +16,10 @@
 // a small language model (Qwen), 10 has it rewrite the short description into a detailed one, using
 // the instructions in sound-prompts.json (taken from that template), and 11 shows what it wrote so
 // the app can keep it. Box 3 then reads its description from box 10.
+//
+// A song (kind 'song') uses a different model, ACE-Step 1.5, and its own recipe, song-workflow.json
+// (ComfyUI's template again). The boxes keep the same numbers: 3 takes the style, the lyrics, the speed
+// and the key; 5 the length; 6 the seed; 8 saves. A song is never "expanded": its style is used as written.
 
 import 'server-only';
 import crypto from 'node:crypto';
@@ -25,8 +29,9 @@ import db from '@/core/db/db';
 import { gpuQueue } from '@/core/queue/queue';
 import type { GpuWorker } from '@/core/queue/gpu-workers';
 import { askSafely, freeMemory, modelFiles, order, pickUp, ranOutOfMemory, waitFor, type History, type Workflow } from '@/core/queue/gpu/comfy-client';
-import { PROMPT_LIMIT, cleanSeconds, findSoundKind, type SoundKindId } from '@/features/aria/config';
+import { LYRICS_LIMIT, PROMPT_LIMIT, cleanSeconds, findSongMood, findSongSpeed, findSoundKind, maxSecondsFor, type SoundKindId } from '@/features/aria/config';
 import recipe from './sound-workflow.json';
+import songRecipe from './song-workflow.json';
 import rewriting from './sound-prompts.json';
 
 const SOUND_DIR = path.join(process.cwd(), 'data', 'aria');
@@ -34,7 +39,14 @@ const soundPath = (id: string) => path.join(SOUND_DIR, `${id}.mp3`);
 const BOX = { prompt: '3', length: '5', sampler: '6', save: '8', reader: '9', rewrite: '10', rewritten: '11' };
 const REWRITER_FILE = 'qwen3.5_2b_bf16.safetensors';
 // Which of the template's instruction texts suits each kind of sound.
-const INSTRUCTIONS: Record<SoundKindId, keyof typeof rewriting> = { effect: 'SFX', ambience: 'SFX', music: 'Music' };
+const INSTRUCTIONS: Record<SoundKindId, keyof typeof rewriting> = { effect: 'SFX', ambience: 'SFX', music: 'Music', song: 'Music' };
+// The keys a song may be written in. Which one is picked by the seed, so the same seed gives the same song.
+const KEYS = {
+  bright: ['C major', 'G major', 'D major', 'A major', 'F major', 'E major'],
+  dark: ['A minor', 'E minor', 'D minor', 'C minor', 'G minor', 'B minor'],
+};
+// What the song model reads as "no singing".
+const NO_LYRICS = '[instrumental]';
 // About how much graphics-card memory the model takes, for the queue's choice of machine.
 const VRAM_GB = 10;
 // A sound still 'working' after this long is given up on. Generous, because it can wait behind videos.
@@ -63,6 +75,11 @@ export interface AriaSound {
   error: string | null;
   /** What "Expand my description" turned the description into. Null when it wasn't used. */
   expandedPrompt: string | null;
+  /** A song's words. Null for anything that isn't a song, or a song without singing. */
+  lyrics: string | null;
+  /** A song's speed in beats a minute, and its key. Null for anything that isn't a song. */
+  bpm: number | null;
+  keyscale: string | null;
   /** How long it took to make, in seconds. */
   took: number | null;
   createdAt: string;
@@ -71,7 +88,7 @@ export interface AriaSound {
 }
 type Row = Omit<AriaSound, 'url'>;
 const withUrl = (row: Row): AriaSound => ({ ...row, url: row.status === 'done' ? `/api/aria/sounds/${row.id}` : null });
-const COLUMNS = 'id, prompt, kind, seconds, seed, status, error, took, createdAt, expanded_prompt AS expandedPrompt';
+const COLUMNS = 'id, prompt, kind, seconds, seed, status, error, took, createdAt, expanded_prompt AS expandedPrompt, lyrics, bpm, keyscale';
 
 // The table is made the first time it is needed, not when this file loads (`next build` loads every
 // route in many workers at once; the same reason as features/eclipse/server/figures.ts).
@@ -97,6 +114,10 @@ function ready(): void {
   // Added with "Expand my description".
   const columns = (db.prepare('PRAGMA table_info(AriaSound)').all() as { name: string }[]).map((c) => c.name);
   if (!columns.includes('expanded_prompt')) db.exec('ALTER TABLE AriaSound ADD COLUMN expanded_prompt TEXT');
+  // Added with songs.
+  if (!columns.includes('lyrics')) db.exec('ALTER TABLE AriaSound ADD COLUMN lyrics TEXT');
+  if (!columns.includes('bpm')) db.exec('ALTER TABLE AriaSound ADD COLUMN bpm INTEGER');
+  if (!columns.includes('keyscale')) db.exec('ALTER TABLE AriaSound ADD COLUMN keyscale TEXT');
   // Which server process started each sound. The line for the graphics card lives in that process's
   // memory, so a sound whose server has stopped will never finish: say so at once. A sound the OTHER
   // server (dev or live) is still making is left alone.
@@ -115,10 +136,28 @@ interface Job {
   seed: number;
   /** Have the small language model rewrite the description into a detailed one first. */
   expand: boolean;
+  /** Only for a song. */
+  lyrics: string | null;
+  bpm: number | null;
+  keyscale: string | null;
 }
 
 /** The recipe with this sound's description, length and seed written in. */
 function buildWorkflow(job: Job): Workflow {
+  if (job.kind === 'song') {
+    const song = structuredClone(songRecipe) as unknown as Workflow;
+    Object.assign(song[BOX.prompt].inputs, {
+      tags: job.prompt,
+      lyrics: job.lyrics ?? NO_LYRICS,
+      seed: job.seed,
+      bpm: job.bpm ?? 110,
+      duration: job.seconds,
+      keyscale: job.keyscale ?? KEYS.bright[0],
+    });
+    song[BOX.length].inputs.seconds = job.seconds;
+    song[BOX.sampler].inputs.seed = job.seed;
+    return song;
+  }
   const workflow = structuredClone(recipe) as unknown as Workflow;
   workflow[BOX.prompt].inputs.text = job.prompt;
   workflow[BOX.length].inputs.seconds = job.seconds;
@@ -151,6 +190,7 @@ function buildWorkflow(job: Job): Workflow {
 
 /** Every model file a sound needs, for the queue to check a machine has them. */
 export const soundModelFiles = (expand = false): string[] => [...modelFiles(recipe as unknown as Workflow), ...(expand ? [REWRITER_FILE] : [])];
+export const songModelFiles = (): string[] => modelFiles(songRecipe as unknown as Workflow);
 
 /** Make the sound on one machine's ComfyUI. Hands back the .mp3, and the rewritten description when there is one. */
 async function makeSound(worker: GpuWorker, job: Job): Promise<{ mp3: Buffer; expanded: string | null }> {
@@ -159,7 +199,7 @@ async function makeSound(worker: GpuWorker, job: Job): Promise<{ mp3: Buffer; ex
     // A long clip takes a while, and the model may have to load first.
     const mp3 = await pickUp(worker.url, await waitFor(worker.url, ticket, BOX.save, 15 * 60), 60_000);
     let expanded: string | null = null;
-    if (job.expand) {
+    if (job.expand && job.kind !== 'song') {
       // What box 11 showed: the description as rewritten. Losing it is no reason to lose the sound.
       const history = await askSafely(`${worker.url}/history/${ticket}`, 10_000, 'reading the expanded description', async (res) => (await res.json()) as History).catch(() => null);
       expanded = history?.[ticket]?.outputs?.[BOX.rewritten]?.text?.[0]?.trim() || null;
@@ -181,6 +221,7 @@ const friendly = (err: unknown): string => {
   const message = (err as Error)?.message ?? 'Something went wrong.';
   if (/fetch failed|ECONNREFUSED/i.test(message)) return 'Aria can’t make sound right now: ComfyUI isn’t running.';
   if (message.includes(REWRITER_FILE)) return 'The helper that expands descriptions isn’t in ComfyUI yet. Untick “Expand my description” and try again.';
+  if (/ace_step/i.test(message)) return 'The song model isn’t in ComfyUI’s models folder yet.';
   if (/not in \[|value_not_in_list|stable_audio_3|t5gemma|isn’t downloaded/i.test(message)) return 'The sound model isn’t in ComfyUI’s models folder yet.';
   return message.slice(0, 300);
 };
@@ -191,6 +232,10 @@ export interface StartSound {
   seconds?: unknown;
   /** Rewrite the description into a detailed one first. On unless set to false. */
   expand?: unknown;
+  /** For a song: its words (leave out for no singing), its speed (slow, medium, fast) and its mood (bright, dark). */
+  lyrics?: unknown;
+  speed?: unknown;
+  mood?: unknown;
   priority?: 'high' | 'low';
 }
 
@@ -198,23 +243,31 @@ export interface StartSound {
 export function startSound(userId: string, options: StartSound): AriaSound {
   ready();
   const prompt = (typeof options.prompt === 'string' ? options.prompt.replace(/\s+/g, ' ').trim() : '').slice(0, PROMPT_LIMIT);
-  if (!prompt) throw new Error('Describe the sound first.');
   const kind = findSoundKind(options.kind);
-  const seconds = cleanSeconds(options.seconds, kind.seconds);
-  const expand = options.expand !== false;
+  const isSong = kind.id === 'song';
+  if (!prompt) throw new Error(isSong ? 'Describe the style of the song first.' : 'Describe the sound first.');
+  const seconds = cleanSeconds(options.seconds, kind.seconds, maxSecondsFor(kind.id));
+  const expand = !isSong && options.expand !== false;
+  // Lyrics keep their lines (a line is a sung line), but not runs of empty ones.
+  const lyrics = isSong && typeof options.lyrics === 'string' ? options.lyrics.replace(/\r/g, '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, LYRICS_LIMIT) || null : null;
   const id = crypto.randomUUID();
   const seed = Math.floor(Math.random() * 2 ** 31);
+  const bpm = isSong ? findSongSpeed(options.speed).bpm : null;
+  const keys = KEYS[findSongMood(options.mood).id];
+  const keyscale = isSong ? keys[seed % keys.length] : null;
   const createdAt = new Date().toISOString();
-  db.prepare('INSERT INTO AriaSound (id, user_id, prompt, kind, seconds, seed, status, createdAt, owner_pid) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
-    id, userId, prompt, kind.id, seconds, seed, 'working', createdAt, process.pid,
+  db.prepare('INSERT INTO AriaSound (id, user_id, prompt, kind, seconds, seed, status, createdAt, owner_pid, lyrics, bpm, keyscale) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
+    id, userId, prompt, kind.id, seconds, seed, 'working', createdAt, process.pid, lyrics, bpm, keyscale,
   );
 
   const started = Date.now();
   // Not awaited on purpose: this keeps going after the page gets its answer.
   void gpuQueue
-    .add((worker) => makeSound(worker, { prompt, kind: kind.id, seconds, seed, expand }), options.priority ?? 'high', 'comfy', {
+    .add((worker) => makeSound(worker, { prompt, kind: kind.id, seconds, seed, expand, lyrics, bpm, keyscale }), options.priority ?? 'high', 'comfy', {
       userId,
-      needs: { label: 'Stable Audio 3 sound', vramGB: VRAM_GB, files: soundModelFiles(expand) },
+      needs: isSong
+        ? { label: 'ACE-Step song', vramGB: VRAM_GB, files: songModelFiles() }
+        : { label: 'Stable Audio 3 sound', vramGB: VRAM_GB, files: soundModelFiles(expand) },
     })
     .then(({ mp3, expanded }) => {
       // The sound may have been deleted while it was being made: then there is nothing to keep.
@@ -227,7 +280,7 @@ export function startSound(userId: string, options: StartSound): AriaSound {
       db.prepare("UPDATE AriaSound SET status = 'failed', error = ? WHERE id = ?").run(friendly(err), id);
     });
 
-  return withUrl({ id, prompt, kind: kind.id, seconds, seed, status: 'working', error: null, took: null, expandedPrompt: null, createdAt });
+  return withUrl({ id, prompt, kind: kind.id, seconds, seed, status: 'working', error: null, took: null, expandedPrompt: null, lyrics, bpm, keyscale, createdAt });
 }
 
 /** A profile's sounds, newest first. */

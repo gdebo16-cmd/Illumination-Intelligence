@@ -8,7 +8,7 @@ import 'server-only';
 import { madeByFlicker } from '@/core/assets/assets';
 import { params, str, type Capability } from '@/core/creators/contract';
 import type { Plugin } from '@/core/creators/plugin';
-import { MAX_SECONDS, SOUND_KINDS } from './config';
+import { MAX_SECONDS, SONG_MAX_SECONDS, SONG_MOODS, SONG_SPEEDS, SOUND_KINDS } from './config';
 import { getSound, listSounds, readSound, startSound, waitForSound } from './server/sounds';
 
 const makeSound: Capability = {
@@ -16,20 +16,23 @@ const makeSound: Capability = {
   toolName: 'make_sound',
   group: 'creator',
   description:
-    'Make a sound with Aria, the local sound generator: a sound effect, an ambience, or instrumental music (no singing or speech). ' +
-    'Describe what is heard, plainly: the source, the material, the place, the mood. It is saved in the user’s Aria and Library. Returns the sound id. This takes a little while.',
+    'Make a sound with Aria, the local sound generator: a sound effect, an ambience, instrumental music, or a song with singing. ' +
+    'Describe what is heard, plainly: the source, the material, the place, the mood. For a song (kind "song"), prompt is the STYLE (genre, instruments, the voice, mood) and lyrics are the words to sing. Only a song can sing; nothing here speaks. It is saved in the user’s Aria and Library. Returns the sound id. This takes a little while.',
   parameters: params(
     {
       prompt: { type: 'string', description: 'What the sound is, e.g. "heavy wooden door creaking open in a stone hall".' },
-      kind: { type: 'string', enum: SOUND_KINDS.map((k) => k.id), description: 'effect (one event), ambience (a place) or music. Default effect.' },
-      seconds: { type: 'number', description: `How long, in seconds (up to ${MAX_SECONDS}). Leave out for a sensible length for the kind.` },
+      kind: { type: 'string', enum: SOUND_KINDS.map((k) => k.id), description: 'effect (one event), ambience (a place), music (instrumental) or song (sung, with lyrics). Default effect.' },
+      seconds: { type: 'number', description: `How long, in seconds (up to ${MAX_SECONDS}; a song up to ${SONG_MAX_SECONDS}). Leave out for a sensible length for the kind.` },
+      lyrics: { type: 'string', description: 'Only for a song: the words to sing, one sung line per line. Section marks such as [verse] and [chorus] on their own lines help. Leave out for a song without singing.' },
+      speed: { type: 'string', enum: SONG_SPEEDS.map((s) => s.id), description: 'Only for a song. Default medium.' },
+      mood: { type: 'string', enum: SONG_MOODS.map((m) => m.id), description: 'Only for a song: bright (major key) or dark (minor key). Default bright.' },
     },
     ['prompt'],
   ),
   label: (a) => `Making the sound “${str(a.prompt).slice(0, 50)}”`,
   run: async (a, ctx) => {
     // A Flicker already writes a full description, so its words are used as they are (no rewriting).
-    const started = startSound(ctx.userId, { prompt: a.prompt, kind: a.kind, seconds: a.seconds, expand: false, priority: ctx.priority });
+    const started = startSound(ctx.userId, { prompt: a.prompt, kind: a.kind, seconds: a.seconds, lyrics: a.lyrics, speed: a.speed, mood: a.mood, expand: false, priority: ctx.priority });
     madeByFlicker(ctx.userId, started.id, ctx.botId);
     ctx.progress?.({ summary: 'Waiting for the graphics card…' });
     const sound = await waitForSound(ctx.userId, started.id);
@@ -54,7 +57,8 @@ export const ARIA_PLUGIN: Plugin = {
   recipe: (userId, id) => {
     const sound = getSound(userId, id);
     if (!sound) return null;
-    const { prompt, expandedPrompt, kind, seconds, seed } = sound;
+    const { prompt, expandedPrompt, kind, seconds, seed, lyrics, bpm, keyscale } = sound;
+    if (kind === 'song') return { kind: 'sound', prompt, lyrics, bpm, keyscale, soundKind: kind, seconds, seed, model: 'ace_step_1.5_turbo' };
     return { kind: 'sound', prompt, expandedPrompt, soundKind: kind, seconds, seed, model: 'stable_audio_3_medium' };
   },
   files: (userId, id) => {
