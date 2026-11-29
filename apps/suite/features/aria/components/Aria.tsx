@@ -43,8 +43,16 @@ export default function Aria() {
 
   const load = useCallback(async () => {
     try {
-      const res = await fetch('/api/aria/sounds', { cache: 'no-store' });
-      if (res.ok) setSounds((await res.json()) as Sound[]);
+      // The sound asked for in the address rides along, so the list holds it however old it is.
+      const id = new URLSearchParams(window.location.search).get('asset');
+      const res = await fetch(`/api/aria/sounds${id ? `?asset=${encodeURIComponent(id)}` : ''}`, { cache: 'no-store' });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        setError(data.error ?? 'Could not load your sounds.');
+        setSounds((list) => list ?? []);
+        return;
+      }
+      setSounds((await res.json()) as Sound[]);
     } catch {
       // try again on the next check
     }
@@ -58,6 +66,25 @@ export default function Aria() {
       void load();
     });
   }, [load]);
+
+  // Coming back to the page (from another app, or after a Flicker made a sound) loads the list again.
+  useEffect(() => {
+    const again = () => {
+      if (document.visibilityState === 'visible') void load();
+    };
+    document.addEventListener('visibilitychange', again);
+    window.addEventListener('focus', again);
+    return () => {
+      document.removeEventListener('visibilitychange', again);
+      window.removeEventListener('focus', again);
+    };
+  }, [load]);
+
+  // Opened on a chosen sound: bring it into view, once, when the list first arrives.
+  const loaded = sounds !== null;
+  useEffect(() => {
+    if (asked && loaded) document.querySelector('.aria-sound.is-asked')?.scrollIntoView({ block: 'center' });
+  }, [asked, loaded]);
 
   // While anything is still being made, check again every two seconds.
   const anyWorking = sounds?.some((s) => s.status === 'working') ?? false;
@@ -80,7 +107,9 @@ export default function Aria() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? 'Could not start the sound.');
-      setSounds((list) => [data as Sound, ...(list ?? [])]);
+      // (A check that was already on its way may have brought the new sound too: keep one copy.)
+      setSounds((list) => [data as Sound, ...(list ?? []).filter((s) => s.id !== (data as Sound).id)]);
+      void load();
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -90,8 +119,10 @@ export default function Aria() {
 
   const remove = async (sound: Sound) => {
     if (!window.confirm('Delete this sound? This can’t be undone.')) return;
+    setError('');
     const res = await fetch(`/api/aria/sounds/${sound.id}`, { method: 'DELETE' });
-    if (res.ok) setSounds((list) => (list ?? []).filter((s) => s.id !== sound.id));
+    // Already gone (deleted somewhere else) counts as deleted.
+    if (res.ok || res.status === 404) setSounds((list) => (list ?? []).filter((s) => s.id !== sound.id));
     else setError((await res.json().catch(() => ({}))).error ?? 'Could not delete that sound.');
   };
 
@@ -100,6 +131,7 @@ export default function Aria() {
     <main className="umbra">
       <div className="umbra-page aria">
         <Link href="/library" className="umbra-back">Your sounds are also in the Library →</Link>
+        <h1 className="aria-title">Aria</h1>
         <p className="aria-intro">Describe a sound and Aria makes it on this PC: sound effects, ambience and instrumental music. It doesn’t sing or speak.</p>
 
         <form className="aria-form" onSubmit={make}>

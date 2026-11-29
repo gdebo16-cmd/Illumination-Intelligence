@@ -1,15 +1,19 @@
-// GET  /api/aria/sounds — your sounds, newest first
+// GET  /api/aria/sounds[?asset=<id>] — your sounds, newest first (and that one too, however old it is)
 // POST /api/aria/sounds — start making one: { prompt, kind, seconds, expand }. Answers right away; the sound is made in the background.
 
 import { connection, NextResponse } from 'next/server';
 import { getCurrentUserId, noProfile } from '@/core/db/user';
-import { listSounds, startSound } from '@/features/aria/server/sounds';
+import { getSound, listSounds, startSound } from '@/features/aria/server/sounds';
 
-export async function GET() {
+export async function GET(req: Request) {
   await connection();
   const userId = await getCurrentUserId();
   if (!userId) return noProfile();
-  return NextResponse.json(listSounds(userId));
+  const sounds = listSounds(userId);
+  // Opened on a chosen sound from the Library: make sure it is in the list, even if it is an old one.
+  const asked = new URL(req.url).searchParams.get('asset');
+  const extra = asked && !sounds.some((s) => s.id === asked) ? getSound(userId, asked) : null;
+  return NextResponse.json(extra ? [...sounds, extra] : sounds);
 }
 
 export async function POST(req: Request) {

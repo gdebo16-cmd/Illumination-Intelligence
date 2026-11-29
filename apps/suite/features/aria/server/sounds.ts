@@ -37,8 +37,20 @@ const REWRITER_FILE = 'qwen3.5_2b_bf16.safetensors';
 const INSTRUCTIONS: Record<SoundKindId, keyof typeof rewriting> = { effect: 'SFX', ambience: 'SFX', music: 'Music' };
 // About how much graphics-card memory the model takes, for the queue's choice of machine.
 const VRAM_GB = 10;
-// A sound still 'working' after this long is given up on (it can wait behind a video).
-const GIVE_UP_MINUTES = 30;
+// A sound still 'working' after this long is given up on. Generous, because it can wait behind videos.
+const GIVE_UP_MINUTES = 90;
+
+/** Is the server process that started a sound still running? (The same check as features/eclipse/server/figures.ts.) */
+function stillRunning(pid: number | null): boolean {
+  if (!pid) return false;
+  if (pid === process.pid) return true;
+  try {
+    process.kill(pid, 0); // signal 0 sends nothing: it only asks whether the process exists
+    return true;
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === 'EPERM';
+  }
+}
 
 export interface AriaSound {
   id: string;
@@ -85,6 +97,14 @@ function ready(): void {
   // Added with "Expand my description".
   const columns = (db.prepare('PRAGMA table_info(AriaSound)').all() as { name: string }[]).map((c) => c.name);
   if (!columns.includes('expanded_prompt')) db.exec('ALTER TABLE AriaSound ADD COLUMN expanded_prompt TEXT');
+  // Which server process started each sound. The line for the graphics card lives in that process's
+  // memory, so a sound whose server has stopped will never finish: say so at once. A sound the OTHER
+  // server (dev or live) is still making is left alone.
+  if (!columns.includes('owner_pid')) db.exec('ALTER TABLE AriaSound ADD COLUMN owner_pid INTEGER');
+  const interrupted = db.prepare("UPDATE AriaSound SET status = 'failed', error = 'This sound was interrupted when the server restarted. Please try again.' WHERE id = ? AND status = 'working'");
+  for (const row of db.prepare("SELECT id, owner_pid AS pid FROM AriaSound WHERE status = 'working'").all() as { id: string; pid: number | null }[]) {
+    if (!stillRunning(row.pid)) interrupted.run(row.id);
+  }
   g.ariaSoundsReady = true;
 }
 
@@ -160,7 +180,8 @@ async function makeSound(worker: GpuWorker, job: Job): Promise<{ mp3: Buffer; ex
 const friendly = (err: unknown): string => {
   const message = (err as Error)?.message ?? 'Something went wrong.';
   if (/fetch failed|ECONNREFUSED/i.test(message)) return 'Aria can’t make sound right now: ComfyUI isn’t running.';
-  if (/not in \[|value_not_in_list|stable_audio_3|t5gemma/i.test(message)) return 'The sound model isn’t in ComfyUI’s models folder yet.';
+  if (message.includes(REWRITER_FILE)) return 'The helper that expands descriptions isn’t in ComfyUI yet. Untick “Expand my description” and try again.';
+  if (/not in \[|value_not_in_list|stable_audio_3|t5gemma|isn’t downloaded/i.test(message)) return 'The sound model isn’t in ComfyUI’s models folder yet.';
   return message.slice(0, 300);
 };
 
@@ -184,8 +205,8 @@ export function startSound(userId: string, options: StartSound): AriaSound {
   const id = crypto.randomUUID();
   const seed = Math.floor(Math.random() * 2 ** 31);
   const createdAt = new Date().toISOString();
-  db.prepare('INSERT INTO AriaSound (id, user_id, prompt, kind, seconds, seed, status, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(
-    id, userId, prompt, kind.id, seconds, seed, 'working', createdAt,
+  db.prepare('INSERT INTO AriaSound (id, user_id, prompt, kind, seconds, seed, status, createdAt, owner_pid) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
+    id, userId, prompt, kind.id, seconds, seed, 'working', createdAt, process.pid,
   );
 
   const started = Date.now();
@@ -196,8 +217,10 @@ export function startSound(userId: string, options: StartSound): AriaSound {
       needs: { label: 'Stable Audio 3 sound', vramGB: VRAM_GB, files: soundModelFiles(expand) },
     })
     .then(({ mp3, expanded }) => {
+      // The sound may have been deleted while it was being made: then there is nothing to keep.
+      if (!db.prepare('SELECT 1 FROM AriaSound WHERE id = ?').get(id)) return;
       fs.writeFileSync(soundPath(id), mp3);
-      db.prepare("UPDATE AriaSound SET status = 'done', took = ?, expanded_prompt = ? WHERE id = ?").run((Date.now() - started) / 1000, expanded, id);
+      db.prepare("UPDATE AriaSound SET status = 'done', error = NULL, took = ?, expanded_prompt = ? WHERE id = ?").run((Date.now() - started) / 1000, expanded, id);
     })
     .catch((err) => {
       console.error('Aria: a sound failed', err);

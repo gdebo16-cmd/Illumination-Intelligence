@@ -2,6 +2,8 @@
    Library (features/aria/plugin-view.tsx). The heading and the kind buttons reuse the Artifacts
    page's styles (core/chat/artifacts.css). */
 
+/* The page's heading, for screen readers: the header's mark already shows the name to the eye. */
+.aria-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .aria-intro { margin: 0.25rem 0 1.25rem; color: #9a9cb8; }
 .aria-form {
   display: flex; flex-direction: column; gap: 0.8rem;

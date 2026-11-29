@@ -15,7 +15,10 @@ export const findSoundKind = (id: unknown) => SOUND_KINDS.find((k) => k.id === i
 /** How long a sound may be, in seconds. Longer takes longer to make. */
 export const MIN_SECONDS = 1;
 export const MAX_SECONDS = 120;
-export const cleanSeconds = (value: unknown, fallback: number) =>
-  typeof value === 'number' && Number.isFinite(value) ? Math.round(Math.min(MAX_SECONDS, Math.max(MIN_SECONDS, value))) : fallback;
+export const cleanSeconds = (value: unknown, fallback: number) => {
+  // A Flicker's model often sends a number as text ("20"), so that counts too.
+  const n = typeof value === 'string' && value.trim() !== '' ? Number(value) : value;
+  return typeof n === 'number' && Number.isFinite(n) ? Math.round(Math.min(MAX_SECONDS, Math.max(MIN_SECONDS, n))) : fallback;
+};
 
 export const PROMPT_LIMIT = 600;

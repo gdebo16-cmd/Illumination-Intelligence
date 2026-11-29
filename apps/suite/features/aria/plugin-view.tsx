@@ -7,6 +7,13 @@
 import { useRef, useState } from 'react';
 import type { AssetView, CreatorView } from '@/core/creators/views';
 
+// Only one sound plays at a time: starting one pauses the one before (a tile's and the big player's alike).
+let nowPlaying: HTMLAudioElement | null = null;
+const onlyOne = (e: React.SyntheticEvent<HTMLAudioElement>) => {
+  if (nowPlaying && nowPlaying !== e.currentTarget) nowPlaying.pause();
+  nowPlaying = e.currentTarget;
+};
+
 function AriaPreview({ asset, large }: { asset: AssetView; large?: boolean }) {
   const player = useRef<HTMLAudioElement>(null);
   const [playing, setPlaying] = useState(false);
@@ -16,7 +23,7 @@ function AriaPreview({ asset, large }: { asset: AssetView; large?: boolean }) {
     return (
       <span className="asset-preview-sound is-large">
         <span className="asset-preview-sound-waves" aria-hidden="true" />
-        <audio src={address} controls autoPlay preload="auto" />
+        <audio src={address} controls autoPlay preload="auto" onPlay={onlyOne} />
       </span>
     );
   }
@@ -42,7 +49,7 @@ function AriaPreview({ asset, large }: { asset: AssetView; large?: boolean }) {
       >
         {playing ? '❚❚' : '▶'}
       </span>
-      <audio ref={player} src={address} preload="none" onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} />
+      <audio ref={player} src={address} preload="none" onPlay={(e) => { onlyOne(e); setPlaying(true); }} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} />
     </span>
   );
 }
