@@ -23,7 +23,7 @@ Gabriel is new to coding. Explain in plain words, in small steps, and define ter
 | Aria | `/aria` | Makes sound with ComfyUI: effects, ambience and instrumental music (Stable Audio 3), songs with singing (ACE-Step 1.5), and sound that fits a video (MMAudio); a soundboard at `/aria/soundboard` | `apps/suite/features/aria/` |
 | Eos | `/eos` | The drawing board: plan an app's pages before it is built. Regions on a 12-column grid, each holding a stack of typed parts; a clickable preview and a build brief are written from the plan | `apps/suite/features/eos/` |
 
-| Aether | `/aether` | Vector and icon maker (step 1 of 4, 2026-11-29): rectangles, ellipses and lines on a 512 square canvas, with the SVG code written from the drawing. NOT in the launcher yet (it needs its three brand pictures) and it wears Lumen's frame (`appId="lumen"`) until then | `apps/suite/features/aether/` |
+| Aether | `/aether` | Vector and icon maker (2026-11-29): shapes, lines and a freehand pen on a 512 square canvas, with the SVG code written from the drawing | `apps/suite/features/aether/` |
 
 The launcher's list of apps is `apps/suite/core/shell/apps.ts`.
 
@@ -32,7 +32,43 @@ place that says how a shape is drawn (React, a dragged shape and `toSvg()` all u
 (`features/aether/server/drawings.ts`), `/api/aether/drawings`, and `/api/aether/drawings/<id>/svg` for the picture. In
 `components/Aether.tsx`, between `down()` and `up()` no state is set: a shape being drawn is an element made by hand in
 the draft layer, a moved one gets a `transform` by hand. A drawing is an asset of type `vector` (Library tab "Drawings").
-Steps 2 to 4 (editing, curves and code in, Flicker tools) are in `docs/twilight/twilight-status.md`.
+Step 2 has begun (2026-11-29): resize handles (`handlesOf()`, `resized()`; a pulled shape is redrawn by hand with
+`drawByHand()`, which uses `shapeMarkup()`), Duplicate, and Undo/Redo. Every change goes through `change()`, which keeps
+the drawing as it was in `past` (100 steps; a stream of one sort of change, such as a colour being dragged, is one step);
+`step()` puts one back. Undo is forgotten when another drawing is opened. More shapes (same day): triangle, diamond,
+hexagon, star and arrow are corners inside a unit box (`POLYGONS` in `config.ts`), so each is its box (x, y, w, h) and
+moves and resizes like a rectangle; to add one, add its corners there and its name to `SHAPE_KINDS`. The pen keeps its
+points as fractions of its box (`points`, made by `penFrom()`, drawn by `pathThrough()`), so a stroke moves and resizes
+too. A line and a pen stroke are "open" (`isOpen()`): no fill, always an outline, and an unseen wide band under them to
+catch a finger. Aether is in the launcher with a STAND-IN mark drawn by `tools/brand/make-aether-brand.cjs` (three
+aurora arcs and a curve's handle; give it a real mark's .png to replace it, then raise `BRAND_VERSION`); its theme is
+washed green and blue (`[data-theme="aether"]`). Each shape has three dials: `blur` (the whole shape), `soft` (a glow of
+its own colours around it; the shape stays crisp) and `opacity`. Blur and softness are SVG filters: `filterDefs()` in
+`config.ts` writes one `<filter>` per pair in use (id `ae-<blur>-<soft>`, both whole numbers from the gate) for the
+page's `<defs>` and for `toSvg()` alike. A filter's room is given in canvas units, not as a share of the shape, or a
+level line (no height) would vanish. Step 2 was finished the same day; `features/aether/edit.ts` holds the sums used
+while something is dragged (handles, resizing, snapping), with no React in it:
+- **Selection is a list** (`selected: string[]`). One shape selected shows its handles; several move, restyle, duplicate
+  and delete together. Dragging across empty canvas draws a selecting box (by hand) and picks what it touches.
+- **Groups**: a shape's `group` is an id shared by its group ("" for none). Picking one of a group picks all of it. The
+  gate clears a group of one. A group has no handles: ungroup to resize or turn its shapes.
+- **Turning**: `rotate` in degrees about the shape's middle (`turnOf()` writes the SVG `transform`; the outline wears the
+  same one). The dot above a shape turns it. `resized()` keeps the opposite corner still on the canvas even when the
+  shape is turned. A line is never turned. While a shape is moved by hand its own `transform` is kept after the
+  `translate(...)` and put back on lifting.
+- **Curves**: a line is always drawn as a `<path>`. Its `bx, by` say how far its middle is pulled from straight; the
+  middle dot (handle `c`) sets them, and the curve passes through that point.
+- **Blends**: `blend` is a second colour ("" for none) and `blendAngle` its direction as seen on the canvas (the shape's
+  turn is taken off). A shape blends its fill; a line or pen stroke blends its stroke along its length. `gradientOf()`
+  gives one `<linearGradient id="ag-<shape id>">` in canvas units, updated by hand with the shape (`drawByHand()`).
+- **Text**: kind `text`. Its box says how big: `h` is the letter size and the words are fitted to `w` (`textLength`), so
+  it resizes by its corners like any shape. The page measures the words (`widthOf()`) when they change; the server never
+  needs to. `toSvg()` escapes the words, the only free text in a drawing. A downloaded file shows the typeface only
+  where that typeface is installed (`FONTS` lists fallbacks).
+- **Snapping** (the Snap switch, on to begin with): a point catches on other shapes' edges and middles and the canvas's
+  (`linesOf()`), within 6 units, showing a guide line; otherwise on an 8-unit grid. A moved box catches by its left,
+  middle or right. Turning catches every 15 degrees. A tap moves nothing, not even onto the grid.
+Still to come: step 3 (reading an .svg in, export as .png) and step 4 (Flicker tools). Steps 3 and 4 (curves and code in, Flicker tools) are in `docs/twilight/twilight-status.md`.
 
 ## Where things are
 

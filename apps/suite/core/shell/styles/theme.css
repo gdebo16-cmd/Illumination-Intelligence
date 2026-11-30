@@ -186,3 +186,26 @@
   --border-radius: 10px;
   --box-shadow: 0 0 30px 2px rgb(7, 7, 7);
 }
+
+/* Aether: aurora, washed green and blue */
+[data-theme="aether"] {
+  --app-bg: #0A1413;
+  --app-accent: #8FE3C4;
+  --app-second: #8DB8F2;
+  --app-highlight: #E4FBF4;
+  --background-color: #0A1413;
+  --text-color: #FAFFFD;
+  --primary-color: rgb(143 227 196 / 0.14);
+  --secondary-color: rgb(10 20 19 / 0.82);
+  --grad-color-1: #1D3F4A;
+  --grad-color-2: #0A1413;
+  --accent-color: #12292A;
+  --border-color: #2C5A58;
+  --edge-color: #0A1413;
+  --chat-user: #8DB8F2;
+  --chat-assistant: #E4FBF4;
+  --load: #4E9486;
+  --placeholder: #3f414567;
+  --border-radius: 10px;
+  --box-shadow: 0 0 30px 2px rgb(7, 7, 7);
+}

@@ -1,5 +1,5 @@
-/* Aether (app/(apps)/aether): the vector and icon maker. It wears Lumen's colours until it has its
-   own mark and theme (core/shell/styles/theme.css); --aether follows whichever accent the frame has. */
+/* Aether (app/(apps)/aether): the vector and icon maker. Aurora accent (washed green and blue),
+   from core/shell/styles/theme.css. */
 
 /* #region aether */
 .aether {
@@ -44,12 +44,8 @@
 }
 .aether-tool.is-on { border-color: var(--aether); color: var(--aether); background: rgb(255 255 255 / 0.05); }
 
-/* The little picture on each tool. */
-.aether-glyph { flex: none; width: 1.15rem; height: 1.15rem; box-sizing: border-box; border: 2px solid currentColor; }
-.aether-glyph.is-rect { border-radius: 2px; }
-.aether-glyph.is-ellipse { border-radius: 50%; }
-.aether-glyph.is-line { border: 0; height: 2px; background: currentColor; transform: rotate(-35deg); }
-.aether-glyph.is-select { border: 0; clip-path: polygon(15% 0, 15% 85%, 38% 62%, 55% 100%, 70% 93%, 53% 56%, 85% 56%); background: currentColor; }
+/* The little picture on each tool (ToolIcon in components/Aether.tsx). */
+.aether-glyph { flex: none; width: 1.25rem; height: 1.25rem; }
 
 .aether-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-bottom: 0.6rem; }
 .aether-name {
@@ -77,9 +73,32 @@
 .aether-canvas [data-shape].is-held { opacity: 0.75; }
 .aether-outline { fill: none; stroke: #4d6bff; stroke-width: 2; stroke-dasharray: 6 5; pointer-events: none; vector-effect: non-scaling-stroke; }
 
+/* Made by hand while a finger is down (components/Aether.tsx): the box dragged to pick several, and the lining-up guides. */
+.aether-area { fill: rgb(77 107 255 / 0.12); stroke: #4d6bff; stroke-width: 1.5; stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; pointer-events: none; }
+.aether-guide { stroke: #ff4d9d; stroke-width: 1; vector-effect: non-scaling-stroke; pointer-events: none; }
+
+.aether-handle { cursor: nwse-resize; }
+.aether-handle.is-turn { cursor: grab; }
+.aether-handle.is-turn .aether-handle-dot { fill: #4d6bff; stroke: #fff; }
+.aether-handle.is-c { cursor: move; }
+.aether-handle.is-c .aether-handle-dot { fill: #ffd76a; }
+.aether-action.is-on { color: #0c1716; background: var(--aether); }
+.aether-words, .aether-colour select {
+  width: 100%; min-height: 2.25rem; padding: 0.3rem 0.5rem; box-sizing: border-box;
+  font: inherit; font-size: 1rem; color: inherit;
+  border: 1px solid var(--border-color); border-radius: 0.4rem; background: rgb(0 0 0 / 0.25);
+}
+.aether-colour select { width: auto; flex: 1; }
+.aether-canvas text { user-select: none; -webkit-user-select: none; }
+.aether-handle-dot { fill: #fff; stroke: #4d6bff; stroke-width: 2; vector-effect: non-scaling-stroke; }
+/* While one handle is pulled they all hide: the shape itself shows where it is going. */
+.aether-handle.is-held { opacity: 0; }
+.aether-action:disabled { opacity: 0.35; cursor: default; }
+
 .aether-field { display: grid; gap: 0.3rem; margin-bottom: 0.7rem; font-size: 0.85rem; }
 .aether-field > span:first-child { opacity: 0.75; }
 .aether-field input[type="range"] { width: 100%; accent-color: var(--aether); }
+.aether-field output { float: right; font-variant-numeric: tabular-nums; }
 .aether-colour { display: flex; align-items: center; gap: 0.75rem; }
 .aether-colour input[type="color"] { width: 3rem; height: 2.25rem; padding: 0; border: 1px solid var(--border-color); border-radius: 0.4rem; background: transparent; }
 .aether-colour input[type="color"]:disabled { opacity: 0.3; }
@@ -108,8 +127,8 @@
 /* A narrow screen: tools in a row on top, then the canvas, then the properties. */
 @media (max-width: 900px) {
   .aether-work { grid-template-columns: minmax(0, 1fr); }
-  .aether-tool-list { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .aether-tool { flex-direction: column; gap: 0.25rem; font-size: 0.75rem; text-align: center; }
+  .aether-tool-list { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0.3rem; }
+  .aether-tool { flex-direction: column; gap: 0.25rem; padding: 0.4rem 0.1rem; font-size: 0.62rem; text-align: center; overflow: hidden; }
   .aether-tools .aether-help { display: none; }
 }
 /* #endregion */
