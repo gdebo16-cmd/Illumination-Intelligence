@@ -1,0 +1,115 @@
+/* Aether (app/(apps)/aether): the vector and icon maker. It wears Lumen's colours until it has its
+   own mark and theme (core/shell/styles/theme.css); --aether follows whichever accent the frame has. */
+
+/* #region aether */
+.aether {
+  --aether: var(--app-accent);
+  padding: var(--header-h) 1.25rem calc(5.5rem + env(safe-area-inset-bottom));
+  color: var(--text-color);
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.aether::-webkit-scrollbar { display: none; }
+
+.aether-error { margin: 0 0 0.75rem; color: #ff8f8f; }
+.aether-help { margin: 0.6rem 0 0.75rem; font-size: 0.85rem; opacity: 0.75; line-height: 1.4; }
+.aether-help.is-under { text-align: center; }
+
+.aether-welcome { max-width: 34rem; margin: 12vh auto 0; text-align: center; display: grid; gap: 1rem; justify-items: center; }
+.aether-welcome h1 { margin: 0; font-size: 1.6rem; }
+.aether-welcome p { margin: 0; opacity: 0.8; line-height: 1.5; }
+
+.aether-sidebar-content { display: flex; flex-direction: column; gap: 0.5rem; padding: 1rem; }
+.aether-sidebar-content button { width: 100%; text-align: left; padding: 0.5rem; border-radius: 0.5rem; }
+
+/* Tools | the canvas | properties and code. */
+.aether-work { display: grid; grid-template-columns: 10rem minmax(0, 1fr) 18rem; gap: 1rem; align-items: start; }
+.aether-tools, .aether-props {
+  padding: 0.9rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--border-radius);
+  background: rgb(255 255 255 / 0.03);
+}
+.aether-tools h2, .aether-props h2 { margin: 0 0 0.6rem; font-size: 1rem; }
+.aether-props h2.aether-code-title { margin-top: 1.2rem; }
+
+.aether-tool-list { display: grid; gap: 0.4rem; }
+.aether-tool {
+  display: flex; align-items: center; gap: 0.6rem;
+  min-height: 2.75rem; padding: 0.4rem 0.6rem;
+  border: 1px solid var(--border-color); border-radius: 0.5rem;
+  font: inherit; font-size: 0.9rem; color: inherit; background: transparent; cursor: pointer; text-align: left;
+}
+.aether-tool.is-on { border-color: var(--aether); color: var(--aether); background: rgb(255 255 255 / 0.05); }
+
+/* The little picture on each tool. */
+.aether-glyph { flex: none; width: 1.15rem; height: 1.15rem; box-sizing: border-box; border: 2px solid currentColor; }
+.aether-glyph.is-rect { border-radius: 2px; }
+.aether-glyph.is-ellipse { border-radius: 50%; }
+.aether-glyph.is-line { border: 0; height: 2px; background: currentColor; transform: rotate(-35deg); }
+.aether-glyph.is-select { border: 0; clip-path: polygon(15% 0, 15% 85%, 38% 62%, 55% 100%, 70% 93%, 53% 56%, 85% 56%); background: currentColor; }
+
+.aether-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-bottom: 0.6rem; }
+.aether-name {
+  flex: 1; min-width: 10rem; padding: 0.25rem 0.5rem;
+  font: inherit; font-size: 1.3rem; font-weight: 700; color: inherit;
+  background: transparent; border: 1px solid transparent; border-radius: 0.5rem;
+}
+.aether-name:focus-visible { outline: none; border-color: currentColor; }
+.aether-saved { font-size: 0.8rem; opacity: 0.6; }
+.aether-saved.is-failed { color: #ff8f8f; opacity: 1; }
+
+/* The canvas: a square, as big as fits. A light checker shows where nothing is painted. */
+.aether-canvas {
+  display: block; width: 100%; max-width: min(100%, 72vh); aspect-ratio: 1; margin: 0 auto;
+  border: 1px solid var(--border-color); border-radius: 0.6rem;
+  background-color: #f4f4f7;
+  background-image: linear-gradient(45deg, #e3e3ea 25%, transparent 25%, transparent 75%, #e3e3ea 75%), linear-gradient(45deg, #e3e3ea 25%, transparent 25%, transparent 75%, #e3e3ea 75%);
+  background-size: 24px 24px; background-position: 0 0, 12px 12px;
+  /* The canvas takes the finger for itself: no scrolling, no selecting, no callout, no zoom. */
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  cursor: crosshair;
+}
+.aether-canvas.is-select { cursor: default; }
+.aether-canvas.is-select [data-shape] { cursor: move; }
+.aether-canvas [data-shape].is-held { opacity: 0.75; }
+.aether-outline { fill: none; stroke: #4d6bff; stroke-width: 2; stroke-dasharray: 6 5; pointer-events: none; vector-effect: non-scaling-stroke; }
+
+.aether-field { display: grid; gap: 0.3rem; margin-bottom: 0.7rem; font-size: 0.85rem; }
+.aether-field > span:first-child { opacity: 0.75; }
+.aether-field input[type="range"] { width: 100%; accent-color: var(--aether); }
+.aether-colour { display: flex; align-items: center; gap: 0.75rem; }
+.aether-colour input[type="color"] { width: 3rem; height: 2.25rem; padding: 0; border: 1px solid var(--border-color); border-radius: 0.4rem; background: transparent; }
+.aether-colour input[type="color"]:disabled { opacity: 0.3; }
+.aether-colour label { display: inline-flex; align-items: center; gap: 0.35rem; min-height: 2.25rem; }
+
+.aether-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+.aether-action {
+  min-height: 2.25rem; padding: 0.4rem 0.8rem;
+  border: 1px solid var(--aether); border-radius: 0.5rem;
+  font: inherit; font-size: 0.85rem; color: var(--aether); background: transparent; cursor: pointer;
+}
+.aether-action.is-main { padding: 0.6rem 1.2rem; font-weight: 600; color: #0c0d1c; background: var(--aether); }
+.aether-action.is-danger { border-color: #ff8f8f; color: #ff8f8f; }
+
+.aether-code {
+  margin: 0 0 0.6rem; padding: 0.6rem; max-height: 14rem; overflow: auto;
+  font-size: 0.72rem; line-height: 1.45; white-space: pre-wrap; word-break: break-all;
+  border: 1px solid var(--border-color); border-radius: 0.5rem; background: rgb(0 0 0 / 0.25);
+  user-select: text; -webkit-user-select: text;
+}
+
+/* A drawing shown small, in the Library (features/aether/plugin-view.tsx). */
+.aether-mini { display: block; width: 100%; aspect-ratio: 1; background: #f4f4f7; }
+.aether-mini img { display: block; width: 100%; height: 100%; object-fit: contain; }
+
+/* A narrow screen: tools in a row on top, then the canvas, then the properties. */
+@media (max-width: 900px) {
+  .aether-work { grid-template-columns: minmax(0, 1fr); }
+  .aether-tool-list { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .aether-tool { flex-direction: column; gap: 0.25rem; font-size: 0.75rem; text-align: center; }
+  .aether-tools .aether-help { display: none; }
+}
+/* #endregion */

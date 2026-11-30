@@ -23,7 +23,16 @@ Gabriel is new to coding. Explain in plain words, in small steps, and define ter
 | Aria | `/aria` | Makes sound with ComfyUI: effects, ambience and instrumental music (Stable Audio 3), songs with singing (ACE-Step 1.5), and sound that fits a video (MMAudio); a soundboard at `/aria/soundboard` | `apps/suite/features/aria/` |
 | Eos | `/eos` | The drawing board: plan an app's pages before it is built. Regions on a 12-column grid, each holding a stack of typed parts; a clickable preview and a build brief are written from the plan | `apps/suite/features/eos/` |
 
+| Aether | `/aether` | Vector and icon maker (step 1 of 4, 2026-11-29): rectangles, ellipses and lines on a 512 square canvas, with the SVG code written from the drawing. NOT in the launcher yet (it needs its three brand pictures) and it wears Lumen's frame (`appId="lumen"`) until then | `apps/suite/features/aether/` |
+
 The launcher's list of apps is `apps/suite/core/shell/apps.ts`.
+
+Aether in short: a drawing is data (`features/aether/config.ts`): `cleanDrawing()` is the one gate, `shapeMarkup()` the one
+place that says how a shape is drawn (React, a dragged shape and `toSvg()` all use it). Table `AetherDrawing`
+(`features/aether/server/drawings.ts`), `/api/aether/drawings`, and `/api/aether/drawings/<id>/svg` for the picture. In
+`components/Aether.tsx`, between `down()` and `up()` no state is set: a shape being drawn is an element made by hand in
+the draft layer, a moved one gets a `transform` by hand. A drawing is an asset of type `vector` (Library tab "Drawings").
+Steps 2 to 4 (editing, curves and code in, Flicker tools) are in `docs/twilight/twilight-status.md`.
 
 ## Where things are
 
@@ -149,6 +158,49 @@ Never add it, or anyone's name, to a commit.
   are *parked*: hidden from the Flicker form, code kept (`PARKED_TOOL_IDS` in `apps/suite/features/umbra/config/umbra.ts`).
   Coding help is now the **Code tutor** (`/umbra/tutor`), which only reads and explains. Small local
   models explain one piece of code well but lose the thread on long editing jobs.
+- **An online model reads far more of a chat than a local one (2026-11-29).** `botHistoryBudget()` in
+  `apps/suite/features/umbra/server/agent.ts` gives a Flicker on Claude or Cloud Fish `cloudHistoryChars()`
+  (from `CLOUD_HISTORY_CHARS` in `core/models/catalog.ts`) instead of the sum for a local window. Before, the
+  local sum was used for every model: with 40 tools it came to the floor of 2,000 characters, so a Flicker on
+  Claude read nothing of its chat after any reply longer than that, and the summary was rewritten every turn
+  by the small local model, which dropped what came before. `fitHistory()` (`core/chat/chat-memory.ts`) now
+  puts a message that doesn't fit in with its middle cut out, never leaving the history empty.
+  The budget a chat is folded by must be the one it is read by: both use the Flicker's own model setting.
+- **A local Flicker is shown only the tools a message needs (2026-11-29).** `features/umbra/server/tool-finder.ts`
+  sorts a Flicker's tools into bundles (one per app from its plugin, plus Umbra's own by tool id) and, for a
+  local model, describes up front only the bundles the message names, the ones the few messages before it
+  named, and a few small everyday ones, up to `UP_FRONT_CHARS` (10,000 characters; with every tool it was
+  32,500). The rest wait behind `find_tools`; a tool called without being described still runs and is
+  described from then on. `KNOWN` there holds each bundle's menu line and the words that mean it is wanted:
+  **a new app's tools need a line there** to load by themselves (without one they still work, through
+  `find_tools`). `botHistoryBudget()` counts only what is shown (`shownToolChars()`): a local Flicker with
+  every tool reads about 3,500 characters of chat with thinking on, 6,000 with it off, in the 16,384 window.
+  Local models up to 10 GB on disk (gemma4:12b, qwen2.5-coder:7b) now get the 32,768 window
+  for every Flicker, not only coders (`numCtxFor()` in `agent.ts`), which by the same sum is roughly 24,000
+  characters of chat. Measured on the card: doubling the window cost 230 to 350 MB, with Ollama's
+  `OLLAMA_FLASH_ATTENTION=1` and `OLLAMA_KV_CACHE_TYPE=q8_0` set (they are, in the Windows user settings).
+
+- **Two local models are left (2026-11-29).** gemma4:12b (Big Brain Fish) does all local chat, what Auto picks,
+  and the background work around online chats (`BACKGROUND_MODEL`: memory, local summaries, Aria's lyrics,
+  Halo's settings). qwen2.5-coder:7b (Pond Fish) is the default for quick creative code. Removed: qwen3.5:9b
+  (Small Town Fish) and the three heavy ones (gpt-oss:20b, devstral-small-2:24b, qwen3-coder:30b), which no
+  Flicker was set to. A Flicker still set to a removed model is moved to gemma4:12b when the database opens
+  (`RETIRED_BOT_MODELS` in `core/models/catalog.ts`). nomic-embed-text stays: recall and memory search need it. Online models get
+  every tool. Because of this the Flicker form no longer asks which tools: a Flicker has all of them, and
+  the switches are folded away under "Choose tools yourself" (`BotForm.tsx`).
+- **An online model sees what it makes (2026-11-29).** `core/chat/made-pictures.ts`. After a round of tools the
+  agent shows an online model that can see the picture a tool made (a picture among the result's `assets`, or
+  the result's `look`: `look_at_figure` gives one), as a message only the model gets. And when a message comes
+  in, Claude is shown what its last three replies showed the person, up to three pictures: pictures its tools
+  made and SVG drawings it wrote, drawn by `sharp`. Those are sent as a `passing` message, for that request
+  only; `core/models/claude.ts` marks the part before it for reuse so the chat is still read at the low price.
+  Local models are not shown pictures (one is about a tenth of their window). Not done for videos, sounds or
+  React artifacts.
+- **An online chat's summary is written online (2026-11-29).** `foldSummary()` in `core/chat/chat-memory.ts`
+  has a writer: the chat's own local model for a local chat; for a Claude chat Claude Haiku, for Cloud Fish its
+  everyday model (longer summaries, up to 6,000 characters), falling back to the local model if that fails.
+  Tool results for an online model are no longer cut to a share of the local window (`CLOUD_ROUND_TOOL_CHARS`
+  in `agent.ts`).
 - **Three kinds of memory.** Facts about Gabriel are shared by Flickers with Memory on
   (`apps/suite/core/chat/memory.ts`). Each chat keeps a running summary (`apps/suite/core/chat/chat-memory.ts`). The Code tutor keeps a
   learning log per project (what Gabriel understands, what is still fuzzy), apart from the shared facts.
@@ -353,9 +405,8 @@ Never add it, or anyone's name, to a commit.
     make_image and eclipse tool ids has 40 tools whose descriptions are about 34,500 characters, of a window of
     about 58,000 (16,384 tokens) with 4,096 tokens kept for the answer. Tool answers are then cut to fit, and a
     model shown part of an answer asks again. The log line `[umbra-agent] window tight` (in `suite-prod.log`)
-    says when and by how much. Not fixed: the fix is `loadUpFront()` in `features/umbra/server/tool-finder.ts`
-    (still `return true`, so every tool is described up front), which decides which tools wait behind `find_tools`.
-    Keep new tool descriptions short.
+    says when and by how much. Fixed later the same day: see "A local Flicker is shown only the tools a
+    message needs". Keep new tool descriptions short all the same.
   - A scriptable browser for checks the Browser pane cannot do: `playwright-core` is in the npx cache and its
     browsers in `%LOCALAPPDATA%\ms-playwright`; a script sets the cookie `assistant-user` to a profile id.
 - **Claude's Browser pane cannot run React artifacts (2026-11-29).** In its sandboxed frames the scripts from

@@ -37,6 +37,7 @@ const TABS = [
   { id: 'animation', name: 'Animations' },
   { id: 'sound', name: 'Sounds' },
   { id: 'plan', name: 'Plans' },
+  { id: 'vector', name: 'Drawings' },
 ] as const;
 
 const TYPE_NAME: Record<string, string> = { image: 'Picture', video: 'Video', figure: '3D figure', font: 'Font', animation: 'Animation', sound: 'Sound', vector: 'Drawing', shader: 'Shader', plan: 'Plan' };
@@ -180,7 +181,7 @@ export default function Library() {
       <div className="umbra-page asset-library">
         <Link href="/" className="umbra-back">← Home</Link>
         <h1 className="artifact-heading">Library</h1>
-        <p className="asset-library-intro">Everything you’ve made, from every creator: pictures and videos from Prism, 3D figures from Eclipse, fonts from Astra, animations from Halo, sounds from Aria, plans from Eos.</p>
+        <p className="asset-library-intro">Everything you’ve made, from every creator: pictures and videos from Prism, 3D figures from Eclipse, fonts from Astra, animations from Halo, sounds from Aria, plans from Eos, drawings from Aether.</p>
 
         <div className="artifact-bar">
           <div className="artifact-tabs" role="group" aria-label="Kind of thing">
